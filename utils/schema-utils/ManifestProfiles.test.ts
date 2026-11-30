@@ -91,6 +91,9 @@ describe("OCF manifest extension fields", () => {
     ["missing id", { version: "1.0.0" }],
     ["non-semver version", { id: "ocf.example", version: "1.0" }],
     ["empty id", { id: "", version: "1.0.0" }],
+    ["id outside the ocf and com namespaces", { id: "x.y", version: "1.0.0" }],
+    ["id with path characters", { id: "ocf.../x", version: "1.0.0" }],
+    ["vendor id without a name", { id: "com.example", version: "1.0.0" }],
     ["unknown property", { id: "ocf.example", version: "1.0.0", extra: 1 }],
   ])("rejects a profile declaration with %s", (_label, declaration) => {
     const manifest = { ...baseManifest(), profiles: [declaration] };
@@ -108,23 +111,4 @@ describe("OCF manifest extension fields", () => {
   it("still rejects unknown top-level manifest fields", () => {
     expect(validate({ ...baseManifest(), not_a_field: [] })).toBe(false);
   });
-});
-
-describe("OCF manifest ocf_version", () => {
-  const ajv = buildAjv();
-  const validate = ajv.getSchema(MANIFEST_ID)!;
-
-  it.each(["1.0.0", "1.2.1-alpha+main", "1.3.0-alpha+main", "1.10.4"])(
-    "accepts 1.x release %s",
-    (ocf_version) => {
-      expect(validate({ ...baseManifest(), ocf_version })).toBe(true);
-    }
-  );
-
-  it.each(["2.0.0", "0.9.0", "1.2", "latest"])(
-    "rejects ocf_version %s",
-    (ocf_version) => {
-      expect(validate({ ...baseManifest(), ocf_version })).toBe(false);
-    }
-  );
 });

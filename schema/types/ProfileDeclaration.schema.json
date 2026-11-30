@@ -8,7 +8,7 @@
     "id": {
       "description": "Profile or vendor extension identifier (dotted convention)",
       "type": "string",
-      "minLength": 1
+      "pattern": "^(ocf(\\.[a-z0-9]+(-[a-z0-9]+)*)+|com\\.[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+)$"
     },
     "version": {
       "description": "Semantic version of the profile or vendor extension schema",
