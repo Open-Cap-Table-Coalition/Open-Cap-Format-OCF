@@ -56,6 +56,10 @@ async function main() {
     throw new Error(
       "Choose one registry source: --registry-dir or --registry-ref"
     );
+  if (values["registry-dir"] === "")
+    throw new Error("--registry-dir needs a directory");
+  if (values["registry-ref"] === "")
+    throw new Error("--registry-ref needs a branch, tag, or SHA");
   if (
     !values["include-draft-extensions"] &&
     (values["registry-dir"] !== undefined ||

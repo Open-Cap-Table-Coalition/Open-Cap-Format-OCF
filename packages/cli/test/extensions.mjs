@@ -525,6 +525,29 @@ test("the registry is read from one commit: main by default, or a chosen branch,
   assert.match(both.stderr, /Choose one registry source/);
 });
 
+test("an empty registry option is refused and never falls back to the network", async (t) => {
+  const out = await exported(t, current);
+  await extend(out);
+  const validate = ["validate", out, ...current, optIn];
+  const noDir = run([...validate, "--registry-dir", ""]);
+  assert.equal(noDir.status, 1);
+  assert.match(noDir.stderr, /--registry-dir needs a directory/);
+  const noRef = run([...validate, "--registry-ref", ""]);
+  assert.equal(noRef.status, 1);
+  assert.match(noRef.stderr, /--registry-ref needs a branch, tag, or SHA/);
+
+  // As a library, an empty directory is still a directory, not the default.
+  const schemas = catalog(await localSchemas(schemaDir));
+  await assert.rejects(
+    verifyDirectory(out, schemas, {
+      includeDraftExtensions: true,
+      registryDir: "",
+      get: () => assert.fail("unexpected network request"),
+    }),
+    { code: "ENOENT" }
+  );
+});
+
 test("registry checks find unlisted profile and vendor payloads before any lookup", async (t) => {
   const out = await exported(t, current);
   await extend(out);

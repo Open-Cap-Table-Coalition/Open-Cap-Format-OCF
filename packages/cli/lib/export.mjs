@@ -173,7 +173,7 @@ async function verifyExtensions(
   // from one commit and packages without extensions stay offline.
   let commit;
   const load = async (path) => {
-    if (registryDir)
+    if (registryDir !== undefined)
       return JSON.parse(await readFile(join(registryDir, path), "utf8"));
     if (!commit) {
       commit = await resolveCommit(registryRepository, registryRef, get);
