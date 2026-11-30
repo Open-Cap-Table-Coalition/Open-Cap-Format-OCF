@@ -45,33 +45,35 @@ these fields and reject a manifest that uses them, so select schemas that do:
 
 ```sh
 ocf validate ./export --schema-ref BRANCH|TAG|SHA
-ocf validate ./export --schema-dir ./schema --registry-dir ../OCF-Extensions-DRAFT
+ocf validate ./export --schema-dir ./schema
 ```
 
-Directory validation looks up each declared id and version in the Coalition's extensions registry,
-the `OCF-Extensions-DRAFT` repository on GitHub. Packages that declare no extensions never read the
-registry.
+Directory validation checks core schemas and the checksums of listed files offline when using local
+schemas. Add `--include-draft-extensions` to check the declarations and payloads against the
+Coalition's extensions registry. The directory validation API accepts
+`{ includeDraftExtensions: true }` as the third argument to `verifyDirectory`. Packages that declare
+no extensions never read the registry.
 
 ```sh
-ocf validate ./export --schema-dir ./schema --registry-ref main
-ocf validate ./export --schema-dir ./schema --registry-ref 93a5cb06d967e9a0747d3c9a3e65d2889d62d173
+ocf validate ./export --schema-dir ./schema --include-draft-extensions --registry-dir ../OCF-Extensions-DRAFT
+ocf validate ./export --schema-dir ./schema --include-draft-extensions --registry-ref 93a5cb06d967e9a0747d3c9a3e65d2889d62d173
 ```
 
-By default the registry is read from the latest commit on `main`. Use `--registry-ref` to choose a
-branch, tag, or full commit SHA instead. A branch or tag is resolved to a commit once per run, every
-registry file is read from that commit, and the CLI reports it on stderr as `Registry commit`, or as
-`registryCommit` with `--json`. Pass that SHA to `--registry-ref` to repeat a run against the same
-registry; a full SHA needs no lookup. Use `--registry-dir` to read a local checkout instead, for
-offline runs.
+With registry checks enabled, the CLI uses the latest commit on `main` by default. Use
+`--registry-ref` to choose a branch, tag, or full commit SHA. The CLI reads every registry file from
+that commit and reports its SHA on stderr as `Registry commit`, or as `registryCommit` with
+`--json`. Pass that SHA to `--registry-ref` to repeat a run against the same registry; a full SHA
+needs no lookup. Use `--registry-dir` to read a local checkout instead, for offline runs.
 
-A declared extension must be registered with that exact id and version, and an entry with status
-`rejected` is an error. Entries that are `draft`, `review`, `deprecated`, or `superseded` validate
-with a warning on stderr. The package's `ocf_version` must satisfy the entry's `min_ocf_version` and
-`requires_ocf`, and the manifest must declare every profile in `requires_profiles`; these compare
-release numbers only, so `1.2.1-alpha+main` satisfies `>=1.2.1`. Each listed extension file must
-match its checksum and the registered schema, belong to a declared extension, and reference only
-objects present in the package. Rules that a profile's specification defines beyond its schema are
-not checked.
+Each extension ID must be declared once, and every file under `profiles/` and `vendor/` must appear
+in the corresponding manifest file list. A declaration must match a registered id and version. An
+entry with status `rejected` is an error. Entries that are `draft`, `review`, `deprecated`, or
+`superseded` validate with a warning on stderr. The package's `ocf_version` must satisfy the entry's
+`min_ocf_version` and `requires_ocf`, and the manifest must declare every profile in
+`requires_profiles`; these compare release numbers only, so `1.2.1-alpha+main` satisfies `>=1.2.1`.
+Each listed extension file must match its checksum and the registered schema, belong to a declared
+extension, and reference only objects present in the package. Rules that a profile's specification
+defines beyond its schema are not checked.
 
 ## Select schemas
 

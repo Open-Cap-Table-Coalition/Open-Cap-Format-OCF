@@ -26,15 +26,16 @@ node "$support/extension-schemas.mjs" "$schemas"
 "$ocf" export records.jsonl --issuer issuer.json --as-of 2024-12-31 --out current --schema-dir "$schemas"
 "$ocf" validate current --schema-dir "$schemas"
 node "$support/extend.mjs" current
-"$ocf" validate current --schema-dir "$schemas" --registry-dir "$support/registry"
+"$ocf" validate current --schema-dir "$schemas"
+"$ocf" validate current --schema-dir "$schemas" --include-draft-extensions --registry-dir "$support/registry"
 mkdir empty-registry
 echo '{"version":"1.0.0","profiles":[]}' > empty-registry/registry.json
-if "$ocf" validate current --schema-dir "$schemas" --registry-dir empty-registry 2> errors.txt; then
+if "$ocf" validate current --schema-dir "$schemas" --include-draft-extensions --registry-dir empty-registry 2> errors.txt; then
   echo "An unregistered extension passed validation" >&2
   exit 1
 fi
 grep -q "unregistered extension ocf.example 1.0.0" errors.txt
-if "$ocf" validate current --registry-dir "$support/registry" 2> errors.txt; then
+if "$ocf" validate current --include-draft-extensions --registry-dir "$support/registry" 2> errors.txt; then
   echo "The bundled schemas accepted extension fields" >&2
   exit 1
 fi

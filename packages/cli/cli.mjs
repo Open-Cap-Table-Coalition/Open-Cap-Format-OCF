@@ -8,7 +8,7 @@ import { records } from "./lib/input.mjs";
 const help = `ocf describe TYPE
 ocf object TYPE [--in FILE|-]
 ocf export FILE|DIR|- --issuer FILE --as-of YYYY-MM-DD --out DIR
-ocf validate FILE|DIR|- [--format json|jsonl]
+ocf validate FILE|DIR|- [--format json|jsonl] [--include-draft-extensions]
 Schema source: --schema-dir DIR | --ocf-version VERSION | --schema-ref BRANCH|TAG|SHA
 Extension registry: --registry-ref BRANCH|TAG|SHA (default: main) | --registry-dir DIR
 Options: --json (structured errors), --help`;
@@ -29,6 +29,7 @@ async function main() {
       "ocf-version": { type: "string" },
       "schema-ref": { type: "string" },
       "schema-dir": { type: "string" },
+      "include-draft-extensions": { type: "boolean" },
       "registry-dir": { type: "string" },
       "registry-ref": { type: "string" },
       json: { type: "boolean" },
@@ -51,6 +52,14 @@ async function main() {
   )
     throw new Error(
       "Choose one registry source: --registry-dir or --registry-ref"
+    );
+  if (
+    !values["include-draft-extensions"] &&
+    (values["registry-dir"] !== undefined ||
+      values["registry-ref"] !== undefined)
+  )
+    throw new Error(
+      "Registry source options require --include-draft-extensions"
     );
   const schemas = catalog(
     await loadSchemas(values, (sha) => {
@@ -77,6 +86,7 @@ async function main() {
   if (command === "export") return exportRecords(target, values, schemas);
   if (target !== "-" && (await stat(target)).isDirectory())
     return verifyDirectory(target, schemas, {
+      includeDraftExtensions: values["include-draft-extensions"],
       registryDir: values["registry-dir"],
       registryRef: values["registry-ref"],
       reportCommit: (sha) => {

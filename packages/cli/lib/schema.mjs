@@ -42,18 +42,7 @@ export async function loadSchemas(options, reportSha) {
   );
 }
 
-export function catalog(schemas) {
-  const registry = buildSchemaRegistry(Object.values(schemas));
-  const partition = (name) =>
-    Object.entries(schemas)
-      .filter(([path]) => path.startsWith(name + "/"))
-      .map(([, schema]) => schema);
-  const types = schemas["enums/ObjectType.schema.json"]?.enum;
-  if (!types)
-    throw new Error("Schema source is missing enums/ObjectType.schema.json");
-  const ids = buildObjectTypeSchemaMap(partition("objects"), types, {
-    registry,
-  });
+function schemaCompiler(schemas) {
   const ajv = new Ajv({
     schemas: Object.values(schemas),
     allErrors: true,
@@ -69,13 +58,28 @@ export function catalog(schemas) {
     metaSchema: { type: "boolean" },
   });
   addFormats(ajv);
+  return ajv;
+}
+
+export function catalog(schemas) {
+  const registry = buildSchemaRegistry(Object.values(schemas));
+  const partition = (name) =>
+    Object.entries(schemas)
+      .filter(([path]) => path.startsWith(name + "/"))
+      .map(([, schema]) => schema);
+  const types = schemas["enums/ObjectType.schema.json"]?.enum;
+  if (!types)
+    throw new Error("Schema source is missing enums/ObjectType.schema.json");
+  const ids = buildObjectTypeSchemaMap(partition("objects"), types, {
+    registry,
+  });
+  const ajv = schemaCompiler(schemas);
   function objectSchema(type) {
     if (typeof type !== "string" || !Object.hasOwn(ids, type))
       throw new Error("Unknown object_type: " + JSON.stringify(type));
     return registry[ids[type]];
   }
-  function check(schema, data, source) {
-    const validate = ajv.getSchema(schema.$id);
+  function check(validate, data, source) {
     if (validate(data)) return;
     const errors = validate.errors.map(
       ({ instancePath, keyword, params, message }) => {
@@ -131,12 +135,12 @@ export function catalog(schemas) {
       const schema = files.get(expectedType);
       if (!schema)
         throw new Error(source + " unknown file type " + expectedType);
-      check(schema, data, source);
+      check(ajv.getSchema(schema.$id), data, source);
     },
     // Extension schemas come from the registry and may reference core types.
-    checkExtension(schema, data, source) {
-      if (!ajv.getSchema(schema.$id)) ajv.addSchema(schema);
-      check(schema, data, source);
+    compileExtension(schema) {
+      const validate = schemaCompiler(schemas).compile(schema);
+      return (data, source) => check(validate, data, source);
     },
     describe: (type) => dereferenceSchema(objectSchema(type), registry),
     validate(data, source) {
@@ -146,7 +150,7 @@ export function catalog(schemas) {
       } catch (error) {
         throw new Error(source + " /object_type " + error.message);
       }
-      check(schema, data, source);
+      check(ajv.getSchema(schema.$id), data, source);
     },
   };
 }

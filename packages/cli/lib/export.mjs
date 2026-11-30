@@ -20,6 +20,7 @@ import {
   resolve,
   sep,
 } from "node:path";
+import semver from "semver";
 import { records } from "./input.mjs";
 import { fetchJson, resolveCommit } from "./remote.mjs";
 
@@ -32,33 +33,17 @@ const registryAt = (ref) =>
   "https://raw.githubusercontent.com/" + registryRepository + "/" + ref + "/";
 // Manifest declarations, their file lists, package directory, and namespace.
 const extensions = [
-  ["profiles", "profile_files", "profiles/", "ocf."],
-  ["vendor_extensions", "vendor_extension_files", "vendor/", "com."],
+  ["profiles", "profile_files", "profiles", "ocf."],
+  ["vendor_extensions", "vendor_extension_files", "vendor", "com."],
 ];
 // Registry ranges compare release numbers only: 1.3.0-alpha+main satisfies >=1.3.0.
+const release = (version) => version.split(/[-+]/, 1)[0];
 function satisfies(version, range) {
-  const numbers = (value) => value.split(/[-+]/)[0].split(".").map(Number);
-  const actual = numbers(version);
-  const parts = range
-    .replace(/([<>=])\s+/g, "$1")
-    .trim()
-    .split(/\s+/);
-  return parts.every((part) => {
-    if (part === "*") return true;
-    const [, operator = "=", wanted] =
-      /^(>=|<=|>|<|=)?(\d+\.\d+\.\d+)$/.exec(part) ?? [];
-    if (!wanted) throw new Error("Unsupported version range " + range);
-    const bound = numbers(wanted);
-    const at = actual.findIndex((number, i) => number !== bound[i]);
-    const order = at < 0 ? 0 : actual[at] - bound[at];
-    return {
-      ">=": order >= 0,
-      "<=": order <= 0,
-      ">": order > 0,
-      "<": order < 0,
-      "=": order === 0,
-    }[operator];
-  });
+  if (!range || !/^[0-9><=\s.*-]+$/.test(range) || !semver.validRange(range))
+    throw new Error("Unsupported version range " + range);
+  // The registry range grammar also permits numeric prereleases on bounds.
+  const bounds = range.replace(/(\d+\.\d+\.\d+)-[\d.-]+/g, "$1");
+  return semver.satisfies(release(version), bounds);
 }
 
 // Collects every { object_type, object_id } reference in an extension file.
@@ -112,9 +97,74 @@ async function checkedFile(root, { filepath, md5: expected }) {
   return { file, data: JSON.parse(bytes) };
 }
 
+// Check every payload under the reserved directory, including nested files.
+async function checkInventory(root, dir, listed) {
+  const path = join(root, dir);
+  const info = await lstat(path).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!info) return;
+  if (!info.isDirectory())
+    throw new Error("Expected extension directory: " + dir);
+  async function walk(prefix) {
+    for (const entry of await readdir(join(root, prefix), {
+      withFileTypes: true,
+    })) {
+      const file = prefix + "/" + entry.name;
+      if (entry.isDirectory()) await walk(file);
+      else if (!listed.has(file))
+        throw new Error("Unlisted extension file: " + file);
+    }
+  }
+  await walk(dir);
+}
+
+async function extensionFiles(root, manifest) {
+  const groups = new Map();
+  for (const [field, , , namespace] of extensions) {
+    for (const { id, version } of manifest[field] ?? []) {
+      if (groups.has(id)) throw new Error("Duplicate extension ID: " + id);
+      if (!id.startsWith(namespace))
+        throw new Error(
+          field + " declares unregistered extension " + id + " " + version
+        );
+      groups.set(id, { field, id, version, files: [] });
+    }
+  }
+  for (const [field, filesField, dir] of extensions) {
+    const listed = new Set();
+    for (const entry of manifest[filesField] ?? []) {
+      const path = relative(root, resolve(root, entry.filepath))
+        .split(sep)
+        .join("/");
+      const [folder, id, filename] = path.split("/");
+      const group = groups.get(id);
+      if (folder !== dir || group?.field !== field || !filename)
+        throw new Error(
+          entry.filepath + " does not belong to a declared extension"
+        );
+      group.files.push(entry);
+      listed.add(path);
+    }
+    for (const { id, version } of manifest[field] ?? []) {
+      if (!groups.get(id).files.length)
+        throw new Error(id + " " + version + " has no " + filesField);
+    }
+    await checkInventory(root, dir, listed);
+  }
+  return groups;
+}
+
 // An extension is valid when the registry lists its exact id and version and
 // has not rejected it. Returns warnings for entries that are not yet accepted.
-async function verifyExtensions(root, manifest, schemas, objects, options) {
+async function verifyExtensions(
+  root,
+  manifest,
+  schemas,
+  groups,
+  objects,
+  options
+) {
   const { get = fetchJson, registryDir, registryRef = "main" } = options;
   // The ref is resolved once, on the first read, so every file in a run comes
   // from one commit and packages without extensions stay offline.
@@ -128,75 +178,57 @@ async function verifyExtensions(root, manifest, schemas, objects, options) {
     }
     return get(registryAt(commit) + path);
   };
-  const everyDeclared = extensions.flatMap(([field]) => manifest[field] ?? []);
   const warnings = [];
-  let index;
-  for (const [field, filesField, dir, namespace] of extensions) {
-    const declared = manifest[field] ?? [];
-    const files = (manifest[filesField] ?? []).map((entry) => ({
-      ...entry,
-      path: relative(root, resolve(root, entry.filepath)).split(sep).join("/"),
-    }));
-    if (!declared.length && !files.length) continue;
-    index ??= await load("registry.json");
-    if (!/^1\./.test(index.version) || !Array.isArray(index.profiles))
-      throw new Error("Unsupported extension registry " + index.version);
-    for (const { id, version } of declared) {
-      const name = id + " " + version;
-      const row = index.profiles.find(
-        (row) => row.id === id && row.version === version
+  const index = await load("registry.json");
+  if (!/^1\./.test(index.version) || !Array.isArray(index.profiles))
+    throw new Error("Unsupported extension registry " + index.version);
+  for (const { field, id, version, files } of groups.values()) {
+    const name = id + " " + version;
+    const row = index.profiles.find(
+      (row) => row.id === id && row.version === version
+    );
+    if (!row)
+      throw new Error(field + " declares unregistered extension " + name);
+    if (row.status === "rejected")
+      throw new Error(name + " was rejected by the extension registry");
+    if (!["accepted", "vendor"].includes(row.status)) {
+      const by = row.superseded_by;
+      const successor = by && (by.ocf ? "OCF " : by.id + " ") + by.version;
+      warnings.push(
+        name +
+          " has registry status " +
+          row.status +
+          (successor ? ", superseded by " + successor : "")
       );
-      if (!id.startsWith(namespace) || !row)
-        throw new Error(field + " declares unregistered extension " + name);
-      if (row.status === "rejected")
-        throw new Error(name + " was rejected by the extension registry");
-      if (!["accepted", "vendor"].includes(row.status)) {
-        const by = row.superseded_by;
-        const successor = by && (by.ocf ? "OCF " : by.id + " ") + by.version;
-        warnings.push(
-          name +
-            " has registry status " +
-            row.status +
-            (successor ? ", superseded by " + successor : "")
-        );
-      }
-      for (const range of [">=" + row.min_ocf_version, row.requires_ocf])
-        if (!satisfies(manifest.ocf_version, range))
-          throw new Error(name + " requires OCF " + range);
-      for (const needed of row.requires_profiles ?? [])
-        if (
-          !everyDeclared.some(
-            (other) =>
-              other.id === needed.id && satisfies(other.version, needed.version)
-          )
-        )
-          throw new Error(
-            name + " requires " + needed.id + " " + needed.version
-          );
-      // Normalize the schema path against a registry URL to catch escapes.
-      const base = registryAt("main");
-      const url = new URL(row.schema, base).href;
-      if (!url.startsWith(base))
-        throw new Error("Extension schema outside the registry: " + row.schema);
-      const schema = await load(url.slice(base.length));
-      const own = files.filter((file) => file.path.startsWith(dir + id + "/"));
-      if (!own.length) throw new Error(name + " has no " + filesField);
-      for (const entry of own) {
-        entry.checked = true;
-        const { file, data } = await checkedFile(root, entry);
-        schemas.checkExtension(schema, data, file);
-        const missing = references(data).find((key) => !objects.has(key));
-        if (missing)
-          throw new Error(
-            entry.filepath + " references missing object " + missing
-          );
-      }
     }
-    const stray = files.find((file) => !file.checked);
-    if (stray)
-      throw new Error(
-        stray.filepath + " does not belong to a declared extension"
-      );
+    if (
+      !semver.gte(release(manifest.ocf_version), release(row.min_ocf_version))
+    )
+      throw new Error(name + " requires OCF >=" + row.min_ocf_version);
+    if (!satisfies(manifest.ocf_version, row.requires_ocf))
+      throw new Error(name + " requires OCF " + row.requires_ocf);
+    for (const needed of row.requires_profiles ?? []) {
+      const other = groups.get(needed.id);
+      if (!other || !satisfies(other.version, needed.version))
+        throw new Error(name + " requires " + needed.id + " " + needed.version);
+    }
+    // Normalize the schema path against a registry URL to catch escapes.
+    const base = registryAt("main");
+    const url = new URL(row.schema, base).href;
+    if (!url.startsWith(base))
+      throw new Error("Extension schema outside the registry: " + row.schema);
+    const validate = schemas.compileExtension(
+      await load(url.slice(base.length))
+    );
+    for (const entry of files) {
+      const { file, data } = await checkedFile(root, entry);
+      validate(data, file);
+      const missing = references(data).find((key) => !objects.has(key));
+      if (missing)
+        throw new Error(
+          entry.filepath + " references missing object " + missing
+        );
+    }
   }
   return warnings;
 }
@@ -206,16 +238,28 @@ export async function verifyDirectory(dir, schemas, options = {}) {
   const path = await containedFile(root, manifestName);
   const manifest = JSON.parse(await readFile(path, "utf8"));
   schemas.checkFile(manifestType, manifest, path);
-  const objects = new Set(["ISSUER:" + manifest.issuer.id]);
+  const groups = options.includeDraftExtensions
+    ? await extensionFiles(root, manifest)
+    : undefined;
+  const objects = groups?.size
+    ? new Set(["ISSUER:" + manifest.issuer.id])
+    : undefined;
   for (const [type, { field }] of categories(schemas)) {
     for (const entry of manifest[field] ?? []) {
       const { file, data } = await checkedFile(root, entry);
       schemas.checkFile(type, data, file);
-      for (const item of data.items)
-        objects.add(item.object_type + ":" + item.id);
+      if (objects)
+        for (const item of data.items)
+          objects.add(item.object_type + ":" + item.id);
     }
   }
-  return verifyExtensions(root, manifest, schemas, objects, options);
+  if (objects)
+    return verifyExtensions(root, manifest, schemas, groups, objects, options);
+  // Listed files still receive the normal containment, checksum, and JSON checks offline.
+  for (const [, filesField] of extensions)
+    for (const entry of manifest[filesField] ?? [])
+      await checkedFile(root, entry);
+  return [];
 }
 
 async function inputs(target, issuer) {
