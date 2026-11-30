@@ -52,7 +52,7 @@ function references(node, types, objects, found = []) {
   if (!node || typeof node !== "object") return found;
   if (typeof node.object_type === "string") {
     if (typeof node.object_id === "string")
-      found.push(node.object_type + ":" + node.object_id);
+      found.push([node.object_type, node.object_id]);
     if (typeof node.id === "string" && types.includes(node.object_type))
       objects.add(node.object_type + ":" + node.id);
   }
@@ -244,10 +244,14 @@ async function verifyExtensions(
       found.push([entry.filepath, references(data, types, objects)]);
     }
   }
-  for (const [filepath, keys] of found) {
-    const missing = keys.find((key) => !objects.has(key));
+  for (const [filepath, pairs] of found) {
+    const missing = pairs.find(
+      ([type, id]) => !objects.has(schemas.referenceKey(type, id))
+    );
     if (missing)
-      throw new Error(filepath + " references missing object " + missing);
+      throw new Error(
+        filepath + " references missing object " + missing.join(":")
+      );
   }
   return warnings;
 }
@@ -261,7 +265,7 @@ export async function verifyDirectory(dir, schemas, options = {}) {
     ? await extensionFiles(root, manifest)
     : undefined;
   const objects = groups?.size
-    ? new Set(["ISSUER:" + manifest.issuer.id])
+    ? new Set([schemas.referenceKey("ISSUER", manifest.issuer.id)])
     : undefined;
   for (const [type, { field }] of categories(schemas)) {
     for (const entry of manifest[field] ?? []) {
@@ -269,7 +273,7 @@ export async function verifyDirectory(dir, schemas, options = {}) {
       schemas.checkFile(type, data, file);
       if (objects)
         for (const item of data.items)
-          objects.add(item.object_type + ":" + item.id);
+          objects.add(schemas.referenceKey(item.object_type, item.id));
     }
   }
   if (objects)

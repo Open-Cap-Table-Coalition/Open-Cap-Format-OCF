@@ -5,6 +5,7 @@ import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import {
   buildSchemaRegistry,
+  isBackwardsCompatibleWrapper,
   objectTypeValues,
   STABILITY_KEYWORD,
   STABILITY_LEVELS,
@@ -140,6 +141,16 @@ export function catalog(schemas) {
       check(ajv.getSchema(schema.$id), data, source);
     },
     objectTypes: types,
+    // Identifies an object for reference lookups. A compatibility wrapper
+    // stands for the schema it wraps, so a record stored under the older or
+    // newer name of its type is found by a reference that uses the other.
+    referenceKey(type, id) {
+      const schema = Object.hasOwn(ids, type) ? registry[ids[type]] : undefined;
+      const kind = isBackwardsCompatibleWrapper(schema)
+        ? schema.allOf[0].$ref
+        : schema?.$id ?? type;
+      return kind + ":" + id;
+    },
     // The object types an extension schema defines: those of records with an
     // id of their own. A reference narrowed to one type defines nothing.
     extensionTypes(schema) {

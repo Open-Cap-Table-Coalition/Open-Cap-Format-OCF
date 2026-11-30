@@ -45,12 +45,12 @@ const stakeholder = {
   stakeholder_type: "INDIVIDUAL",
 };
 
-// Exports a package with one stakeholder and no extensions.
-async function exported(t, source = []) {
+// Exports a package with one stakeholder, or the given records, and no extensions.
+async function exported(t, source = [], records = [stakeholder]) {
   const root = await mkdtemp(join(tmpdir(), "ocf-extensions-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "issuer.json"), JSON.stringify(issuer));
-  await writeFile(join(root, "input.json"), JSON.stringify([stakeholder]));
+  await writeFile(join(root, "input.json"), JSON.stringify(records));
   const out = join(root, "export");
   const result = run([
     "export",
@@ -419,6 +419,54 @@ test("an extension can refer to the objects of another included extension", asyn
     })
   );
   await assert.rejects(check(), /redefines object type TX_EXAMPLE_HOLD/);
+});
+
+test("a reference finds a record stored under the older or newer name of its type", async (t) => {
+  const schemas = catalog(await localSchemas(schemaDir));
+  const older = "TX_PLAN_SECURITY_ISSUANCE";
+  const newer = "TX_EQUITY_COMPENSATION_ISSUANCE";
+  const issuance = {
+    id: "iss-1",
+    security_id: "s1",
+    date: "2019-12-12",
+    security_law_exemptions: [],
+    stakeholder_id: "p1",
+    custom_id: "CA-1",
+    compensation_type: "RSU",
+    quantity: "50",
+    expiration_date: null,
+    termination_exercise_windows: [],
+  };
+  for (const [stored, named] of [
+    [older, newer],
+    [newer, older],
+  ]) {
+    const out = await exported(t, current, [
+      stakeholder,
+      { ...issuance, object_type: stored },
+    ]);
+    const check = () =>
+      verifyDirectory(out, schemas, {
+        includeDraftExtensions: true,
+        registryDir,
+      });
+    const referring = (object_type, object_id) => ({
+      payload: { date: "2024-01-01", about: { object_type, object_id } },
+    });
+    await extend(out, referring(named, "iss-1"));
+    assert.deepEqual(await check(), []);
+    await extend(out, referring(named, "iss-2"));
+    await assert.rejects(
+      check(),
+      new RegExp("references missing object " + named + ":iss-2")
+    );
+    // Only the two names of one type are interchangeable.
+    await extend(out, referring("TX_EQUITY_COMPENSATION_EXERCISE", "iss-1"));
+    await assert.rejects(
+      check(),
+      /references missing object TX_EQUITY_COMPENSATION_EXERCISE:iss-1/
+    );
+  }
 });
 
 test("extension checks are refused for anything but validating a directory", async (t) => {

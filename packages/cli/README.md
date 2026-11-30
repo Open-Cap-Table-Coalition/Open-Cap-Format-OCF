@@ -75,9 +75,11 @@ entry with status `rejected` is an error. Entries that are `draft`, `review`, `d
 Each listed extension file must match its checksum and the registered schema, belong to a declared
 extension, and reference only objects present in the package. In extension files, a reference may
 name a core object or a record of an object type that a declared extension's schema defines; core
-files accept core object types only. An extension that defines a core object type, or one another
-declared extension defines, is an error. Rules that a profile's specification defines beyond its
-schema are not checked.
+files accept core object types only. A core type with an older and a newer name, such as
+`TX_PLAN_SECURITY_ISSUANCE` and `TX_EQUITY_COMPENSATION_ISSUANCE`, is one type: a reference may use
+either name. An extension that defines a core object type, or one another declared extension
+defines, is an error. Rules that a profile's specification defines beyond its schema are not
+checked.
 
 ## Select schemas
 
