@@ -8,7 +8,7 @@ const api = "https://api.github.com/repos/" + repository;
 const fullSha = /^[0-9a-f]{40}$/i;
 const versionNumber = /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/;
 
-async function fetchJson(url) {
+export async function fetchJson(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
   if (!response.ok) throw new Error(url + " returned HTTP " + response.status);
   return response.json();

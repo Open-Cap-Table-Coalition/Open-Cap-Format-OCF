@@ -10,6 +10,7 @@ ocf object TYPE [--in FILE|-]
 ocf export FILE|DIR|- --issuer FILE --as-of YYYY-MM-DD --out DIR
 ocf validate FILE|DIR|- [--format json|jsonl]
 Schema source: --schema-dir DIR | --ocf-version VERSION | --schema-ref BRANCH|TAG|SHA
+Extension registry: --registry-dir DIR (default: the Coalition registry on GitHub)
 Options: --json (structured errors), --help`;
 
 let resolvedSha;
@@ -28,6 +29,7 @@ async function main() {
       "ocf-version": { type: "string" },
       "schema-ref": { type: "string" },
       "schema-dir": { type: "string" },
+      "registry-dir": { type: "string" },
       json: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
@@ -66,7 +68,9 @@ async function main() {
   }
   if (command === "export") return exportRecords(target, values, schemas);
   if (target !== "-" && (await stat(target)).isDirectory())
-    return verifyDirectory(target, schemas);
+    return verifyDirectory(target, schemas, {
+      registryDir: values["registry-dir"],
+    });
   for (const { data, source } of await records(target, values.format)) {
     if (data?.file_type) schemas.checkFile(data.file_type, data, source);
     else schemas.validate(data, source);
@@ -74,13 +78,20 @@ async function main() {
 }
 
 main()
-  .then(() => {
-    if (resolvedSha)
+  .then((warnings = []) => {
+    const json = process.argv.includes("--json");
+    if (json && (resolvedSha || warnings.length))
       console.error(
-        process.argv.includes("--json")
-          ? JSON.stringify({ schemaCommit: resolvedSha })
-          : "Schema commit " + resolvedSha
+        JSON.stringify({
+          schemaCommit: resolvedSha,
+          warnings: warnings.length
+            ? warnings.map((message) => ({ message }))
+            : undefined,
+        })
       );
+    if (json) return;
+    if (resolvedSha) console.error("Schema commit " + resolvedSha);
+    for (const warning of warnings) console.error("Warning: " + warning);
   })
   .catch((error) => {
     console.error(

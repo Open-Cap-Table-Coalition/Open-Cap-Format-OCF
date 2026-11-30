@@ -37,6 +37,31 @@ publishes the directory. Directory validation starts at `Manifest.ocf.json` and 
 referenced file against its manifest category. Validating an individual OCF file checks its schema
 only.
 
+## Extensions
+
+OCF 1.3.0 manifests can declare coalition profiles (`profiles`, `profile_files`) and vendor
+extensions (`vendor_extensions`, `vendor_extension_files`). The bundled 1.2.0 schemas do not have
+these fields, so select newer schemas to validate such a package:
+
+```sh
+ocf validate ./export --schema-ref main
+ocf validate ./export --schema-dir ./schema --registry-dir ../OCF-Extensions-DRAFT
+```
+
+Directory validation looks up each declared id and version in the Coalition's extensions registry,
+read from the `main` branch of `OCF-Extensions-DRAFT` on GitHub. Use `--registry-dir` to read a
+local checkout instead, for offline runs or to pin a registry commit. Packages that declare no
+extensions never read the registry.
+
+A declared extension must be registered with that exact id and version, and an entry with status
+`rejected` is an error. Entries that are `draft`, `review`, `deprecated`, or `superseded` validate
+with a warning on stderr. The package's `ocf_version` must satisfy the entry's `min_ocf_version` and
+`requires_ocf`, and the manifest must declare every profile in `requires_profiles`; these compare
+release numbers only, so `1.3.0-alpha+main` satisfies `>=1.3.0`. Each listed extension file must
+match its checksum and the registered schema, belong to a declared extension, and reference only
+objects present in the package. Rules that a profile's specification defines beyond its schema are
+not checked.
+
 ## Select schemas
 
 ```sh
