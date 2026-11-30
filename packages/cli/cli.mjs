@@ -8,11 +8,14 @@ import { records } from "./lib/input.mjs";
 const help = `ocf describe TYPE
 ocf object TYPE [--in FILE|-]
 ocf export FILE|DIR|- --issuer FILE --as-of YYYY-MM-DD --out DIR
-ocf validate FILE|DIR|- [--format json|jsonl] [--include-draft-extensions]
+ocf validate FILE|DIR|- [--format json|jsonl]
 Schema source: --schema-dir DIR | --ocf-version VERSION | --schema-ref BRANCH|TAG|SHA
+Extension checks, for validate DIR only: --include-draft-extensions
 Extension registry: --registry-ref BRANCH|TAG|SHA (default: main) | --registry-dir DIR
 Options: --json (structured errors), --help`;
 
+const directoryOnly =
+  "--include-draft-extensions applies only to validating a directory";
 let resolvedSha, registrySha;
 async function main() {
   const {
@@ -61,6 +64,8 @@ async function main() {
     throw new Error(
       "Registry source options require --include-draft-extensions"
     );
+  if (values["include-draft-extensions"] && command !== "validate")
+    throw new Error(directoryOnly);
   const schemas = catalog(
     await loadSchemas(values, (sha) => {
       resolvedSha = sha;
@@ -93,6 +98,7 @@ async function main() {
         registrySha = sha;
       },
     });
+  if (values["include-draft-extensions"]) throw new Error(directoryOnly);
   for (const { data, source } of await records(target, values.format)) {
     if (data?.file_type) schemas.checkFile(data.file_type, data, source);
     else schemas.validate(data, source);

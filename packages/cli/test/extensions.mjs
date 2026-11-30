@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -411,6 +419,45 @@ test("an extension can refer to the objects of another included extension", asyn
     })
   );
   await assert.rejects(check(), /redefines object type TX_EXAMPLE_HOLD/);
+});
+
+test("extension checks are refused for anything but validating a directory", async (t) => {
+  const out = await exported(t, current);
+  await extend(out);
+  const manifest = join(out, "Manifest.ocf.json");
+  const refused =
+    /--include-draft-extensions applies only to validating a directory/;
+  const registry = [optIn, "--registry-dir", registryDir];
+  for (const [args, input] of [
+    [["validate", manifest, ...current, ...registry]],
+    [["validate", "-", ...current, optIn], JSON.stringify(stakeholder)],
+    [["describe", "STAKEHOLDER", optIn]],
+    [["object", "STAKEHOLDER", optIn], JSON.stringify(stakeholder)],
+    [
+      [
+        "export",
+        join(out, "..", "input.json"),
+        "--issuer",
+        join(out, "..", "issuer.json"),
+        "--as-of",
+        "2024-01-01",
+        "--out",
+        join(out, "..", "again"),
+        ...current,
+        optIn,
+        "--registry-ref",
+        "nonsense",
+      ],
+    ],
+  ]) {
+    const result = run(args, input);
+    assert.equal(result.status, 1, args.join(" "));
+    assert.match(result.stderr, refused);
+    assert.equal(result.stdout, "");
+  }
+  await assert.rejects(stat(join(out, "..", "again")), { code: "ENOENT" });
+  // Without the flag these still work.
+  assert.equal(run(["validate", manifest, ...current]).status, 0);
 });
 
 test("the registry is read from one commit: main by default, or a chosen branch, tag, or SHA", async (t) => {

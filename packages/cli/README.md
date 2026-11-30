@@ -52,7 +52,8 @@ Directory validation checks core schemas and the checksums of listed files offli
 schemas. Add `--include-draft-extensions` to check the declarations and payloads against the
 Coalition's extensions registry. The directory validation API accepts
 `{ includeDraftExtensions: true }` as the third argument to `verifyDirectory`. Packages that declare
-no extensions never read the registry.
+no extensions never read the registry. The flag and the registry options apply only to validating a
+directory; with a single file, stdin, or another command they are an error.
 
 ```sh
 ocf validate ./export --schema-dir ./schema --include-draft-extensions --registry-dir ../OCF-Extensions-DRAFT
