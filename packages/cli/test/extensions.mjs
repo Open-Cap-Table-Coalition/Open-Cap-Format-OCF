@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { verifyDirectory } from "../lib/export.mjs";
@@ -602,22 +602,35 @@ test("registry checks find unlisted profile and vendor payloads before any looku
   const out = await exported(t, current);
   await extend(out);
   const schemas = catalog(await localSchemas(schemaDir));
-  for (const dir of [
-    "profiles/ocf.example/nested",
-    "vendor/com.example.other",
+  const check = () =>
+    verifyDirectory(out, schemas, {
+      includeDraftExtensions: true,
+      registryDir: join(out, "missing"),
+    });
+  for (const [dir, list] of [
+    ["profiles/ocf.example/nested", "profile_files"],
+    ["vendor/com.example.other", "vendor_extension_files"],
   ]) {
     const file = dir + "/extra.json";
     await mkdir(join(out, dir), { recursive: true });
     await writeFile(join(out, file), "{}");
-    await assert.rejects(
-      verifyDirectory(out, schemas, {
-        includeDraftExtensions: true,
-        registryDir: join(out, "missing"),
-      }),
-      { message: "Unlisted extension file: " + file }
-    );
+    await assert.rejects(check(), {
+      message: file + " is not listed in " + list,
+    });
     await rm(join(out, file));
   }
+
+  // A file the manifest lists as a core file is still in the wrong list.
+  const path = join(out, "Manifest.ocf.json");
+  const manifest = JSON.parse(await readFile(path));
+  const [entry] = manifest.stakeholders_files;
+  const moved = "vendor/com.example.other/" + basename(entry.filepath);
+  await rename(join(out, entry.filepath), join(out, moved));
+  entry.filepath = moved;
+  await writeFile(path, JSON.stringify(manifest));
+  await assert.rejects(check(), {
+    message: moved + " is not listed in vendor_extension_files",
+  });
 });
 
 test("symbolic links are refused in the profile and vendor directories", async (t) => {

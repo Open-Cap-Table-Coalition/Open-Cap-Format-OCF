@@ -101,7 +101,7 @@ async function checkedFile(root, { filepath, md5: expected }) {
 }
 
 // Check every payload under the reserved directory, including nested files.
-async function checkInventory(root, dir, listed) {
+async function checkInventory(root, dir, filesField, listed) {
   const path = join(root, dir);
   const info = await lstat(path).catch((error) => {
     if (error.code !== "ENOENT") throw error;
@@ -119,7 +119,7 @@ async function checkInventory(root, dir, listed) {
         throw new Error("Symbolic link in extension directory: " + file);
       if (entry.isDirectory()) await walk(file);
       else if (!listed.has(file))
-        throw new Error("Unlisted extension file: " + file);
+        throw new Error(file + " is not listed in " + filesField);
     }
   }
   await walk(dir);
@@ -156,7 +156,7 @@ async function extensionFiles(root, manifest) {
       if (!groups.get(id).files.length)
         throw new Error(id + " " + version + " has no " + filesField);
     }
-    await checkInventory(root, dir, listed);
+    await checkInventory(root, dir, filesField, listed);
   }
   return groups;
 }
