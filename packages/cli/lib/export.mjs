@@ -114,6 +114,9 @@ async function checkInventory(root, dir, listed) {
       withFileTypes: true,
     })) {
       const file = prefix + "/" + entry.name;
+      // Ownership is decided by where a file is listed, so it must be there.
+      if (entry.isSymbolicLink())
+        throw new Error("Symbolic link in extension directory: " + file);
       if (entry.isDirectory()) await walk(file);
       else if (!listed.has(file))
         throw new Error("Unlisted extension file: " + file);

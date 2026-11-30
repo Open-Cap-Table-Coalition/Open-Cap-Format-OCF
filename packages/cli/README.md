@@ -67,19 +67,19 @@ that commit and reports its SHA on stderr as `Registry commit`, or as `registryC
 needs no lookup. Use `--registry-dir` to read a local checkout instead, for offline runs.
 
 Each extension ID must be declared once, and every file under `profiles/` and `vendor/` must appear
-in the corresponding manifest file list. A declaration must match a registered id and version. An
-entry with status `rejected` is an error. Entries that are `draft`, `review`, `deprecated`, or
-`superseded` validate with a warning on stderr. The package's `ocf_version` must satisfy the entry's
-`min_ocf_version` and `requires_ocf`, and the manifest must declare every profile in
-`requires_profiles`; these compare release numbers only, so `1.2.1-alpha+main` satisfies `>=1.2.1`.
-Each listed extension file must match its checksum and the registered schema, belong to a declared
-extension, and reference only objects present in the package. In extension files, a reference may
-name a core object or a record of an object type that a declared extension's schema defines; core
-files accept core object types only. A core type with an older and a newer name, such as
-`TX_PLAN_SECURITY_ISSUANCE` and `TX_EQUITY_COMPENSATION_ISSUANCE`, is one type: a reference may use
-either name. An extension that defines a core object type, or one another declared extension
-defines, is an error. Rules that a profile's specification defines beyond its schema are not
-checked.
+in the corresponding manifest file list. A symbolic link under either directory is an error. A
+declaration must match a registered id and version. An entry with status `rejected` is an error.
+Entries that are `draft`, `review`, `deprecated`, or `superseded` validate with a warning on stderr.
+The package's `ocf_version` must satisfy the entry's `min_ocf_version` and `requires_ocf`, and the
+manifest must declare every profile in `requires_profiles`; these compare release numbers only, so
+`1.2.1-alpha+main` satisfies `>=1.2.1`. Each listed extension file must match its checksum and the
+registered schema, belong to a declared extension, and reference only objects present in the
+package. In extension files, a reference may name a core object or a record of an object type that a
+declared extension's schema defines; core files accept core object types only. A core type with an
+older and a newer name, such as `TX_PLAN_SECURITY_ISSUANCE` and `TX_EQUITY_COMPENSATION_ISSUANCE`,
+is one type: a reference may use either name. An extension that defines a core object type, or one
+another declared extension defines, is an error. Rules that a profile's specification defines beyond
+its schema are not checked.
 
 ## Select schemas
 

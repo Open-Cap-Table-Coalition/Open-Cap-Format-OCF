@@ -5,8 +5,10 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  rename,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -616,6 +618,32 @@ test("registry checks find unlisted profile and vendor payloads before any looku
     );
     await rm(join(out, file));
   }
+});
+
+test("symbolic links are refused in the profile and vendor directories", async (t) => {
+  const schemas = catalog(await localSchemas(schemaDir));
+  const check = (out) =>
+    verifyDirectory(out, schemas, {
+      includeDraftExtensions: true,
+      registryDir,
+    });
+
+  // A listed file whose payload sits outside the directory of its extension.
+  const file = await exported(t, current);
+  await extend(file);
+  await rename(join(file, filepath), join(file, "elsewhere.json"));
+  await symlink("../../elsewhere.json", join(file, filepath));
+  await assert.rejects(check(file), {
+    message: "Symbolic link in extension directory: " + filepath,
+  });
+
+  const directory = await exported(t, current);
+  await extend(directory);
+  await rename(join(directory, dirname(filepath)), join(directory, "real"));
+  await symlink("../real", join(directory, dirname(filepath)));
+  await assert.rejects(check(directory), {
+    message: "Symbolic link in extension directory: " + dirname(filepath),
+  });
 });
 
 test("reusing a catalog applies the selected registry's schema content", async (t) => {
