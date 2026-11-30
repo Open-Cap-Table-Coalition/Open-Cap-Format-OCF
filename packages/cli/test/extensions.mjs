@@ -148,6 +148,43 @@ test("the current schemas validate a package without and with a registered exten
   });
 });
 
+test("--accepted-only refuses an extension whose registry status is not accepted", async (t) => {
+  const out = await exported(t, current);
+  await extend(out);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const validate = (...args) => run(["validate", out, ...current, ...args]);
+  const strict = [optIn, "--accepted-only", "--registry-dir"];
+
+  const accepted = validate(...strict, registryDir);
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.equal(accepted.stderr, "");
+
+  const draft = await registryWith(t, { status: "draft" });
+  const refused = validate(...strict, draft);
+  assert.equal(refused.status, 1);
+  assert.equal(
+    refused.stderr,
+    "ocf.example 1.0.0 has registry status draft; --accepted-only requires accepted\n"
+  );
+  // Without the option the same package is valid, with a warning.
+  assert.equal(validate(optIn, "--registry-dir", draft).status, 0);
+
+  for (const status of ["review", "deprecated", "superseded"])
+    await assert.rejects(
+      verifyDirectory(out, schemas, {
+        includeExtensions: true,
+        acceptedOnly: true,
+        registryDir: await registryWith(t, { status }),
+      }),
+      new RegExp("has registry status " + status + "; --accepted-only")
+    );
+
+  // It tightens the registry checks, so it needs them switched on.
+  const alone = validate("--accepted-only");
+  assert.equal(alone.status, 1);
+  assert.match(alone.stderr, /--accepted-only requires --include-extensions/);
+});
+
 test("extension declarations, files, and registry rows are cross-checked", async (t) => {
   const out = await exported(t, current);
   const schemas = catalog(await localSchemas(schemaDir));

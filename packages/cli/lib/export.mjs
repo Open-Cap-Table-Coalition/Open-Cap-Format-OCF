@@ -208,12 +208,14 @@ async function verifyExtensions(
     if (!["accepted", "vendor"].includes(row.status)) {
       const by = row.superseded_by;
       const successor = by && (by.ocf ? "OCF " : by.id + " ") + by.version;
-      warnings.push(
+      const status =
         name +
-          " has registry status " +
-          row.status +
-          (successor ? ", superseded by " + successor : "")
-      );
+        " has registry status " +
+        row.status +
+        (successor ? ", superseded by " + successor : "");
+      if (options.acceptedOnly)
+        throw new Error(status + "; --accepted-only requires accepted");
+      warnings.push(status);
     }
     if (
       !semver.gte(release(manifest.ocf_version), release(row.min_ocf_version))

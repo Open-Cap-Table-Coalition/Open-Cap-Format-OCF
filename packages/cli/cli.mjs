@@ -10,7 +10,7 @@ ocf object TYPE [--in FILE|-]
 ocf export FILE|DIR|- --issuer FILE --as-of YYYY-MM-DD --out DIR
 ocf validate FILE|DIR|- [--format json|jsonl]
 Schema source: --schema-dir DIR | --ocf-version VERSION | --schema-ref BRANCH|TAG|SHA
-Extension checks, for validate DIR only: --include-extensions
+Extension checks, for validate DIR only: --include-extensions [--accepted-only]
 Extension registry: --registry-ref BRANCH|TAG|SHA (default: main) | --registry-dir DIR
 Options: --json (structured errors), --help`;
 
@@ -33,6 +33,7 @@ async function main() {
       "schema-ref": { type: "string" },
       "schema-dir": { type: "string" },
       "include-extensions": { type: "boolean" },
+      "accepted-only": { type: "boolean" },
       "registry-dir": { type: "string" },
       "registry-ref": { type: "string" },
       json: { type: "boolean" },
@@ -66,6 +67,8 @@ async function main() {
       values["registry-ref"] !== undefined)
   )
     throw new Error("Registry source options require --include-extensions");
+  if (values["accepted-only"] && !values["include-extensions"])
+    throw new Error("--accepted-only requires --include-extensions");
   if (values["include-extensions"] && command !== "validate")
     throw new Error(directoryOnly);
   const schemas = catalog(
@@ -94,6 +97,7 @@ async function main() {
   if (target !== "-" && (await stat(target)).isDirectory())
     return verifyDirectory(target, schemas, {
       includeExtensions: values["include-extensions"],
+      acceptedOnly: values["accepted-only"],
       registryDir: values["registry-dir"],
       registryRef: values["registry-ref"],
       reportCommit: (sha) => {
