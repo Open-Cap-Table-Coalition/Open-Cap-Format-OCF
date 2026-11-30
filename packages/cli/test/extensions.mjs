@@ -22,7 +22,7 @@ import { extend, filepath } from "./support/extend.mjs";
 import { extensionSchemas } from "./support/extension-schemas.mjs";
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
-const optIn = "--include-draft-extensions";
+const optIn = "--include-extensions";
 const unchecked =
   "ocf.example 1.0.0 was not checked against the extension registry; pass " +
   optIn;
@@ -131,7 +131,7 @@ test("the current schemas validate a package without and with a registered exten
     empty,
   ]);
   assert.equal(missingOptIn.status, 1);
-  assert.match(missingOptIn.stderr, /require --include-draft-extensions/);
+  assert.match(missingOptIn.stderr, /require --include-extensions/);
   const unsupported = run([...registered, empty]);
   assert.equal(unsupported.status, 1);
   assert.match(unsupported.stderr, /unregistered extension ocf.example 1.0.0/);
@@ -154,7 +154,7 @@ test("extension declarations, files, and registry rows are cross-checked", async
   const check = (dir = registryDir) =>
     verifyDirectory(out, schemas, {
       registryDir: dir,
-      includeDraftExtensions: true,
+      includeExtensions: true,
     });
   const example = { id: "ocf.example", version: "1.0.0" };
 
@@ -295,7 +295,7 @@ test("references accept the object types of included extensions, in extension fi
   const { dir } = await registryWithHolds(t, {});
   const check = () =>
     verifyDirectory(out, schemas, {
-      includeDraftExtensions: true,
+      includeExtensions: true,
       registryDir: dir,
     });
   const referring = (object_type, object_id) => ({
@@ -339,7 +339,7 @@ test("an extension cannot redefine a core object type, but can narrow a referenc
   });
   const check = () =>
     verifyDirectory(out, schemas, {
-      includeDraftExtensions: true,
+      includeExtensions: true,
       registryDir: dir,
     });
   await extend(out);
@@ -392,7 +392,7 @@ test("an extension can refer to the objects of another included extension", asyn
   );
   const check = () =>
     verifyDirectory(out, schemas, {
-      includeDraftExtensions: true,
+      includeExtensions: true,
       registryDir: dir,
     });
   // The referring extension is declared and listed first.
@@ -465,7 +465,7 @@ test("a reference finds a record stored under the older or newer name of its typ
     ]);
     const check = () =>
       verifyDirectory(out, schemas, {
-        includeDraftExtensions: true,
+        includeExtensions: true,
         registryDir,
       });
     const referring = (object_type, object_id) => ({
@@ -491,8 +491,7 @@ test("extension checks are refused for anything but validating a directory", asy
   const out = await exported(t, current);
   await extend(out);
   const manifest = join(out, "Manifest.ocf.json");
-  const refused =
-    /--include-draft-extensions applies only to validating a directory/;
+  const refused = /--include-extensions applies only to validating a directory/;
   const registry = [optIn, "--registry-dir", registryDir];
   for (const [args, input] of [
     [["validate", manifest, ...current, ...registry]],
@@ -556,21 +555,18 @@ test("the registry is read from one commit: main by default, or a chosen branch,
       get,
       reportCommit,
     });
-    assert.deepEqual(
-      warnings,
-      options.includeDraftExtensions ? [] : [unchecked]
-    );
+    assert.deepEqual(warnings, options.includeExtensions ? [] : [unchecked]);
     return { urls, commits };
   };
   const at = (commit) => files.map((file) => raw + commit + "/" + file);
 
   assert.deepEqual(await read({}), { urls: [], commits: [] });
-  assert.deepEqual(await read({ includeDraftExtensions: true }), {
+  assert.deepEqual(await read({ includeExtensions: true }), {
     urls: [api + "main", ...at(sha)],
     commits: [sha],
   });
   assert.deepEqual(
-    await read({ includeDraftExtensions: true, registryRef: "feature/test" }),
+    await read({ includeExtensions: true, registryRef: "feature/test" }),
     {
       urls: [api + "feature%2Ftest", ...at(sha)],
       commits: [sha],
@@ -578,7 +574,7 @@ test("the registry is read from one commit: main by default, or a chosen branch,
   );
   // A full SHA needs no lookup.
   assert.deepEqual(
-    await read({ includeDraftExtensions: true, registryRef: pinned }),
+    await read({ includeExtensions: true, registryRef: pinned }),
     {
       urls: at(pinned.toLowerCase()),
       commits: [pinned.toLowerCase()],
@@ -604,7 +600,7 @@ test("a registry that does not match its own schema is refused", async (t) => {
   const schemas = catalog(await localSchemas(schemaDir));
   const check = (registryDir) =>
     verifyDirectory(out, schemas, {
-      includeDraftExtensions: true,
+      includeExtensions: true,
       registryDir,
     });
 
@@ -649,7 +645,7 @@ test("an empty registry option is refused and never falls back to the network", 
   const schemas = catalog(await localSchemas(schemaDir));
   await assert.rejects(
     verifyDirectory(out, schemas, {
-      includeDraftExtensions: true,
+      includeExtensions: true,
       registryDir: "",
       get: () => assert.fail("unexpected network request"),
     }),
@@ -663,7 +659,7 @@ test("registry checks find unlisted profile and vendor payloads before any looku
   const schemas = catalog(await localSchemas(schemaDir));
   const check = () =>
     verifyDirectory(out, schemas, {
-      includeDraftExtensions: true,
+      includeExtensions: true,
       registryDir: join(out, "missing"),
     });
   for (const [dir, list] of [
@@ -696,7 +692,7 @@ test("symbolic links are refused in the profile and vendor directories", async (
   const schemas = catalog(await localSchemas(schemaDir));
   const check = (out) =>
     verifyDirectory(out, schemas, {
-      includeDraftExtensions: true,
+      includeExtensions: true,
       registryDir,
     });
 
@@ -724,7 +720,7 @@ test("reusing a catalog applies the selected registry's schema content", async (
   const schemas = catalog(await localSchemas(schemaDir));
   const check = (dir) =>
     verifyDirectory(out, schemas, {
-      includeDraftExtensions: true,
+      includeExtensions: true,
       registryDir: dir,
     });
   const modified = await registryWith(t, {});
@@ -748,7 +744,7 @@ test("core objects are only traversed for enabled extension reference checks", a
         assert.fail("unexpected reference index");
   };
   assert.deepEqual(
-    await verifyDirectory(out, schemas, { includeDraftExtensions: true }),
+    await verifyDirectory(out, schemas, { includeExtensions: true }),
     []
   );
   await extend(out);

@@ -10,12 +10,12 @@ ocf object TYPE [--in FILE|-]
 ocf export FILE|DIR|- --issuer FILE --as-of YYYY-MM-DD --out DIR
 ocf validate FILE|DIR|- [--format json|jsonl]
 Schema source: --schema-dir DIR | --ocf-version VERSION | --schema-ref BRANCH|TAG|SHA
-Extension checks, for validate DIR only: --include-draft-extensions
+Extension checks, for validate DIR only: --include-extensions
 Extension registry: --registry-ref BRANCH|TAG|SHA (default: main) | --registry-dir DIR
 Options: --json (structured errors), --help`;
 
 const directoryOnly =
-  "--include-draft-extensions applies only to validating a directory";
+  "--include-extensions applies only to validating a directory";
 let resolvedSha, registrySha;
 async function main() {
   const {
@@ -32,7 +32,7 @@ async function main() {
       "ocf-version": { type: "string" },
       "schema-ref": { type: "string" },
       "schema-dir": { type: "string" },
-      "include-draft-extensions": { type: "boolean" },
+      "include-extensions": { type: "boolean" },
       "registry-dir": { type: "string" },
       "registry-ref": { type: "string" },
       json: { type: "boolean" },
@@ -61,14 +61,12 @@ async function main() {
   if (values["registry-ref"] === "")
     throw new Error("--registry-ref needs a branch, tag, or SHA");
   if (
-    !values["include-draft-extensions"] &&
+    !values["include-extensions"] &&
     (values["registry-dir"] !== undefined ||
       values["registry-ref"] !== undefined)
   )
-    throw new Error(
-      "Registry source options require --include-draft-extensions"
-    );
-  if (values["include-draft-extensions"] && command !== "validate")
+    throw new Error("Registry source options require --include-extensions");
+  if (values["include-extensions"] && command !== "validate")
     throw new Error(directoryOnly);
   const schemas = catalog(
     await loadSchemas(values, (sha) => {
@@ -95,14 +93,14 @@ async function main() {
   if (command === "export") return exportRecords(target, values, schemas);
   if (target !== "-" && (await stat(target)).isDirectory())
     return verifyDirectory(target, schemas, {
-      includeDraftExtensions: values["include-draft-extensions"],
+      includeExtensions: values["include-extensions"],
       registryDir: values["registry-dir"],
       registryRef: values["registry-ref"],
       reportCommit: (sha) => {
         registrySha = sha;
       },
     });
-  if (values["include-draft-extensions"]) throw new Error(directoryOnly);
+  if (values["include-extensions"]) throw new Error(directoryOnly);
   for (const { data, source } of await records(target, values.format)) {
     if (data?.file_type) schemas.checkFile(data.file_type, data, source);
     else schemas.validate(data, source);

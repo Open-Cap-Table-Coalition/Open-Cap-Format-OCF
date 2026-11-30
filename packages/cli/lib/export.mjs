@@ -269,7 +269,7 @@ export async function verifyDirectory(dir, schemas, options = {}) {
   const path = await containedFile(root, manifestName);
   const manifest = JSON.parse(await readFile(path, "utf8"));
   schemas.checkFile(manifestType, manifest, path);
-  const groups = options.includeDraftExtensions
+  const groups = options.includeExtensions
     ? await extensionFiles(root, manifest)
     : undefined;
   const objects = groups?.size
@@ -297,7 +297,7 @@ export async function verifyDirectory(dir, schemas, options = {}) {
         id +
         " " +
         version +
-        " was not checked against the extension registry; pass --include-draft-extensions"
+        " was not checked against the extension registry; pass --include-extensions"
     )
   );
 }

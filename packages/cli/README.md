@@ -49,16 +49,16 @@ ocf validate ./export --schema-dir ./schema
 ```
 
 Directory validation checks core schemas and the checksums of listed files offline when using local
-schemas. Add `--include-draft-extensions` to check the declarations and payloads against the
-Coalition's extensions registry. Without it, a package that declares extensions is still valid, with
-a warning on stderr for each extension that was not checked. The directory validation API accepts
-`{ includeDraftExtensions: true }` as the third argument to `verifyDirectory`. Packages that declare
-no extensions never read the registry. The flag and the registry options apply only to validating a
+schemas. Add `--include-extensions` to check the declarations and payloads against the Coalition's
+extensions registry. Without it, a package that declares extensions is still valid, with a warning
+on stderr for each extension that was not checked. The directory validation API accepts
+`{ includeExtensions: true }` as the third argument to `verifyDirectory`. Packages that declare no
+extensions never read the registry. The flag and the registry options apply only to validating a
 directory; with a single file, stdin, or another command they are an error.
 
 ```sh
-ocf validate ./export --schema-dir ./schema --include-draft-extensions --registry-dir ../OCF-Extensions-DRAFT
-ocf validate ./export --schema-dir ./schema --include-draft-extensions --registry-ref 93a5cb06d967e9a0747d3c9a3e65d2889d62d173
+ocf validate ./export --schema-dir ./schema --include-extensions --registry-dir ../OCF-Extensions-DRAFT
+ocf validate ./export --schema-dir ./schema --include-extensions --registry-ref 93a5cb06d967e9a0747d3c9a3e65d2889d62d173
 ```
 
 With registry checks enabled, the CLI uses the latest commit on `main` by default. Use
