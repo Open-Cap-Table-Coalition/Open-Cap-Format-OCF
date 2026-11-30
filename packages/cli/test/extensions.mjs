@@ -206,7 +206,7 @@ test("extension declarations, files, and registry rows are cross-checked", async
 
   const matching = await registryWith(t, {
     min_ocf_version: developmentVersion.split(/[-+]/)[0] + "-rc.1+build",
-    requires_ocf: "1.2.*",
+    requires_ocf: developmentVersion.split(".", 2).join(".") + ".*",
   });
   assert.deepEqual(await check(matching), []);
   const numericSuffix = await registryWith(t, {
