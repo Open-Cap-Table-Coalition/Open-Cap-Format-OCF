@@ -191,6 +191,11 @@ async function verifyExtensions(
   const index = await load("registry.json");
   if (!/^1\./.test(index.version) || !Array.isArray(index.profiles))
     throw new Error("Unsupported extension registry " + index.version);
+  // The registry publishes the schema of its index beside it.
+  schemas.compileStandalone(await load("registry.schema.json"))(
+    index,
+    "registry.json"
+  );
   for (const { field, id, version, files } of groups.values()) {
     const name = id + " " + version;
     const row = index.profiles.find(

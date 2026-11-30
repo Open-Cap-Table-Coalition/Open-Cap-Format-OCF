@@ -24,6 +24,10 @@ import { extensionSchemas } from "./support/extension-schemas.mjs";
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const optIn = "--include-draft-extensions";
 const registryDir = path("./support/registry");
+// The one row of the test registry.
+const [registered] = JSON.parse(
+  await readFile(join(registryDir, "registry.json"))
+).profiles;
 // The checked-out schemas, with the manifest extension fields.
 const schemaDir = await extensionSchemas(
   await mkdtemp(join(tmpdir(), "ocf-extension-schemas-"))
@@ -218,10 +222,13 @@ test("extension declarations, files, and registry rows are cross-checked", async
   const dependent = await registryWith(
     t,
     { requires_profiles: [{ id: "ocf.other", version: ">=1.0.0 <2.0.0" }] },
-    { ...example, id: "ocf.other", version: "2.0.0", status: "accepted" }
+    { ...registered, id: "ocf.other", version: "2.0.0" }
   );
   await assert.rejects(check(dependent), /requires ocf.other >=1.0.0 <2.0.0/);
   const outside = await registryWith(t, { schema: "../schema.json" });
+  await assert.rejects(check(outside), /registry\.json \/profiles\/0\/schema/);
+  // The CLI keeps schemas inside the registry even if its schema allows more.
+  await writeFile(join(outside, "registry.schema.json"), "{}");
   await assert.rejects(check(outside), /outside the registry/);
 });
 
@@ -519,7 +526,11 @@ test("the registry is read from one commit: main by default, or a chosen branch,
   const raw = "https://raw.githubusercontent.com/" + repository + "/";
   const sha = "a".repeat(40);
   const pinned = "B".repeat(40);
-  const files = ["registry.json", "profiles/ocf.example/1.0.0/schema.json"];
+  const files = [
+    "registry.json",
+    "registry.schema.json",
+    "profiles/ocf.example/1.0.0/schema.json",
+  ];
   // Verifies with the given options and returns the reported commit and URLs.
   const read = async (options) => {
     const urls = [];
@@ -573,6 +584,42 @@ test("the registry is read from one commit: main by default, or a chosen branch,
   ]);
   assert.equal(both.status, 1);
   assert.match(both.stderr, /Choose one registry source/);
+});
+
+test("a registry that does not match its own schema is refused", async (t) => {
+  const out = await exported(t, current);
+  await extend(out);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const check = (registryDir) =>
+    verifyDirectory(out, schemas, {
+      includeDraftExtensions: true,
+      registryDir,
+    });
+
+  await assert.rejects(
+    check(await registryWith(t, { min_ocf_version: undefined })),
+    {
+      message:
+        "registry.json /profiles/0/min_ocf_version must have required property 'min_ocf_version'",
+    }
+  );
+  await assert.rejects(
+    check(await registryWith(t, { status: undefined })),
+    /registry\.json \/profiles\/0\/status must have required property 'status'/
+  );
+  await assert.rejects(
+    check(await registryWith(t, { requires_profiles: 5 })),
+    /registry\.json \/profiles\/0\/requires_profiles must be array/
+  );
+  // A row the package does not use is checked too.
+  await assert.rejects(
+    check(await registryWith(t, {}, { id: "ocf.other", version: "1.0.0" })),
+    /registry\.json \/profiles\/1\/status must have required property 'status'/
+  );
+
+  const bare = await registryWith(t, {});
+  await rm(join(bare, "registry.schema.json"));
+  await assert.rejects(check(bare), /registry\.schema\.json/);
 });
 
 test("an empty registry option is refused and never falls back to the network", async (t) => {

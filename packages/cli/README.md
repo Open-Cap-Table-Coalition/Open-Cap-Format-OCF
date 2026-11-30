@@ -64,7 +64,8 @@ With registry checks enabled, the CLI uses the latest commit on `main` by defaul
 `--registry-ref` to choose a branch, tag, or full commit SHA. The CLI reads every registry file from
 that commit and reports its SHA on stderr as `Registry commit`, or as `registryCommit` with
 `--json`. Pass that SHA to `--registry-ref` to repeat a run against the same registry; a full SHA
-needs no lookup. Use `--registry-dir` to read a local checkout instead, for offline runs.
+needs no lookup. Use `--registry-dir` to read a local checkout instead, for offline runs. The
+registry's `registry.json` must match the `registry.schema.json` published beside it.
 
 Each extension ID must be declared once, and every file under `profiles/` and `vendor/` must appear
 in the corresponding manifest file list. A symbolic link under either directory is an error. A

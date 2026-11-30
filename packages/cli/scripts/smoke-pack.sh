@@ -30,6 +30,7 @@ node "$support/extend.mjs" current
 "$ocf" validate current --schema-dir "$schemas" --include-draft-extensions --registry-dir "$support/registry"
 mkdir empty-registry
 echo '{"version":"1.0.0","profiles":[]}' > empty-registry/registry.json
+cp "$support/registry/registry.schema.json" empty-registry/
 if "$ocf" validate current --schema-dir "$schemas" --include-draft-extensions --registry-dir empty-registry 2> errors.txt; then
   echo "An unregistered extension passed validation" >&2
   exit 1

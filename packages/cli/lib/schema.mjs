@@ -182,6 +182,12 @@ export function catalog(schemas) {
       }).compile(rebaseRefs(schema, base));
       return (data, source) => check(validate, data, source);
     },
+    // Checks data against a schema that stands alone, such as the extension
+    // registry's schema for its own index.
+    compileStandalone(schema) {
+      const validate = schemaCompiler({}).compile(schema);
+      return (data, source) => check(validate, data, source);
+    },
     describe: (type) => dereferenceSchema(objectSchema(type), registry),
     validate(data, source) {
       let schema;
