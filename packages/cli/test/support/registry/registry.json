@@ -6,8 +6,8 @@
       "version": "1.0.0",
       "status": "accepted",
       "schema": "profiles/ocf.example/1.0.0/schema.json",
-      "requires_ocf": ">=1.3.0",
-      "min_ocf_version": "1.3.0",
+      "requires_ocf": ">=1.2.0",
+      "min_ocf_version": "1.2.0",
       "requires_profiles": [],
       "owner": "coalition"
     }

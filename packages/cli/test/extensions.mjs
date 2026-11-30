@@ -2,16 +2,24 @@ import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { verifyDirectory } from "../lib/export.mjs";
 import { catalog, localSchemas } from "../lib/schema.mjs";
 import { run } from "./support/cli.mjs";
 import { extend, filepath } from "./support/extend.mjs";
+import { extensionSchemas } from "./support/extension-schemas.mjs";
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
-const schemaDir = path("../../../schema");
 const registryDir = path("./support/registry");
+// The checked-out schemas, with the manifest extension fields.
+const schemaDir = await extensionSchemas(
+  await mkdtemp(join(tmpdir(), "ocf-extension-schemas-"))
+);
+after(() => rm(schemaDir, { recursive: true, force: true }));
+const developmentVersion = JSON.parse(
+  await readFile(join(schemaDir, "files/OCFManifestFile.schema.json"))
+).properties.ocf_version.const;
 const current = ["--schema-dir", schemaDir];
 const issuer = {
   id: "i1",
@@ -74,7 +82,7 @@ test("the bundled 1.2.0 schemas validate a plain package and reject extension fi
 test("the current schemas validate a package without and with a registered extension", async (t) => {
   const out = await exported(t, current);
   const manifest = JSON.parse(await readFile(join(out, "Manifest.ocf.json")));
-  assert.equal(manifest.ocf_version, "1.3.0-alpha+main");
+  assert.equal(manifest.ocf_version, developmentVersion);
   // No extensions declared, so the registry is never read.
   const unread = ["--registry-dir", join(out, "no-registry")];
   const plain = run(["validate", out, ...current, ...unread]);
@@ -153,10 +161,10 @@ test("extension declarations, files, and registry rows are cross-checked", async
     "ocf.example 1.0.0 has registry status superseded, superseded by ocf.example 2.0.0",
   ]);
 
-  const newer = await registryWith(t, { min_ocf_version: "1.4.0" });
-  await assert.rejects(check(newer), /requires OCF >=1.4.0/);
-  const ranged = await registryWith(t, { requires_ocf: ">=1.0.0 <1.3.0" });
-  await assert.rejects(check(ranged), /requires OCF >=1.0.0 <1.3.0/);
+  const newer = await registryWith(t, { min_ocf_version: "9.0.0" });
+  await assert.rejects(check(newer), /requires OCF >=9.0.0/);
+  const ranged = await registryWith(t, { requires_ocf: ">=1.0.0 <1.2.0" });
+  await assert.rejects(check(ranged), /requires OCF >=1.0.0 <1.2.0/);
   const dependent = await registryWith(
     t,
     { requires_profiles: [{ id: "ocf.other", version: ">=1.0.0 <2.0.0" }] },

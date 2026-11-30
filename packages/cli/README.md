@@ -39,12 +39,12 @@ only.
 
 ## Extensions
 
-OCF 1.3.0 manifests can declare coalition profiles (`profiles`, `profile_files`) and vendor
+Under OCIP-0001, a manifest can declare coalition profiles (`profiles`, `profile_files`) and vendor
 extensions (`vendor_extensions`, `vendor_extension_files`). The bundled 1.2.0 schemas do not have
-these fields, so select newer schemas to validate such a package:
+these fields and reject a manifest that uses them, so select schemas that do:
 
 ```sh
-ocf validate ./export --schema-ref main
+ocf validate ./export --schema-ref BRANCH|TAG|SHA
 ocf validate ./export --schema-dir ./schema --registry-dir ../OCF-Extensions-DRAFT
 ```
 
@@ -53,8 +53,8 @@ the `OCF-Extensions-DRAFT` repository on GitHub. Packages that declare no extens
 registry.
 
 ```sh
-ocf validate ./export --schema-ref main --registry-ref main
-ocf validate ./export --schema-ref main --registry-ref 93a5cb06d967e9a0747d3c9a3e65d2889d62d173
+ocf validate ./export --schema-dir ./schema --registry-ref main
+ocf validate ./export --schema-dir ./schema --registry-ref 93a5cb06d967e9a0747d3c9a3e65d2889d62d173
 ```
 
 By default the registry is read from the latest commit on `main`. Use `--registry-ref` to choose a
@@ -68,7 +68,7 @@ A declared extension must be registered with that exact id and version, and an e
 `rejected` is an error. Entries that are `draft`, `review`, `deprecated`, or `superseded` validate
 with a warning on stderr. The package's `ocf_version` must satisfy the entry's `min_ocf_version` and
 `requires_ocf`, and the manifest must declare every profile in `requires_profiles`; these compare
-release numbers only, so `1.3.0-alpha+main` satisfies `>=1.3.0`. Each listed extension file must
+release numbers only, so `1.2.1-alpha+main` satisfies `>=1.2.1`. Each listed extension file must
 match its checksum and the registered schema, belong to a declared extension, and reference only
 objects present in the package. Rules that a profile's specification defines beyond its schema are
 not checked.
