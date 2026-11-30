@@ -167,23 +167,60 @@ test("extension declarations, files, and registry rows are cross-checked", async
   await assert.rejects(check(outside), /outside the registry/);
 });
 
-test("the default registry is the main branch of the extensions repository", async (t) => {
+test("the registry is read from one commit: main by default, or a chosen branch, tag, or SHA", async (t) => {
   const out = await exported(t, current);
   await extend(out);
   const schemas = catalog(await localSchemas(schemaDir));
-  const base =
-    "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/OCF-Extensions-DRAFT/main/";
-  const urls = [];
-  const get = async (url) => {
-    urls.push(url);
-    assert.ok(url.startsWith(base), url);
-    return JSON.parse(
-      await readFile(join(registryDir, url.slice(base.length)))
-    );
+  const repository = "Open-Cap-Table-Coalition/OCF-Extensions-DRAFT";
+  const api = "https://api.github.com/repos/" + repository + "/commits/";
+  const raw = "https://raw.githubusercontent.com/" + repository + "/";
+  const sha = "a".repeat(40);
+  const pinned = "B".repeat(40);
+  const files = ["registry.json", "profiles/ocf.example/1.0.0/schema.json"];
+  // Verifies with the given options and returns the reported commit and URLs.
+  const read = async (options) => {
+    const urls = [];
+    const commits = [];
+    const get = async (url) => {
+      urls.push(url);
+      if (url.startsWith(api)) return { sha };
+      const path = url.slice(url.indexOf("/", raw.length) + 1);
+      return JSON.parse(await readFile(join(registryDir, path)));
+    };
+    const reportCommit = (commit) => commits.push(commit);
+    const warnings = await verifyDirectory(out, schemas, {
+      ...options,
+      get,
+      reportCommit,
+    });
+    assert.deepEqual(warnings, []);
+    return { urls, commits };
   };
-  assert.deepEqual(await verifyDirectory(out, schemas, { get }), []);
-  assert.deepEqual(urls, [
-    base + "registry.json",
-    base + "profiles/ocf.example/1.0.0/schema.json",
+  const at = (commit) => files.map((file) => raw + commit + "/" + file);
+
+  assert.deepEqual(await read({}), {
+    urls: [api + "main", ...at(sha)],
+    commits: [sha],
+  });
+  assert.deepEqual(await read({ registryRef: "feature/test" }), {
+    urls: [api + "feature%2Ftest", ...at(sha)],
+    commits: [sha],
+  });
+  // A full SHA needs no lookup.
+  assert.deepEqual(await read({ registryRef: pinned }), {
+    urls: at(pinned.toLowerCase()),
+    commits: [pinned.toLowerCase()],
+  });
+
+  const both = run([
+    "validate",
+    out,
+    ...current,
+    "--registry-dir",
+    registryDir,
+    "--registry-ref",
+    "main",
   ]);
+  assert.equal(both.status, 1);
+  assert.match(both.stderr, /Choose one registry source/);
 });

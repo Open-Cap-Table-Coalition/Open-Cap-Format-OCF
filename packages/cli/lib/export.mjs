@@ -21,14 +21,15 @@ import {
   sep,
 } from "node:path";
 import { records } from "./input.mjs";
-import { fetchJson } from "./remote.mjs";
+import { fetchJson, resolveCommit } from "./remote.mjs";
 
 const manifestType = "OCF_MANIFEST_FILE";
 const manifestName = "Manifest.ocf.json";
 const md5 = (bytes) => createHash("md5").update(bytes).digest("hex");
 const serialized = (data) => JSON.stringify(data, null, 2) + "\n";
-const registry =
-  "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/OCF-Extensions-DRAFT/main/";
+const registryRepository = "Open-Cap-Table-Coalition/OCF-Extensions-DRAFT";
+const registryAt = (ref) =>
+  "https://raw.githubusercontent.com/" + registryRepository + "/" + ref + "/";
 // Manifest declarations, their file lists, package directory, and namespace.
 const extensions = [
   ["profiles", "profile_files", "profiles/", "ocf."],
@@ -114,11 +115,19 @@ async function checkedFile(root, { filepath, md5: expected }) {
 // An extension is valid when the registry lists its exact id and version and
 // has not rejected it. Returns warnings for entries that are not yet accepted.
 async function verifyExtensions(root, manifest, schemas, objects, options) {
-  const { get = fetchJson, registryDir } = options;
-  const load = async (path) =>
-    registryDir
-      ? JSON.parse(await readFile(join(registryDir, path), "utf8"))
-      : get(registry + path);
+  const { get = fetchJson, registryDir, registryRef = "main" } = options;
+  // The ref is resolved once, on the first read, so every file in a run comes
+  // from one commit and packages without extensions stay offline.
+  let commit;
+  const load = async (path) => {
+    if (registryDir)
+      return JSON.parse(await readFile(join(registryDir, path), "utf8"));
+    if (!commit) {
+      commit = await resolveCommit(registryRepository, registryRef, get);
+      options.reportCommit?.(commit);
+    }
+    return get(registryAt(commit) + path);
+  };
   const everyDeclared = extensions.flatMap(([field]) => manifest[field] ?? []);
   const warnings = [];
   let index;
@@ -164,10 +173,12 @@ async function verifyExtensions(root, manifest, schemas, objects, options) {
           throw new Error(
             name + " requires " + needed.id + " " + needed.version
           );
-      const url = new URL(row.schema, registry).href;
-      if (!url.startsWith(registry))
+      // Normalize the schema path against a registry URL to catch escapes.
+      const base = registryAt("main");
+      const url = new URL(row.schema, base).href;
+      if (!url.startsWith(base))
         throw new Error("Extension schema outside the registry: " + row.schema);
-      const schema = await load(url.slice(registry.length));
+      const schema = await load(url.slice(base.length));
       const own = files.filter((file) => file.path.startsWith(dir + id + "/"));
       if (!own.length) throw new Error(name + " has no " + filesField);
       for (const entry of own) {

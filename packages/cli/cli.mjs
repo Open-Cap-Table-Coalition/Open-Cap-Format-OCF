@@ -10,10 +10,10 @@ ocf object TYPE [--in FILE|-]
 ocf export FILE|DIR|- --issuer FILE --as-of YYYY-MM-DD --out DIR
 ocf validate FILE|DIR|- [--format json|jsonl]
 Schema source: --schema-dir DIR | --ocf-version VERSION | --schema-ref BRANCH|TAG|SHA
-Extension registry: --registry-dir DIR (default: the Coalition registry on GitHub)
+Extension registry: --registry-ref BRANCH|TAG|SHA (default: main) | --registry-dir DIR
 Options: --json (structured errors), --help`;
 
-let resolvedSha;
+let resolvedSha, registrySha;
 async function main() {
   const {
     values,
@@ -30,6 +30,7 @@ async function main() {
       "schema-ref": { type: "string" },
       "schema-dir": { type: "string" },
       "registry-dir": { type: "string" },
+      "registry-ref": { type: "string" },
       json: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
@@ -44,6 +45,13 @@ async function main() {
     !["describe", "object", "validate", "export"].includes(command)
   )
     throw new Error(help);
+  if (
+    values["registry-dir"] !== undefined &&
+    values["registry-ref"] !== undefined
+  )
+    throw new Error(
+      "Choose one registry source: --registry-dir or --registry-ref"
+    );
   const schemas = catalog(
     await loadSchemas(values, (sha) => {
       resolvedSha = sha;
@@ -70,6 +78,10 @@ async function main() {
   if (target !== "-" && (await stat(target)).isDirectory())
     return verifyDirectory(target, schemas, {
       registryDir: values["registry-dir"],
+      registryRef: values["registry-ref"],
+      reportCommit: (sha) => {
+        registrySha = sha;
+      },
     });
   for (const { data, source } of await records(target, values.format)) {
     if (data?.file_type) schemas.checkFile(data.file_type, data, source);
@@ -80,10 +92,11 @@ async function main() {
 main()
   .then((warnings = []) => {
     const json = process.argv.includes("--json");
-    if (json && (resolvedSha || warnings.length))
+    if (json && (resolvedSha || registrySha || warnings.length))
       console.error(
         JSON.stringify({
           schemaCommit: resolvedSha,
+          registryCommit: registrySha,
           warnings: warnings.length
             ? warnings.map((message) => ({ message }))
             : undefined,
@@ -91,6 +104,7 @@ main()
       );
     if (json) return;
     if (resolvedSha) console.error("Schema commit " + resolvedSha);
+    if (registrySha) console.error("Registry commit " + registrySha);
     for (const warning of warnings) console.error("Warning: " + warning);
   })
   .catch((error) => {
@@ -98,9 +112,14 @@ main()
       process.argv.includes("--json")
         ? JSON.stringify({
             schemaCommit: resolvedSha,
+            registryCommit: registrySha,
             errors: error.errors ?? [{ message: error.message }],
           })
-        : [resolvedSha && "Schema commit " + resolvedSha, error.message]
+        : [
+            resolvedSha && "Schema commit " + resolvedSha,
+            registrySha && "Registry commit " + registrySha,
+            error.message,
+          ]
             .filter(Boolean)
             .join("\n")
     );
