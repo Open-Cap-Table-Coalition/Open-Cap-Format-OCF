@@ -33,6 +33,8 @@
 | conversion_triggers       | **Array of Any Of Following Types/Objs:**</br>&bull; [schema/types/conversion_triggers/AutomaticConversionOnConditionTrigger](../../../types/conversion_triggers/AutomaticConversionOnConditionTrigger.md)</br>&bull; [schema/types/conversion_triggers/AutomaticConversionOnDateTrigger](../../../types/conversion_triggers/AutomaticConversionOnDateTrigger.md)</br>&bull; [schema/types/conversion_triggers/ElectiveConversionAtWillTrigger](../../../types/conversion_triggers/ElectiveConversionAtWillTrigger.md)</br>&bull; [schema/types/conversion_triggers/ElectiveConversionInDateRangeTrigger](../../../types/conversion_triggers/ElectiveConversionInDateRangeTrigger.md)</br>&bull; [schema/types/conversion_triggers/ElectiveConversionOnConditionTrigger](../../../types/conversion_triggers/ElectiveConversionOnConditionTrigger.md)</br>&bull; [schema/types/conversion_triggers/UnspecifiedConversionTrigger](../../../types/conversion_triggers/UnspecifiedConversionTrigger.md) | In event the convertible can convert due to trigger events (e.g. Maturity, Next Qualified Financing, Change of Control, at Election of Holder), what are the terms?                                                                                                                                                                                                                                                                                                                                         | `REQUIRED` |
 | pro_rata                  | [schema/types/Numeric](../../../types/Numeric.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | What pro-rata (if any) is the holder entitled to buy at the next round?                                                                                                                                                                                                                                                                                                                                                                                                                                     | -          |
 | seniority                 | `INTEGER`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | If different convertible instruments have seniorty over one another, use this value to build a seniority stack, with 1 being highest seniority and equal seniority values assumed to be equal priority                                                                                                                                                                                                                                                                                                      | `REQUIRED` |
+| vesting_terms_id          | `STRING`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Identifier of the VestingTerms to which this security is subject. Vesting portions apply to the convertible's `investment_amount`. If neither `vesting_terms_id` or `vestings` are present then the security is fully vested on issuance.                                                                                                                                                                                                                                                                   | -          |
+| vestings                  | [ [schema/types/Vesting](../../../types/Vesting.md) ]                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | List of exact vesting dates and amounts for this security. For a convertible, each `amount` is a portion of the `investment_amount`, expressed in the same currency units as `investment_amount.amount`. When `vestings` array is present then `vesting_terms_id` may be ignored.                                                                                                                                                                                                                           | -          |
 
 **Source Code:** [schema/objects/transactions/issuance/ConvertibleIssuance](../../../../../../schema/objects/transactions/issuance/ConvertibleIssuance.schema.json)
 
@@ -231,6 +233,101 @@
       "comment-one",
       "comment-two",
       "..."
+    ]
+  },
+  {
+    "object_type": "TX_CONVERTIBLE_ISSUANCE",
+    "id": "test-safe-issuance-with-vesting-terms",
+    "security_id": "safe_vesting_terms_1",
+    "date": "2024-03-01",
+    "security_law_exemptions": [],
+    "board_approval_date": "2024-02-15",
+    "stakeholder_id": "stk_567890",
+    "consideration_text": "Advisory services",
+    "custom_id": "SAFE-ADV-1",
+    "convertible_type": "SAFE",
+    "investment_amount": {
+      "amount": "48000",
+      "currency": "USD"
+    },
+    "conversion_triggers": [
+      {
+        "trigger_id": "CN-1.TRIG.1",
+        "nickname": "Next Financing",
+        "trigger_description": "Conversion at Next Equity Financing",
+        "type": "AUTOMATIC_ON_CONDITION",
+        "trigger_condition": "SAFE shall convert upon completion of next equity financing (as defined in the instrument)",
+        "conversion_right": {
+          "type": "CONVERTIBLE_CONVERSION_RIGHT",
+          "conversion_mechanism": {
+            "type": "SAFE_CONVERSION",
+            "conversion_timing": "PRE_MONEY",
+            "conversion_mfn": false
+          },
+          "converts_to_future_round": true
+        }
+      }
+    ],
+    "seniority": 1,
+    "vesting_terms_id": "4yr-1yr-cliff-schedule",
+    "comments": [
+      "SAFE issued for services; vesting portions apply to the investment_amount"
+    ]
+  },
+  {
+    "object_type": "TX_CONVERTIBLE_ISSUANCE",
+    "id": "test-safe-issuance-with-vestings",
+    "security_id": "safe_vestings_1",
+    "date": "2024-03-01",
+    "security_law_exemptions": [],
+    "board_approval_date": "2024-02-15",
+    "stakeholder_id": "stk_567890",
+    "consideration_text": "Advisory services",
+    "custom_id": "SAFE-ADV-2",
+    "convertible_type": "SAFE",
+    "investment_amount": {
+      "amount": "48000",
+      "currency": "USD"
+    },
+    "conversion_triggers": [
+      {
+        "trigger_id": "CN-1.TRIG.1",
+        "nickname": "Next Financing",
+        "trigger_description": "Conversion at Next Equity Financing",
+        "type": "AUTOMATIC_ON_CONDITION",
+        "trigger_condition": "SAFE shall convert upon completion of next equity financing (as defined in the instrument)",
+        "conversion_right": {
+          "type": "CONVERTIBLE_CONVERSION_RIGHT",
+          "conversion_mechanism": {
+            "type": "SAFE_CONVERSION",
+            "conversion_timing": "PRE_MONEY",
+            "conversion_mfn": false
+          },
+          "converts_to_future_round": true
+        }
+      }
+    ],
+    "seniority": 1,
+    "vestings": [
+      {
+        "date": "2024-06-01",
+        "amount": "12000"
+      },
+      {
+        "date": "2024-09-01",
+        "amount": "12000"
+      },
+      {
+        "date": "2024-12-01",
+        "amount": "12000"
+      },
+      {
+        "date": "2025-03-01",
+        "amount": "12000"
+      }
+    ],
+    "comments": [
+      "SAFE issued for services; vestings amounts are portions of the 48000 USD investment_amount and sum to it"
     ]
   }
 ]

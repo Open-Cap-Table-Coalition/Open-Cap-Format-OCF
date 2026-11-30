@@ -66,6 +66,19 @@
       "description": "If different convertible instruments have seniorty over one another, use this value to build a seniority stack, with 1 being highest seniority and equal seniority values assumed to be equal priority",
       "type": "integer"
     },
+    "vesting_terms_id": {
+      "description": "Identifier of the VestingTerms to which this security is subject. Vesting portions apply to the convertible's `investment_amount`. If neither `vesting_terms_id` or `vestings` are present then the security is fully vested on issuance.",
+      "type": "string"
+    },
+    "vestings": {
+      "title": "Convertible Issuance - Vestings Array",
+      "description": "List of exact vesting dates and amounts for this security. For a convertible, each `amount` is a portion of the `investment_amount`, expressed in the same currency units as `investment_amount.amount`. When `vestings` array is present then `vesting_terms_id` may be ignored.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Vesting.schema.json"
+      }
+    },
     "id": {},
     "comments": {},
     "security_id": {},

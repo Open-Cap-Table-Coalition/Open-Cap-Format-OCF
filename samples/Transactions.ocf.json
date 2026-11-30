@@ -283,6 +283,89 @@
       "comments": ["comment-one", "comment-two", "..."]
     },
     {
+      "object_type": "TX_CONVERTIBLE_ISSUANCE",
+      "id": "test-safe-issuance-with-vesting-terms",
+      "security_id": "safe_vesting_terms_1",
+      "date": "2024-03-01",
+      "security_law_exemptions": [],
+      "board_approval_date": "2024-02-15",
+      "stakeholder_id": "stk_567890",
+      "consideration_text": "Advisory services",
+      "custom_id": "SAFE-ADV-1",
+      "convertible_type": "SAFE",
+      "investment_amount": {
+        "amount": "48000",
+        "currency": "USD"
+      },
+      "conversion_triggers": [
+        {
+          "trigger_id": "CN-1.TRIG.1",
+          "nickname": "Next Financing",
+          "trigger_description": "Conversion at Next Equity Financing",
+          "type": "AUTOMATIC_ON_CONDITION",
+          "trigger_condition": "SAFE shall convert upon completion of next equity financing (as defined in the instrument)",
+          "conversion_right": {
+            "type": "CONVERTIBLE_CONVERSION_RIGHT",
+            "conversion_mechanism": {
+              "type": "SAFE_CONVERSION",
+              "conversion_timing": "PRE_MONEY",
+              "conversion_mfn": false
+            },
+            "converts_to_future_round": true
+          }
+        }
+      ],
+      "seniority": 1,
+      "vesting_terms_id": "4yr-1yr-cliff-schedule",
+      "comments": [
+        "SAFE issued for services; vesting portions apply to the investment_amount"
+      ]
+    },
+    {
+      "object_type": "TX_CONVERTIBLE_ISSUANCE",
+      "id": "test-safe-issuance-with-vestings",
+      "security_id": "safe_vestings_1",
+      "date": "2024-03-01",
+      "security_law_exemptions": [],
+      "board_approval_date": "2024-02-15",
+      "stakeholder_id": "stk_567890",
+      "consideration_text": "Advisory services",
+      "custom_id": "SAFE-ADV-2",
+      "convertible_type": "SAFE",
+      "investment_amount": {
+        "amount": "48000",
+        "currency": "USD"
+      },
+      "conversion_triggers": [
+        {
+          "trigger_id": "CN-1.TRIG.1",
+          "nickname": "Next Financing",
+          "trigger_description": "Conversion at Next Equity Financing",
+          "type": "AUTOMATIC_ON_CONDITION",
+          "trigger_condition": "SAFE shall convert upon completion of next equity financing (as defined in the instrument)",
+          "conversion_right": {
+            "type": "CONVERTIBLE_CONVERSION_RIGHT",
+            "conversion_mechanism": {
+              "type": "SAFE_CONVERSION",
+              "conversion_timing": "PRE_MONEY",
+              "conversion_mfn": false
+            },
+            "converts_to_future_round": true
+          }
+        }
+      ],
+      "seniority": 1,
+      "vestings": [
+        { "date": "2024-06-01", "amount": "12000" },
+        { "date": "2024-09-01", "amount": "12000" },
+        { "date": "2024-12-01", "amount": "12000" },
+        { "date": "2025-03-01", "amount": "12000" }
+      ],
+      "comments": [
+        "SAFE issued for services; vestings amounts are portions of the 48000 USD investment_amount and sum to it"
+      ]
+    },
+    {
       "object_type": "TX_CONVERTIBLE_RETRACTION",
       "id": "test-convertible-retraction-minimal",
       "security_id": "test-convertible-retraction",
