@@ -50,7 +50,8 @@ ocf validate ./export --schema-dir ./schema
 
 Directory validation checks core schemas and the checksums of listed files offline when using local
 schemas. Add `--include-draft-extensions` to check the declarations and payloads against the
-Coalition's extensions registry. The directory validation API accepts
+Coalition's extensions registry. Without it, a package that declares extensions is still valid, with
+a warning on stderr for each extension that was not checked. The directory validation API accepts
 `{ includeDraftExtensions: true }` as the third argument to `verifyDirectory`. Packages that declare
 no extensions never read the registry. The flag and the registry options apply only to validating a
 directory; with a single file, stdin, or another command they are an error.

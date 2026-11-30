@@ -290,7 +290,16 @@ export async function verifyDirectory(dir, schemas, options = {}) {
   for (const [, filesField] of extensions)
     for (const entry of manifest[filesField] ?? [])
       await checkedFile(root, entry);
-  return [];
+  // A declared extension that was not checked is reported, not passed over.
+  return extensions.flatMap(([field]) =>
+    (manifest[field] ?? []).map(
+      ({ id, version }) =>
+        id +
+        " " +
+        version +
+        " was not checked against the extension registry; pass --include-draft-extensions"
+    )
+  );
 }
 
 async function inputs(target, issuer) {

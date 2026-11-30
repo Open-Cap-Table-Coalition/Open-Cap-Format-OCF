@@ -23,6 +23,9 @@ import { extensionSchemas } from "./support/extension-schemas.mjs";
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const optIn = "--include-draft-extensions";
+const unchecked =
+  "ocf.example 1.0.0 was not checked against the extension registry; pass " +
+  optIn;
 const registryDir = path("./support/registry");
 // The one row of the test registry.
 const [registered] = JSON.parse(
@@ -103,11 +106,17 @@ test("the current schemas validate a package without and with a registered exten
   const unread = [optIn, "--registry-dir", join(out, "no-registry")];
   const plain = run(["validate", out, ...current, ...unread]);
   assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(run(["validate", out, ...current]).stderr, "");
 
+  // Without the flag the package is valid, and says what was left unchecked.
   await extend(out);
   const local = run(["validate", out, ...current]);
   assert.equal(local.status, 0, local.stderr);
-  assert.equal(local.stderr, "");
+  assert.equal(local.stderr, "Warning: " + unchecked + "\n");
+  assert.deepEqual(
+    JSON.parse(run(["validate", out, ...current, "--json"]).stderr).warnings,
+    [{ message: unchecked }]
+  );
   const registered = ["validate", out, ...current, optIn, "--registry-dir"];
   const supported = run([...registered, registryDir]);
   assert.equal(supported.status, 0, supported.stderr);
@@ -547,7 +556,10 @@ test("the registry is read from one commit: main by default, or a chosen branch,
       get,
       reportCommit,
     });
-    assert.deepEqual(warnings, []);
+    assert.deepEqual(
+      warnings,
+      options.includeDraftExtensions ? [] : [unchecked]
+    );
     return { urls, commits };
   };
   const at = (commit) => files.map((file) => raw + commit + "/" + file);
@@ -740,7 +752,7 @@ test("core objects are only traversed for enabled extension reference checks", a
     []
   );
   await extend(out);
-  assert.deepEqual(await verifyDirectory(out, schemas), []);
+  assert.deepEqual(await verifyDirectory(out, schemas), [unchecked]);
   const { stakeholders_files } = JSON.parse(
     await readFile(join(out, "Manifest.ocf.json"))
   );
