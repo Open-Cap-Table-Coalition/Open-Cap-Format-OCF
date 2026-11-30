@@ -46,15 +46,18 @@ function satisfies(version, range) {
   return semver.satisfies(release(version), bounds);
 }
 
-// Collects every { object_type, object_id } reference in an extension file.
-function references(node, found = []) {
+// Collects every { object_type, object_id } reference in an extension file,
+// and adds the file's records of the extension's own types to the objects.
+function references(node, types, objects, found = []) {
   if (!node || typeof node !== "object") return found;
-  if (
-    typeof node.object_type === "string" &&
-    typeof node.object_id === "string"
-  )
-    found.push(node.object_type + ":" + node.object_id);
-  for (const value of Object.values(node)) references(value, found);
+  if (typeof node.object_type === "string") {
+    if (typeof node.object_id === "string")
+      found.push(node.object_type + ":" + node.object_id);
+    if (typeof node.id === "string" && types.includes(node.object_type))
+      objects.add(node.object_type + ":" + node.id);
+  }
+  for (const value of Object.values(node))
+    references(value, types, objects, found);
   return found;
 }
 
@@ -179,6 +182,9 @@ async function verifyExtensions(
     return get(registryAt(commit) + path);
   };
   const warnings = [];
+  const loaded = [];
+  // Core object types, then those of each included extension.
+  const defined = new Set(schemas.objectTypes);
   const index = await load("registry.json");
   if (!/^1\./.test(index.version) || !Array.isArray(index.profiles))
     throw new Error("Unsupported extension registry " + index.version);
@@ -217,18 +223,31 @@ async function verifyExtensions(
     const url = new URL(row.schema, base).href;
     if (!url.startsWith(base))
       throw new Error("Extension schema outside the registry: " + row.schema);
-    const validate = schemas.compileExtension(
-      await load(url.slice(base.length))
-    );
+    const schema = await load(url.slice(base.length));
+    const types = schemas.extensionTypes(schema);
+    for (const type of types) {
+      if (defined.has(type))
+        throw new Error(name + " redefines object type " + type);
+      defined.add(type);
+    }
+    loaded.push({ files, schema, types });
+  }
+  // References in an extension file may name core objects and the objects of
+  // any included extension, so every file is read before references are checked.
+  const extensionTypes = loaded.flatMap(({ types }) => types);
+  const found = [];
+  for (const { files, schema, types } of loaded) {
+    const validate = schemas.compileExtension(schema, extensionTypes);
     for (const entry of files) {
       const { file, data } = await checkedFile(root, entry);
       validate(data, file);
-      const missing = references(data).find((key) => !objects.has(key));
-      if (missing)
-        throw new Error(
-          entry.filepath + " references missing object " + missing
-        );
+      found.push([entry.filepath, references(data, types, objects)]);
     }
+  }
+  for (const [filepath, keys] of found) {
+    const missing = keys.find((key) => !objects.has(key));
+    if (missing)
+      throw new Error(filepath + " references missing object " + missing);
   }
   return warnings;
 }

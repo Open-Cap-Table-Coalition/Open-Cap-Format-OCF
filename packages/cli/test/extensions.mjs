@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -241,6 +242,175 @@ test("extension schemas resolve core types when the selected schemas use release
   const invalid = run([...validate, registryDir]);
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /\/date must match format "date"/);
+});
+
+// Copies the test registry and gives a profile's schema a record type.
+async function registryWithHolds(t, { type = "TX_EXAMPLE_HOLD", rows = [] }) {
+  const dir = await registryWith(t, {}, ...rows);
+  const path = join(dir, "profiles/ocf.example/1.0.0/schema.json");
+  const schema = JSON.parse(await readFile(path));
+  schema.properties.holds = {
+    type: "array",
+    items: {
+      type: "object",
+      properties: { object_type: { const: type }, id: { type: "string" } },
+      required: ["object_type", "id"],
+      additionalProperties: false,
+    },
+  };
+  await writeFile(path, JSON.stringify(schema));
+  return { dir, path, schema };
+}
+const hold = { object_type: "TX_EXAMPLE_HOLD", id: "h1" };
+
+test("references accept the object types of included extensions, in extension files only", async (t) => {
+  const out = await exported(t, current);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const { dir } = await registryWithHolds(t, {});
+  const check = () =>
+    verifyDirectory(out, schemas, {
+      includeDraftExtensions: true,
+      registryDir: dir,
+    });
+  const referring = (object_type, object_id) => ({
+    payload: {
+      date: "2024-01-01",
+      holds: [hold],
+      about: { object_type, object_id },
+    },
+  });
+
+  await extend(out, referring("TX_EXAMPLE_HOLD", "h1"));
+  assert.deepEqual(await check(), []);
+  await extend(out, referring("TX_EXAMPLE_HOLD", "h2"));
+  await assert.rejects(check(), /references missing object TX_EXAMPLE_HOLD:h2/);
+  await extend(out, referring("TX_TYPO", "h1"));
+  await assert.rejects(
+    check(),
+    /\/about\/object_type must be equal to one of the allowed values/
+  );
+
+  // Core records still cannot refer to an extension's objects.
+  const document = (object_type) => ({
+    object_type: "DOCUMENT",
+    id: "d1",
+    md5: "0".repeat(32),
+    path: "a.pdf",
+    related_objects: [{ object_type, object_id: "x" }],
+  });
+  schemas.validate(document("STAKEHOLDER"), "document");
+  assert.throws(
+    () => schemas.validate(document("TX_EXAMPLE_HOLD"), "document"),
+    /related_objects\/0\/object_type must be equal to one of the allowed/
+  );
+});
+
+test("an extension cannot redefine a core object type, but can narrow a reference to one", async (t) => {
+  const out = await exported(t, current);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const { dir, path, schema } = await registryWithHolds(t, {
+    type: "STAKEHOLDER",
+  });
+  const check = () =>
+    verifyDirectory(out, schemas, {
+      includeDraftExtensions: true,
+      registryDir: dir,
+    });
+  await extend(out);
+  await assert.rejects(
+    check(),
+    /ocf.example 1.0.0 redefines object type STAKEHOLDER/
+  );
+
+  // The reference shape of the OCIP-0001 worked example declares no type.
+  delete schema.properties.holds;
+  schema.properties.about = {
+    allOf: [
+      schema.properties.about,
+      { properties: { object_type: { const: "STAKEHOLDER" } } },
+    ],
+  };
+  await writeFile(path, JSON.stringify(schema));
+  await extend(out, {
+    payload: {
+      date: "2024-01-01",
+      about: { object_type: "STAKEHOLDER", object_id: "p1" },
+    },
+  });
+  assert.deepEqual(await check(), []);
+});
+
+test("an extension can refer to the objects of another included extension", async (t) => {
+  const out = await exported(t, current);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const example = { id: "ocf.example", version: "1.0.0" };
+  const other = { id: "ocf.other", version: "1.0.0" };
+  const row = JSON.parse(await readFile(join(registryDir, "registry.json")))
+    .profiles[0];
+  const { dir, schema } = await registryWithHolds(t, {
+    rows: [
+      { ...row, ...other, schema: "profiles/ocf.other/1.0.0/schema.json" },
+    ],
+  });
+  const otherSchema = join(dir, "profiles/ocf.other/1.0.0/schema.json");
+  await mkdir(dirname(otherSchema), { recursive: true });
+  const plain = { ...schema.properties };
+  delete plain.holds;
+  await writeFile(
+    otherSchema,
+    JSON.stringify({
+      ...schema,
+      $id: "https://example.test/profiles/ocf.other/1.0.0/schema.json",
+      properties: plain,
+    })
+  );
+  const check = () =>
+    verifyDirectory(out, schemas, {
+      includeDraftExtensions: true,
+      registryDir: dir,
+    });
+  // The referring extension is declared and listed first.
+  const declare = async (object_id) => {
+    const bytes = JSON.stringify({
+      date: "2024-01-01",
+      about: { object_type: "TX_EXAMPLE_HOLD", object_id },
+    });
+    const otherFile = "profiles/ocf.other/data.json";
+    await mkdir(dirname(join(out, otherFile)), { recursive: true });
+    await writeFile(join(out, otherFile), bytes);
+    const payload = { date: "2024-01-01", holds: [hold] };
+    await extend(out, {
+      payload,
+      profiles: [other, example],
+      profile_files: [
+        {
+          filepath: otherFile,
+          md5: createHash("md5").update(bytes).digest("hex"),
+        },
+        {
+          filepath,
+          md5: createHash("md5").update(JSON.stringify(payload)).digest("hex"),
+        },
+      ],
+    });
+  };
+  await declare("h1");
+  assert.deepEqual(await check(), []);
+  await declare("h2");
+  await assert.rejects(
+    check(),
+    /ocf.other\/data.json references missing object TX_EXAMPLE_HOLD:h2/
+  );
+
+  // Two included extensions cannot define the same type.
+  await writeFile(
+    otherSchema,
+    JSON.stringify({
+      ...schema,
+      $id: "https://example.test/profiles/ocf.other/1.0.0/schema.json",
+    })
+  );
+  await assert.rejects(check(), /redefines object type TX_EXAMPLE_HOLD/);
 });
 
 test("the registry is read from one commit: main by default, or a chosen branch, tag, or SHA", async (t) => {

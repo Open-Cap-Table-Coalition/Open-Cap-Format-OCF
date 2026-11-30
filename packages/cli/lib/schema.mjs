@@ -5,6 +5,7 @@ import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import {
   buildSchemaRegistry,
+  objectTypeValues,
   STABILITY_KEYWORD,
   STABILITY_LEVELS,
   VERSION_DISPATCHER_KEYWORD,
@@ -138,15 +139,36 @@ export function catalog(schemas) {
         throw new Error(source + " unknown file type " + expectedType);
       check(ajv.getSchema(schema.$id), data, source);
     },
+    objectTypes: types,
+    // The object types an extension schema defines: those of records with an
+    // id of their own. A reference narrowed to one type defines nothing.
+    extensionTypes(schema) {
+      const found = new Set();
+      const walk = (node) => {
+        if (!node || typeof node !== "object") return;
+        if (node.properties?.id)
+          for (const type of objectTypeValues(node.properties.object_type))
+            found.add(type);
+        Object.values(node).forEach(walk);
+      };
+      walk(schema);
+      return [...found];
+    },
     // Extension schemas come from the registry and refer to core types on the
-    // main branch. Those references are pointed at the selected schemas.
-    compileExtension(schema) {
+    // main branch. Those references are pointed at the selected schemas. In
+    // extension files, references may also name the given extension types.
+    compileExtension(schema, extensionTypes = []) {
       const base = files
         .get("OCF_MANIFEST_FILE")
         .$id.replace(/files\/[^/]+$/, "");
-      const validate = schemaCompiler(schemas).compile(
-        rebaseRefs(schema, base)
-      );
+      const objectType = "enums/ObjectType.schema.json";
+      const validate = schemaCompiler({
+        ...schemas,
+        [objectType]: {
+          ...schemas[objectType],
+          enum: [...types, ...extensionTypes],
+        },
+      }).compile(rebaseRefs(schema, base));
       return (data, source) => check(validate, data, source);
     },
     describe: (type) => dereferenceSchema(objectSchema(type), registry),
