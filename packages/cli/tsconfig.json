@@ -10,6 +10,7 @@
   },
   "files": [
     "../../utils/schema-utils/ObjectTypeSchemaMap.ts",
+    "../../utils/schema-utils/RefRebase.ts",
     "../../utils/schema-utils/SchemaDereferencer.ts"
   ]
 }

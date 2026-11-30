@@ -9,6 +9,7 @@ import { getSchemaFilepaths } from "./Loaders.js";
 import { basenameRelativePathToSchemaDir } from "./PathTools.js";
 
 import { release_url, repo_raw_url_root } from "./Constants.js";
+import { rebaseRefs } from "./RefRebase.js";
 
 /**
  * Given a schema, with a known local schema_path, set the release url for the ref fields
@@ -23,10 +24,10 @@ export function setRefField(
   tag: string = "main",
   verbose: boolean = false
 ) {
-  let schema_data = JSON.stringify(schema_inst, null, 2);
-  schema_data = schema_data.replaceAll(
-    `"$ref": "${repo_raw_url_root}\/main\/schema\/`,
-    `"$ref": "${release_url}/${tag}/`
+  const schema_data = JSON.stringify(
+    rebaseRefs(schema_inst, `${release_url}/${tag}/`),
+    null,
+    2
   );
   fs.writeFileSync(schema_path, schema_data);
   if (verbose)

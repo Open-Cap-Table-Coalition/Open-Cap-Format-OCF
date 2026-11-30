@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { verifyDirectory } from "../lib/export.mjs";
@@ -212,6 +212,35 @@ test("extension declarations, files, and registry rows are cross-checked", async
   await assert.rejects(check(dependent), /requires ocf.other >=1.0.0 <2.0.0/);
   const outside = await registryWith(t, { schema: "../schema.json" });
   await assert.rejects(check(outside), /outside the registry/);
+});
+
+test("extension schemas resolve core types when the selected schemas use release IDs", async (t) => {
+  // A release moves every core $id and $ref from the main branch URL to the
+  // hosted one. Registry schemas keep referring to core types on main.
+  const main =
+    "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/";
+  const hosted = "https://schema.opencaptablecoalition.com/v/9.9.9/";
+  const released = await mkdtemp(join(tmpdir(), "ocf-release-schemas-"));
+  t.after(() => rm(released, { recursive: true, force: true }));
+  for (const [file, schema] of Object.entries(await localSchemas(schemaDir))) {
+    await mkdir(dirname(join(released, file)), { recursive: true });
+    await writeFile(
+      join(released, file),
+      JSON.stringify(schema).replaceAll(main, hosted)
+    );
+  }
+  const source = ["--schema-dir", released];
+  const out = await exported(t, source);
+  await extend(out);
+  const validate = ["validate", out, ...source, optIn, "--registry-dir"];
+  const valid = run([...validate, registryDir]);
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.equal(valid.stderr, "");
+  // The core Date type is applied, not skipped.
+  await extend(out, { payload: { date: "yesterday" } });
+  const invalid = run([...validate, registryDir]);
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /\/date must match format "date"/);
 });
 
 test("the registry is read from one commit: main by default, or a chosen branch, tag, or SHA", async (t) => {

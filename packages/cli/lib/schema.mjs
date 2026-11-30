@@ -10,6 +10,7 @@ import {
   VERSION_DISPATCHER_KEYWORD,
 } from "../build/SchemaComposer.js";
 import { buildObjectTypeSchemaMap } from "../build/ObjectTypeSchemaMap.js";
+import { rebaseRefs } from "../build/RefRebase.js";
 import { dereferenceSchema } from "../build/SchemaDereferencer.js";
 
 export async function localSchemas(root, prefix = "") {
@@ -137,9 +138,15 @@ export function catalog(schemas) {
         throw new Error(source + " unknown file type " + expectedType);
       check(ajv.getSchema(schema.$id), data, source);
     },
-    // Extension schemas come from the registry and may reference core types.
+    // Extension schemas come from the registry and refer to core types on the
+    // main branch. Those references are pointed at the selected schemas.
     compileExtension(schema) {
-      const validate = schemaCompiler(schemas).compile(schema);
+      const base = files
+        .get("OCF_MANIFEST_FILE")
+        .$id.replace(/files\/[^/]+$/, "");
+      const validate = schemaCompiler(schemas).compile(
+        rebaseRefs(schema, base)
+      );
       return (data, source) => check(validate, data, source);
     },
     describe: (type) => dereferenceSchema(objectSchema(type), registry),
