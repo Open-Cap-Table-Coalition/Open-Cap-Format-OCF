@@ -1,0 +1,189 @@
+import assert from "node:assert/strict";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { verifyDirectory } from "../lib/export.mjs";
+import { catalog, localSchemas } from "../lib/schema.mjs";
+import { run } from "./support/cli.mjs";
+import { extend, filepath } from "./support/extend.mjs";
+
+const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
+const schemaDir = path("../../../schema");
+const registryDir = path("./support/registry");
+const current = ["--schema-dir", schemaDir];
+const issuer = {
+  id: "i1",
+  object_type: "ISSUER",
+  legal_name: "Example",
+  formation_date: "2020-01-01",
+  country_of_formation: "US",
+};
+const stakeholder = {
+  object_type: "STAKEHOLDER",
+  id: "p1",
+  name: { legal_name: "A Lee" },
+  stakeholder_type: "INDIVIDUAL",
+};
+
+// Exports a package with one stakeholder and no extensions.
+async function exported(t, source = []) {
+  const root = await mkdtemp(join(tmpdir(), "ocf-extensions-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "issuer.json"), JSON.stringify(issuer));
+  await writeFile(join(root, "input.json"), JSON.stringify([stakeholder]));
+  const out = join(root, "export");
+  const result = run([
+    "export",
+    join(root, "input.json"),
+    "--issuer",
+    join(root, "issuer.json"),
+    "--as-of",
+    "2024-01-01",
+    "--out",
+    out,
+    ...source,
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  return out;
+}
+
+// Copies the test registry, changing its one row and optionally adding rows.
+async function registryWith(t, changes, ...rows) {
+  const dir = await mkdtemp(join(tmpdir(), "ocf-registry-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await cp(registryDir, dir, { recursive: true });
+  const file = join(dir, "registry.json");
+  const index = JSON.parse(await readFile(file, "utf8"));
+  index.profiles = [{ ...index.profiles[0], ...changes }, ...rows];
+  await writeFile(file, JSON.stringify(index));
+  return dir;
+}
+
+test("the bundled 1.2.0 schemas validate a plain package and reject extension fields", async (t) => {
+  const out = await exported(t);
+  const offline = ["--registry-dir", join(out, "no-registry")];
+  assert.equal(run(["validate", out, ...offline]).status, 0);
+  await extend(out);
+  const result = run(["validate", out, "--registry-dir", registryDir]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /\/profiles must NOT have additional properties/);
+});
+
+test("the current schemas validate a package without and with a registered extension", async (t) => {
+  const out = await exported(t, current);
+  const manifest = JSON.parse(await readFile(join(out, "Manifest.ocf.json")));
+  assert.equal(manifest.ocf_version, "1.3.0-alpha+main");
+  // No extensions declared, so the registry is never read.
+  const unread = ["--registry-dir", join(out, "no-registry")];
+  const plain = run(["validate", out, ...current, ...unread]);
+  assert.equal(plain.status, 0, plain.stderr);
+
+  await extend(out);
+  const registered = ["validate", out, ...current, "--registry-dir"];
+  const supported = run([...registered, registryDir]);
+  assert.equal(supported.status, 0, supported.stderr);
+  assert.equal(supported.stderr, "");
+
+  const empty = await registryWith(t, { version: "9.9.9" });
+  const unsupported = run([...registered, empty]);
+  assert.equal(unsupported.status, 1);
+  assert.match(unsupported.stderr, /unregistered extension ocf.example 1.0.0/);
+
+  const draft = await registryWith(t, { status: "draft" });
+  const warned = run([...registered, draft]);
+  assert.equal(warned.status, 0, warned.stderr);
+  assert.equal(
+    warned.stderr,
+    "Warning: ocf.example 1.0.0 has registry status draft\n"
+  );
+  assert.deepEqual(JSON.parse(run([...registered, draft, "--json"]).stderr), {
+    warnings: [{ message: "ocf.example 1.0.0 has registry status draft" }],
+  });
+});
+
+test("extension declarations, files, and registry rows are cross-checked", async (t) => {
+  const out = await exported(t, current);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const check = (dir = registryDir) =>
+    verifyDirectory(out, schemas, { registryDir: dir });
+  const example = { id: "ocf.example", version: "1.0.0" };
+
+  await extend(out, { profiles: [{ ...example, version: "1.0.1" }] });
+  await assert.rejects(check(), /unregistered extension ocf.example 1.0.1/);
+  await extend(out, {
+    profiles: [],
+    profile_files: [],
+    vendor_extensions: [example],
+  });
+  await assert.rejects(check(), /vendor_extensions declares unregistered/);
+  await extend(out, { profiles: [] });
+  await assert.rejects(check(), /does not belong to a declared extension/);
+  await extend(out, { profile_files: [] });
+  await assert.rejects(check(), /has no profile_files/);
+
+  await extend(out, { payload: { date: "yesterday" } });
+  await assert.rejects(check(), /\/date must match format "date"/);
+  await extend(out, { payload: { date: "2024-01-01", shares: "1" } });
+  await assert.rejects(check(), /must NOT have additional properties/);
+  const reference = (object_id) => ({
+    payload: {
+      date: "2024-01-01",
+      about: { object_type: "STAKEHOLDER", object_id },
+    },
+  });
+  await extend(out, reference("p1"));
+  assert.deepEqual(await check(), []);
+  await extend(out, reference("p2"));
+  await assert.rejects(check(), /references missing object STAKEHOLDER:p2/);
+
+  await extend(out);
+  await writeFile(join(out, filepath), " ", { flag: "a" });
+  await assert.rejects(check(), /checksum/);
+  await extend(out);
+
+  const rejected = await registryWith(t, { status: "rejected" });
+  await assert.rejects(check(rejected), /was rejected by the extension/);
+  const superseded = await registryWith(t, {
+    status: "superseded",
+    superseded_by: { id: "ocf.example", version: "2.0.0" },
+  });
+  assert.deepEqual(await check(superseded), [
+    "ocf.example 1.0.0 has registry status superseded, superseded by ocf.example 2.0.0",
+  ]);
+
+  const newer = await registryWith(t, { min_ocf_version: "1.4.0" });
+  await assert.rejects(check(newer), /requires OCF >=1.4.0/);
+  const ranged = await registryWith(t, { requires_ocf: ">=1.0.0 <1.3.0" });
+  await assert.rejects(check(ranged), /requires OCF >=1.0.0 <1.3.0/);
+  const dependent = await registryWith(
+    t,
+    { requires_profiles: [{ id: "ocf.other", version: ">=1.0.0 <2.0.0" }] },
+    { ...example, id: "ocf.other", version: "2.0.0", status: "accepted" }
+  );
+  await assert.rejects(check(dependent), /requires ocf.other >=1.0.0 <2.0.0/);
+  const outside = await registryWith(t, { schema: "../schema.json" });
+  await assert.rejects(check(outside), /outside the registry/);
+});
+
+test("the default registry is the main branch of the extensions repository", async (t) => {
+  const out = await exported(t, current);
+  await extend(out);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const base =
+    "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/OCF-Extensions-DRAFT/main/";
+  const urls = [];
+  const get = async (url) => {
+    urls.push(url);
+    assert.ok(url.startsWith(base), url);
+    return JSON.parse(
+      await readFile(join(registryDir, url.slice(base.length)))
+    );
+  };
+  assert.deepEqual(await verifyDirectory(out, schemas, { get }), []);
+  assert.deepEqual(urls, [
+    base + "registry.json",
+    base + "profiles/ocf.example/1.0.0/schema.json",
+  ]);
+});

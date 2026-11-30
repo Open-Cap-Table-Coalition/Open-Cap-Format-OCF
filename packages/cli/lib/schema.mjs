@@ -133,6 +133,11 @@ export function catalog(schemas) {
         throw new Error(source + " unknown file type " + expectedType);
       check(schema, data, source);
     },
+    // Extension schemas come from the registry and may reference core types.
+    checkExtension(schema, data, source) {
+      if (!ajv.getSchema(schema.$id)) ajv.addSchema(schema);
+      check(schema, data, source);
+    },
     describe: (type) => dereferenceSchema(objectSchema(type), registry),
     validate(data, source) {
       let schema;
