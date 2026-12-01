@@ -183,6 +183,29 @@ test("--accepted-only refuses an extension whose registry status is not accepted
   const alone = validate("--accepted-only");
   assert.equal(alone.status, 1);
   assert.match(alone.stderr, /--accepted-only requires --include-extensions/);
+
+  const vendor = { id: "com.example.notes", version: "1.0.0" };
+  const vendorRegistry = await registryWith(t, { ...vendor, status: "vendor" });
+  const manifestPath = join(out, "Manifest.ocf.json");
+  const manifest = JSON.parse(await readFile(manifestPath));
+  const [entry] = manifest.profile_files;
+  const vendorFile = "vendor/com.example.notes/data.json";
+  await mkdir(dirname(join(out, vendorFile)), { recursive: true });
+  await rename(join(out, entry.filepath), join(out, vendorFile));
+  manifest.profiles = [];
+  manifest.profile_files = [];
+  manifest.vendor_extensions = [vendor];
+  manifest.vendor_extension_files = [{ ...entry, filepath: vendorFile }];
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const normal = validate(optIn, "--registry-dir", vendorRegistry);
+  assert.equal(normal.status, 0, normal.stderr);
+  assert.equal(normal.stderr, "");
+  const strictVendor = validate(...strict, vendorRegistry);
+  assert.equal(strictVendor.status, 1);
+  assert.match(
+    strictVendor.stderr,
+    /has registry status vendor; --accepted-only/
+  );
 });
 
 test("extension declarations, files, and registry rows are cross-checked", async (t) => {
