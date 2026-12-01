@@ -48,16 +48,16 @@ function satisfies(version, range) {
 
 // Collects every { object_type, object_id } reference in an extension file,
 // and adds the file's records of the extension's own types to the objects.
-function references(node, types, objects, found = []) {
+function references(node, types, objects, referenceKey, found = []) {
   if (!node || typeof node !== "object") return found;
   if (typeof node.object_type === "string") {
     if (typeof node.object_id === "string")
       found.push([node.object_type, node.object_id]);
     if (typeof node.id === "string" && types.includes(node.object_type))
-      objects.add(node.object_type + ":" + node.id);
+      objects.add(referenceKey(node.object_type, node.id));
   }
   for (const value of Object.values(node))
-    references(value, types, objects, found);
+    references(value, types, objects, referenceKey, found);
   return found;
 }
 
@@ -251,7 +251,10 @@ async function verifyExtensions(
     for (const entry of files) {
       const { file, data } = await checkedFile(root, entry);
       validate(data, file);
-      found.push([entry.filepath, references(data, types, objects)]);
+      found.push([
+        entry.filepath,
+        references(data, types, objects, schemas.referenceKey),
+      ]);
     }
   }
   for (const [filepath, pairs] of found) {

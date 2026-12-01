@@ -368,6 +368,28 @@ test("references accept the object types of included extensions, in extension fi
   );
 });
 
+test("extension references distinguish colons in the type from colons in the ID", async (t) => {
+  const out = await exported(t, current);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  schema.properties.holds.items.properties.object_type = {
+    enum: ["NOTE", "NOTE:ARCHIVED"],
+  };
+  await writeFile(path, JSON.stringify(schema));
+  const holds = [{ object_type: "NOTE", id: "ARCHIVED:42" }];
+  const about = { object_type: "NOTE:ARCHIVED", object_id: "42" };
+  const check = async () => {
+    await extend(out, { payload: { date: "2024-01-01", holds, about } });
+    return verifyDirectory(out, schemas, {
+      includeExtensions: true,
+      registryDir: dir,
+    });
+  };
+  await assert.rejects(check(), /references missing object NOTE:ARCHIVED:42/);
+  holds.push({ object_type: "NOTE:ARCHIVED", id: "42" });
+  assert.deepEqual(await check(), []);
+});
+
 test("a profile can forbid a core record type without declaring it", async (t) => {
   const out = await exported(t, current);
   const schemas = catalog(await localSchemas(schemaDir));

@@ -149,7 +149,7 @@ export function catalog(schemas) {
       const kind = isBackwardsCompatibleWrapper(schema)
         ? schema.allOf[0].$ref
         : schema?.$id ?? type;
-      return kind + ":" + id;
+      return JSON.stringify([schema ? "core" : "extension", kind, id]);
     },
     // The object types an extension schema defines: those of records with an
     // id of their own. A reference narrowed to one type defines nothing.
