@@ -208,6 +208,25 @@ test("--accepted-only refuses an extension whose registry status is not accepted
   );
 });
 
+test("the directory API checks extension option combinations even for plain packages", async (t) => {
+  const out = await exported(t, current);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const check = (options) => verifyDirectory(out, schemas, options);
+  await assert.rejects(
+    check({ acceptedOnly: true }),
+    /--accepted-only requires --include-extensions/
+  );
+  for (const source of [{ registryDir }, { registryRef: "main" }])
+    await assert.rejects(
+      check(source),
+      /Registry source options require --include-extensions/
+    );
+  await assert.rejects(
+    check({ includeExtensions: true, registryDir, registryRef: "main" }),
+    /Choose one registry source/
+  );
+});
+
 test("extension declarations, files, and registry rows are cross-checked", async (t) => {
   const out = await exported(t, current);
   const schemas = catalog(await localSchemas(schemaDir));

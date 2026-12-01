@@ -269,7 +269,27 @@ async function verifyExtensions(
   return warnings;
 }
 
+export function checkExtensionOptions({
+  includeExtensions,
+  acceptedOnly,
+  registryDir,
+  registryRef,
+}) {
+  if (registryDir !== undefined && registryRef !== undefined)
+    throw new Error(
+      "Choose one registry source: --registry-dir or --registry-ref"
+    );
+  if (
+    !includeExtensions &&
+    (registryDir !== undefined || registryRef !== undefined)
+  )
+    throw new Error("Registry source options require --include-extensions");
+  if (acceptedOnly && !includeExtensions)
+    throw new Error("--accepted-only requires --include-extensions");
+}
+
 export async function verifyDirectory(dir, schemas, options = {}) {
+  checkExtensionOptions(options);
   const root = await realpath(dir);
   const path = await containedFile(root, manifestName);
   const manifest = JSON.parse(await readFile(path, "utf8"));

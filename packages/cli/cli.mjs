@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 import { stat } from "node:fs/promises";
-import { exportRecords, verifyDirectory } from "./lib/export.mjs";
+import {
+  checkExtensionOptions,
+  exportRecords,
+  verifyDirectory,
+} from "./lib/export.mjs";
 import { parseArgs } from "node:util";
 import { catalog, loadSchemas } from "./lib/schema.mjs";
 import { records } from "./lib/input.mjs";
@@ -50,25 +54,17 @@ async function main() {
     !["describe", "object", "validate", "export"].includes(command)
   )
     throw new Error(help);
-  if (
-    values["registry-dir"] !== undefined &&
-    values["registry-ref"] !== undefined
-  )
-    throw new Error(
-      "Choose one registry source: --registry-dir or --registry-ref"
-    );
+  const extensionOptions = {
+    includeExtensions: values["include-extensions"],
+    acceptedOnly: values["accepted-only"],
+    registryDir: values["registry-dir"],
+    registryRef: values["registry-ref"],
+  };
   if (values["registry-dir"] === "")
     throw new Error("--registry-dir needs a directory");
   if (values["registry-ref"] === "")
     throw new Error("--registry-ref needs a branch, tag, or SHA");
-  if (
-    !values["include-extensions"] &&
-    (values["registry-dir"] !== undefined ||
-      values["registry-ref"] !== undefined)
-  )
-    throw new Error("Registry source options require --include-extensions");
-  if (values["accepted-only"] && !values["include-extensions"])
-    throw new Error("--accepted-only requires --include-extensions");
+  checkExtensionOptions(extensionOptions);
   if (values["include-extensions"] && command !== "validate")
     throw new Error(directoryOnly);
   const schemas = catalog(
@@ -96,10 +92,7 @@ async function main() {
   if (command === "export") return exportRecords(target, values, schemas);
   if (target !== "-" && (await stat(target)).isDirectory())
     return verifyDirectory(target, schemas, {
-      includeExtensions: values["include-extensions"],
-      acceptedOnly: values["accepted-only"],
-      registryDir: values["registry-dir"],
-      registryRef: values["registry-ref"],
+      ...extensionOptions,
       reportCommit: (sha) => {
         registrySha = sha;
       },
