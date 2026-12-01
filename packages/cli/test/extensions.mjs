@@ -717,6 +717,29 @@ test("the registry is read from one commit: main by default, or a chosen branch,
   assert.match(both.stderr, /Choose one registry source/);
 });
 
+test("local registry reads stay within the resolved registry directory", async (t) => {
+  const out = await exported(t, current);
+  await extend(out);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const check = (dir) =>
+    verifyDirectory(out, schemas, {
+      includeExtensions: true,
+      registryDir: dir,
+    });
+  const dir = await registryWith(t, {});
+  const alias = join(dirname(out), "registry-link");
+  await symlink(dir, alias);
+  assert.deepEqual(await check(alias), []);
+  for (const name of ["registry.json", "registry.schema.json", "profiles"]) {
+    const file = join(dir, name);
+    await rename(file, file + ".saved");
+    await symlink(join(registryDir, name), file);
+    await assert.rejects(check(alias), /Path outside registry/);
+    await rm(file);
+    await rename(file + ".saved", file);
+  }
+});
+
 test("a registry that does not match its own schema is refused", async (t) => {
   const out = await exported(t, current);
   await extend(out);

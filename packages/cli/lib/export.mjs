@@ -80,13 +80,13 @@ function categories(schemas) {
   return result;
 }
 
-async function containedFile(root, filepath) {
+async function containedFile(root, filepath, scope = "export") {
   if (isAbsolute(filepath))
     throw new Error("Expected relative manifest path: " + filepath);
   const path = await realpath(join(root, filepath));
   const rel = relative(root, path);
   if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel))
-    throw new Error("Path outside export: " + filepath);
+    throw new Error("Path outside " + scope + ": " + filepath);
   if (!(await stat(path)).isFile())
     throw new Error("Expected file: " + filepath);
   return path;
@@ -172,12 +172,16 @@ async function verifyExtensions(
   options
 ) {
   const { get = fetchJson, registryDir, registryRef = "main" } = options;
+  const registryRoot =
+    registryDir === undefined ? undefined : await realpath(registryDir);
   // The ref is resolved once, on the first read, so every file in a run comes
   // from one commit and packages without extensions stay offline.
   let commit;
   const load = async (path) => {
-    if (registryDir !== undefined)
-      return JSON.parse(await readFile(join(registryDir, path), "utf8"));
+    if (registryRoot !== undefined) {
+      const file = await containedFile(registryRoot, path, "registry");
+      return JSON.parse(await readFile(file, "utf8"));
+    }
     if (!commit) {
       commit = await resolveCommit(registryRepository, registryRef, get);
       options.reportCommit?.(commit);
