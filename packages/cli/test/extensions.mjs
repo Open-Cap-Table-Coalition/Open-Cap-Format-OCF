@@ -368,6 +368,28 @@ test("references accept the object types of included extensions, in extension fi
   );
 });
 
+test("a profile can forbid a core record type without declaring it", async (t) => {
+  const out = await exported(t, current);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const { dir, path, schema } = await registryWithHolds(t, {
+    type: "STAKEHOLDER",
+  });
+  schema.properties.holds.items = { not: schema.properties.holds.items };
+  await writeFile(path, JSON.stringify(schema));
+  const check = async (holds) => {
+    await extend(out, { payload: { date: "2024-01-01", holds } });
+    return verifyDirectory(out, schemas, {
+      includeExtensions: true,
+      registryDir: dir,
+    });
+  };
+  assert.deepEqual(await check([]), []);
+  await assert.rejects(
+    check([{ object_type: "STAKEHOLDER", id: "p1" }]),
+    /must NOT be valid/
+  );
+});
+
 test("an extension cannot redefine a core object type, but can narrow a reference to one", async (t) => {
   const out = await exported(t, current);
   const schemas = catalog(await localSchemas(schemaDir));

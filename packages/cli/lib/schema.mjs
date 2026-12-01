@@ -157,10 +157,32 @@ export function catalog(schemas) {
       const found = new Set();
       const walk = (node) => {
         if (!node || typeof node !== "object") return;
+        if (Array.isArray(node)) return node.forEach(walk);
         if (node.properties?.id)
           for (const type of objectTypeValues(node.properties.object_type))
             found.add(type);
-        Object.values(node).forEach(walk);
+        // Visit draft-07 subschemas that can describe records. Predicates
+        // (not, if) and literal data (examples, const) do not declare types.
+        for (const map of [
+          node.properties,
+          node.patternProperties,
+          node.definitions,
+          node.$defs,
+          node.dependencies,
+        ])
+          Object.values(map ?? {}).forEach(walk);
+        for (const child of [
+          node.allOf,
+          node.anyOf,
+          node.oneOf,
+          node.items,
+          node.additionalItems,
+          node.contains,
+          node.additionalProperties,
+          node.then,
+          node.else,
+        ])
+          walk(child);
       };
       walk(schema);
       return [...found];
