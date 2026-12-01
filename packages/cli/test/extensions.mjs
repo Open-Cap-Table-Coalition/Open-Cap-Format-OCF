@@ -244,7 +244,10 @@ test("extension declarations, files, and registry rows are cross-checked", async
     profile_files: [],
     vendor_extensions: [example],
   });
-  await assert.rejects(check(), /vendor_extensions declares unregistered/);
+  // The wrong list for the ID is not a registry matter, registered or not.
+  await assert.rejects(check(), {
+    message: 'vendor_extensions IDs must start with "com.": ocf.example',
+  });
   await extend(out, { profiles: [] });
   const missingRegistry = join(out, "no-registry");
   await assert.rejects(
@@ -923,4 +926,259 @@ test("core objects are only traversed for enabled extension reference checks", a
     flag: "a",
   });
   await assert.rejects(verifyDirectory(out, schemas), /checksum/);
+});
+
+test("an extension record's type is found however its id and object_type are joined", async (t) => {
+  const schemas = catalog(await localSchemas(schemaDir));
+  const core =
+    "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/";
+  const object = { $ref: core + "primitives/objects/Object.schema.json" };
+  const typed = (type) => ({ properties: { object_type: { const: type } } });
+  const types = (items, definitions) =>
+    schemas
+      .extensionTypes({
+        $id: "https://example.test/profiles/ocf.example/1.0.0/schema.json",
+        properties: { holds: { type: "array", items } },
+        definitions,
+      })
+      .sort();
+
+  // Keywords beside a $ref apply to the same record as its target.
+  assert.deepEqual(types({ ...object, ...typed("TX_HOLD") }), ["TX_HOLD"]);
+  assert.deepEqual(types({ $ref: "#/definitions/hold" }, { hold: object }), []);
+  assert.deepEqual(
+    types(
+      { $ref: "#/definitions/hold", ...typed("TX_HOLD") },
+      { hold: object }
+    ),
+    ["TX_HOLD"]
+  );
+  // Each branch of a choice is read with the record around it.
+  for (const choice of ["oneOf", "anyOf"])
+    assert.deepEqual(
+      types({ ...object, [choice]: [typed("TX_HOLD"), typed("TX_RELEASE")] }),
+      ["TX_HOLD", "TX_RELEASE"]
+    );
+  assert.deepEqual(
+    types({
+      properties: { object_type: { enum: ["TX_HOLD", "TX_RELEASE"] } },
+      oneOf: [{ ...object, ...typed("TX_HOLD") }, { required: ["reason"] }],
+    }),
+    ["TX_HOLD"]
+  );
+  assert.deepEqual(
+    types({
+      ...object,
+      if: { required: ["released_on"] },
+      then: typed("TX_RELEASE"),
+      else: typed("TX_HOLD"),
+    }),
+    ["TX_HOLD", "TX_RELEASE"]
+  );
+  // The discriminator may itself be a local reference.
+  assert.deepEqual(
+    types(
+      {
+        properties: {
+          id: { type: "string" },
+          object_type: { $ref: "#/definitions/kind" },
+        },
+      },
+      { kind: { const: "TX_HOLD" } }
+    ),
+    ["TX_HOLD"]
+  );
+  // A core object used as it is, and a predicate, declare nothing.
+  assert.deepEqual(types(object), []);
+  assert.deepEqual(
+    types({ $ref: core + "objects/Stakeholder.schema.json" }),
+    []
+  );
+  assert.deepEqual(types({ ...object, if: typed("TX_HOLD") }), []);
+  assert.deepEqual(types({ ...object, not: typed("TX_HOLD") }), []);
+  // A definition that refers to itself is read once.
+  assert.deepEqual(
+    types(
+      { $ref: "#/definitions/hold" },
+      {
+        hold: {
+          ...object,
+          anyOf: [{ $ref: "#/definitions/hold" }, { required: ["id"] }],
+          properties: {
+            object_type: { const: "TX_HOLD" },
+            earlier: { $ref: "#/definitions/hold" },
+          },
+        },
+      }
+    ),
+    ["TX_HOLD"]
+  );
+
+  // The same shape end to end: its records can be referenced, and it cannot
+  // take a core type.
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const check = () =>
+    verifyDirectory(out, schemas, {
+      includeExtensions: true,
+      registryDir: dir,
+    });
+  const declare = async (type) => {
+    schema.properties.holds.items = { ...object, ...typed(type) };
+    await writeFile(path, JSON.stringify(schema));
+    await extend(out, {
+      payload: {
+        date: "2024-01-01",
+        holds: [{ object_type: type, id: "h1" }],
+        about: { object_type: type, object_id: "h1" },
+      },
+    });
+  };
+  await declare("TX_EXAMPLE_HOLD");
+  assert.deepEqual(await check(), []);
+  await declare("STAKEHOLDER");
+  await assert.rejects(check(), /redefines object type STAKEHOLDER/);
+});
+
+test("a listed extension file must belong to a declared extension, with or without registry checks", async (t) => {
+  const out = await exported(t, current);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const unowned = {
+    message: filepath + " does not belong to a declared extension",
+  };
+
+  // Listed, but nothing is declared.
+  await extend(out, { profiles: [] });
+  await assert.rejects(verifyDirectory(out, schemas), unowned);
+  const result = run(["validate", out, ...current]);
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr, unowned.message + "\n");
+  // Listed under another extension's folder, or in the other list.
+  await extend(out, { profiles: [{ id: "ocf.other", version: "1.0.0" }] });
+  await assert.rejects(verifyDirectory(out, schemas), unowned);
+  const { profile_files } = JSON.parse(
+    await readFile(join(out, "Manifest.ocf.json"))
+  );
+  await extend(out, {
+    profile_files: [],
+    vendor_extension_files: profile_files,
+  });
+  await assert.rejects(verifyDirectory(out, schemas), unowned);
+
+  await extend(out);
+  assert.deepEqual(await verifyDirectory(out, schemas), [unchecked]);
+});
+
+test("unlisted files under profiles/ and vendor/ are refused without registry checks", async (t) => {
+  const out = await exported(t, current);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const check = (options) => verifyDirectory(out, schemas, options);
+  await extend(out);
+  assert.deepEqual(await check(), [unchecked]);
+
+  for (const [file, list] of [
+    ["profiles/ocf.example/.hidden.json", "profile_files"],
+    ["vendor/notes.txt", "vendor_extension_files"],
+  ]) {
+    await mkdir(dirname(join(out, file)), { recursive: true });
+    await writeFile(join(out, file), "{}");
+    const unlisted = { message: file + " is not listed in " + list };
+    await assert.rejects(check(), unlisted);
+    await assert.rejects(check({ includeExtensions: true }), unlisted);
+    await rm(join(out, file));
+  }
+  await symlink(join(out, filepath), join(out, "profiles/link.json"));
+  await assert.rejects(check(), {
+    message: "Symbolic link in extension directory: profiles/link.json",
+  });
+
+  // The bundled 1.2.0 schemas have no extension lists, so they do not
+  // reserve the directories.
+  const plain = await exported(t);
+  await mkdir(join(plain, "vendor"));
+  await writeFile(join(plain, "vendor/notes.txt"), "notes");
+  for (const options of [[], [optIn, "--registry-dir", registryDir]]) {
+    const result = run(["validate", plain, ...options]);
+    assert.equal(result.status, 0, result.stderr);
+  }
+});
+
+test("a file that is not JSON is named in the error", async (t) => {
+  const out = await exported(t, current);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const check = (options) => verifyDirectory(out, schemas, options);
+  const withRegistry = { includeExtensions: true, registryDir };
+  const starts = (name) => (message) =>
+    message.startsWith(name + " is not valid JSON: ");
+  const notJson = (name) => (error) => starts(name)(error.message);
+  const path = join(out, "Manifest.ocf.json");
+
+  await extend(out);
+  const manifest = JSON.parse(await readFile(path));
+  const corrupt = async (entry) => {
+    const bytes = "not json";
+    await writeFile(join(out, entry.filepath), bytes);
+    entry.md5 = createHash("md5").update(bytes).digest("hex");
+    await writeFile(path, JSON.stringify(manifest));
+  };
+  await corrupt(manifest.profile_files[0]);
+  await assert.rejects(check(), notJson(filepath));
+  await assert.rejects(check(withRegistry), notJson(filepath));
+  const result = run(["validate", out, ...current, "--json"]);
+  assert.ok(starts(filepath)(JSON.parse(result.stderr).errors[0].message));
+
+  const [core] = manifest.stakeholders_files;
+  await corrupt(core);
+  await assert.rejects(check(), notJson(core.filepath));
+  await writeFile(path, "not json");
+  await assert.rejects(check(), notJson("Manifest.ocf.json"));
+
+  // The registry's own files are named the same way.
+  const clean = await exported(t, current);
+  await extend(clean);
+  const broken = await registryWith(t, {});
+  await writeFile(join(broken, "registry.json"), "not json");
+  await assert.rejects(
+    verifyDirectory(clean, schemas, {
+      includeExtensions: true,
+      registryDir: broken,
+    }),
+    notJson("registry.json")
+  );
+});
+
+test("malformed registry content is reported as the registry's", async (t) => {
+  const out = await exported(t, current);
+  await extend(out);
+  const schemas = catalog(await localSchemas(schemaDir));
+  const check = (registryDir) =>
+    verifyDirectory(out, schemas, { includeExtensions: true, registryDir });
+
+  // The index is checked against its schema before anything is read from it.
+  const empty = await registryWith(t, {});
+  await writeFile(join(empty, "registry.json"), "null");
+  await assert.rejects(check(empty), {
+    message: "registry.json must be object",
+  });
+  // A schema that allows anything does not make an empty index readable.
+  await writeFile(join(empty, "registry.schema.json"), "{}");
+  await assert.rejects(check(empty), {
+    message: "Unsupported extension registry undefined",
+  });
+  const later = await registryWith(t, {});
+  const index = JSON.parse(await readFile(join(later, "registry.json")));
+  await writeFile(
+    join(later, "registry.json"),
+    JSON.stringify({ ...index, version: "2.0.0" })
+  );
+  await writeFile(join(later, "registry.schema.json"), "{}");
+  await assert.rejects(check(later), {
+    message: "Unsupported extension registry 2.0.0",
+  });
+
+  // The registry schema's version pattern allows what semver does not.
+  await assert.rejects(
+    check(await registryWith(t, { min_ocf_version: "01.2.0" })),
+    { message: "ocf.example 1.0.0 has unsupported min_ocf_version 01.2.0" }
+  );
 });

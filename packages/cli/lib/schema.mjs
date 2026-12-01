@@ -173,47 +173,60 @@ export function catalog(schemas) {
         localRefs ??= schemaCompiler(schemas).addSchema(schema, rootId);
         return localRefs.getSchema(new URL(ref, rootId).href)?.schema;
       }
-      // allOf applies each member to the same record. A core parent can
-      // supply its id, but its discriminator belongs to the core catalog.
+      // The schemas applied to one record: the node, the target of its $ref
+      // (Ajv applies the keywords beside one), and its allOf members. A core
+      // parent can supply the id, but its discriminator belongs to the core
+      // catalog.
       function recordParts(node, parts, seen, core = false) {
         if (!node || typeof node !== "object" || seen.has(node)) return;
         seen.add(node);
         parts.push({ node, core });
-        for (const member of node.allOf ?? []) {
-          if (member.$ref) {
-            recordParts(
-              parent(member.$ref),
-              parts,
-              seen,
-              core || Object.hasOwn(registry, member.$ref)
-            );
-          } else {
-            recordParts(member, parts, seen, core);
-          }
-        }
+        if (typeof node.$ref === "string")
+          recordParts(
+            parent(node.$ref),
+            parts,
+            seen,
+            core || Object.hasOwn(registry, node.$ref)
+          );
+        for (const member of node.allOf ?? [])
+          recordParts(member, parts, seen, core);
       }
-      const walk = (node) => {
-        if (!node || typeof node !== "object") return;
-        if (Array.isArray(node)) return node.forEach(walk);
+      // The values each schema applied to an object_type allows.
+      function typeRules(rule) {
         const parts = [];
-        recordParts(node, parts, new Set());
-        const local = parts
+        recordParts(rule, parts, new Set());
+        return parts
           .filter((part) => !part.core)
-          .map((part) => part.node);
+          .map((part) => objectTypeValues(part.node))
+          .filter((values) => values.length);
+      }
+      // anyOf, oneOf, then, and else also apply to the same record, so each
+      // branch is read together with the parts around it.
+      const record = (node, outer = []) => {
+        const parts = [...outer];
+        recordParts(node, parts, new Set(outer.map((part) => part.node)));
+        const local = parts.filter((part) => !part.core);
         if (parts.some((part) => part.node.properties?.id)) {
-          const rules = local
-            .map((part) => objectTypeValues(part.properties?.object_type))
-            .filter((values) => values.length);
+          const rules = local.flatMap((part) =>
+            typeRules(part.node.properties?.object_type)
+          );
           for (const type of rules[0] ?? [])
             if (rules.every((values) => values.includes(type))) found.add(type);
         }
-        for (const part of local) walkChildren(part);
+        for (const { node: part, core } of parts.slice(outer.length)) {
+          if (core) continue;
+          for (const branch of [part.anyOf, part.oneOf, part.then, part.else])
+            for (const choice of [branch].flat()) record(choice, parts);
+          walkChildren(part);
+        }
       };
+      const walk = (node) =>
+        Array.isArray(node) ? node.forEach(walk) : record(node);
       const visited = new Set();
       const walkChildren = (node) => {
         if (visited.has(node)) return;
         visited.add(node);
-        // Visit draft-07 subschemas that can describe records. Predicates
+        // Visit draft-07 subschemas that describe other records. Predicates
         // (not, if) and literal data (examples, const) do not declare types.
         for (const map of [
           node.properties,
@@ -224,14 +237,10 @@ export function catalog(schemas) {
         ])
           Object.values(map ?? {}).forEach(walk);
         for (const child of [
-          node.anyOf,
-          node.oneOf,
           node.items,
           node.additionalItems,
           node.contains,
           node.additionalProperties,
-          node.then,
-          node.else,
         ])
           walk(child);
       };

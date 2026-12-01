@@ -28,6 +28,13 @@ const manifestType = "OCF_MANIFEST_FILE";
 const manifestName = "Manifest.ocf.json";
 const md5 = (bytes) => createHash("md5").update(bytes).digest("hex");
 const serialized = (data) => JSON.stringify(data, null, 2) + "\n";
+function parsed(bytes, name) {
+  try {
+    return JSON.parse(bytes);
+  } catch (error) {
+    throw new Error(name + " is not valid JSON: " + error.message);
+  }
+}
 const registryRepository = "Open-Cap-Table-Coalition/OCF-Extensions-DRAFT";
 const registryAt = (ref) =>
   "https://raw.githubusercontent.com/" + registryRepository + "/" + ref + "/";
@@ -97,11 +104,13 @@ async function checkedFile(root, { filepath, md5: expected }) {
   const bytes = await readFile(file);
   if (md5(bytes) !== expected.toLowerCase())
     throw new Error(filepath + " MD5 checksum mismatch");
-  return { file, data: JSON.parse(bytes) };
+  return { file, data: parsed(bytes, filepath) };
 }
 
 // Check every payload under the reserved directory, including nested files.
-async function checkInventory(root, dir, filesField, listed) {
+async function checkInventory(root, schemas, dir, filesField, listed) {
+  // The directory is reserved once the manifest schema has its file list.
+  if (!schemas.files.get(manifestType).properties[filesField]) return;
   const path = join(root, dir);
   const info = await lstat(path).catch((error) => {
     if (error.code !== "ENOENT") throw error;
@@ -125,38 +134,47 @@ async function checkInventory(root, dir, filesField, listed) {
   await walk(dir);
 }
 
-async function extensionFiles(root, manifest) {
+// The listed files of one kind of extension. Each sits in the folder of an
+// extension its own list declares: <directory>/<id>/<file>.
+function ownedFiles(root, manifest, [field, filesField, dir]) {
+  const declared = new Set((manifest[field] ?? []).map(({ id }) => id));
+  return (manifest[filesField] ?? []).map((entry) => {
+    const path = relative(root, resolve(root, entry.filepath))
+      .split(sep)
+      .join("/");
+    const [folder, id, filename] = path.split("/");
+    if (folder !== dir || !declared.has(id) || !filename)
+      throw new Error(
+        entry.filepath + " does not belong to a declared extension"
+      );
+    return { entry, id, path };
+  });
+}
+
+async function extensionFiles(root, manifest, schemas) {
   const groups = new Map();
   for (const [field, , , namespace] of extensions) {
     for (const { id, version } of manifest[field] ?? []) {
       if (groups.has(id)) throw new Error("Duplicate extension ID: " + id);
       if (!id.startsWith(namespace))
         throw new Error(
-          field + " declares unregistered extension " + id + " " + version
+          field + ' IDs must start with "' + namespace + '": ' + id
         );
       groups.set(id, { field, id, version, files: [] });
     }
   }
-  for (const [field, filesField, dir] of extensions) {
+  for (const extension of extensions) {
+    const [field, filesField, dir] = extension;
     const listed = new Set();
-    for (const entry of manifest[filesField] ?? []) {
-      const path = relative(root, resolve(root, entry.filepath))
-        .split(sep)
-        .join("/");
-      const [folder, id, filename] = path.split("/");
-      const group = groups.get(id);
-      if (folder !== dir || group?.field !== field || !filename)
-        throw new Error(
-          entry.filepath + " does not belong to a declared extension"
-        );
-      group.files.push(entry);
+    for (const { entry, id, path } of ownedFiles(root, manifest, extension)) {
+      groups.get(id).files.push(entry);
       listed.add(path);
     }
     for (const { id, version } of manifest[field] ?? []) {
       if (!groups.get(id).files.length)
         throw new Error(id + " " + version + " has no " + filesField);
     }
-    await checkInventory(root, dir, filesField, listed);
+    await checkInventory(root, schemas, dir, filesField, listed);
   }
   return groups;
 }
@@ -180,7 +198,7 @@ async function verifyExtensions(
   const load = async (path) => {
     if (registryRoot !== undefined) {
       const file = await containedFile(registryRoot, path, "registry");
-      return JSON.parse(await readFile(file, "utf8"));
+      return parsed(await readFile(file, "utf8"), path);
     }
     if (!commit) {
       commit = await resolveCommit(registryRepository, registryRef, get);
@@ -193,13 +211,14 @@ async function verifyExtensions(
   // Core object types, then those of each included extension.
   const defined = new Set(schemas.objectTypes);
   const index = await load("registry.json");
-  if (!/^1\./.test(index.version) || !Array.isArray(index.profiles))
-    throw new Error("Unsupported extension registry " + index.version);
-  // The registry publishes the schema of its index beside it.
+  // The registry publishes the schema of its index beside it. The index is
+  // checked against it before anything is read from the index.
   schemas.compileStandalone(await load("registry.schema.json"))(
     index,
     "registry.json"
   );
+  if (!/^1\./.test(index?.version) || !Array.isArray(index.profiles))
+    throw new Error("Unsupported extension registry " + index?.version);
   for (const { field, id, version, files } of groups.values()) {
     const name = id + " " + version;
     const row = index.profiles.find(
@@ -221,6 +240,12 @@ async function verifyExtensions(
         throw new Error(status + "; --accepted-only requires accepted");
       if (row.status !== "vendor") warnings.push(status);
     }
+    // The registry's version pattern allows what semver does not, such as
+    // leading zeros.
+    if (!semver.valid(release(row.min_ocf_version)))
+      throw new Error(
+        name + " has unsupported min_ocf_version " + row.min_ocf_version
+      );
     if (
       !semver.gte(release(manifest.ocf_version), release(row.min_ocf_version))
     )
@@ -296,10 +321,10 @@ export async function verifyDirectory(dir, schemas, options = {}) {
   checkExtensionOptions(options);
   const root = await realpath(dir);
   const path = await containedFile(root, manifestName);
-  const manifest = JSON.parse(await readFile(path, "utf8"));
+  const manifest = parsed(await readFile(path, "utf8"), manifestName);
   schemas.checkFile(manifestType, manifest, path);
   const groups = options.includeExtensions
-    ? await extensionFiles(root, manifest)
+    ? await extensionFiles(root, manifest, schemas)
     : undefined;
   const objects = groups?.size
     ? new Set([schemas.referenceKey("ISSUER", manifest.issuer.id)])
@@ -315,10 +340,21 @@ export async function verifyDirectory(dir, schemas, options = {}) {
   }
   if (objects)
     return verifyExtensions(root, manifest, schemas, groups, objects, options);
-  // Listed files still receive the normal containment, checksum, and JSON checks offline.
-  for (const [, filesField] of extensions)
-    for (const entry of manifest[filesField] ?? [])
-      await checkedFile(root, entry);
+  // The checks that need no registry still apply: each listed file belongs to
+  // a declared extension, nothing unlisted sits in the extension directories,
+  // and the listed files pass the containment, checksum, and JSON checks.
+  const listed = extensions.map((extension) =>
+    ownedFiles(root, manifest, extension)
+  );
+  for (const [index, [, filesField, dir]] of extensions.entries())
+    await checkInventory(
+      root,
+      schemas,
+      dir,
+      filesField,
+      new Set(listed[index].map(({ path }) => path))
+    );
+  for (const { entry } of listed.flat()) await checkedFile(root, entry);
   // A declared extension that was not checked is reported, not passed over.
   return extensions.flatMap(([field]) =>
     (manifest[field] ?? []).map(
