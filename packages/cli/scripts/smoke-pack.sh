@@ -2,6 +2,7 @@
 # Run against the exact tarball that will be published.
 set -euo pipefail
 tarball=$(realpath "$1")
+package=$(cd "$(dirname "$0")/.." && pwd)
 project=$(mktemp -d)
 trap 'rm -rf "$project"' EXIT
 cd "$project"
@@ -16,3 +17,27 @@ echo '{"id":"p1","name":{"legal_name":"A Lee"},"stakeholder_type":"INDIVIDUAL"}'
 echo '{"id":"i1","object_type":"ISSUER","legal_name":"Example","formation_date":"2020-01-01","country_of_formation":"US"}' > issuer.json
 "$ocf" export records.jsonl --issuer issuer.json --as-of 2024-12-31 --out export
 "$ocf" validate export
+
+# The bundled 1.2.0 schemas have no extension fields. With the checked-out schemas plus those
+# fields, check a package without an extension, with a registered one, and with an unregistered one.
+support="$package/test/support"
+schemas="$project/schemas"
+node "$support/extension-schemas.mjs" "$schemas"
+"$ocf" export records.jsonl --issuer issuer.json --as-of 2024-12-31 --out current --schema-dir "$schemas"
+"$ocf" validate current --schema-dir "$schemas"
+node "$support/extend.mjs" current
+"$ocf" validate current --schema-dir "$schemas"
+"$ocf" validate current --schema-dir "$schemas" --include-extensions --registry-dir "$support/registry"
+mkdir empty-registry
+echo '{"version":"1.0.0","profiles":[]}' > empty-registry/registry.json
+cp "$support/registry/registry.schema.json" empty-registry/
+if "$ocf" validate current --schema-dir "$schemas" --include-extensions --registry-dir empty-registry 2> errors.txt; then
+  echo "An unregistered extension passed validation" >&2
+  exit 1
+fi
+grep -q "unregistered extension ocf.example 1.0.0" errors.txt
+if "$ocf" validate current --include-extensions --registry-dir "$support/registry" 2> errors.txt; then
+  echo "The bundled schemas accepted extension fields" >&2
+  exit 1
+fi
+grep -q "/profiles must NOT have additional properties" errors.txt

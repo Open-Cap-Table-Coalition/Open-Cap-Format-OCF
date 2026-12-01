@@ -37,6 +37,52 @@ publishes the directory. Directory validation starts at `Manifest.ocf.json` and 
 referenced file against its manifest category. Validating an individual OCF file checks its schema
 only.
 
+## Extensions
+
+Under OCIP-0001, a manifest can declare coalition profiles (`profiles`, `profile_files`) and vendor
+extensions (`vendor_extensions`, `vendor_extension_files`). The bundled 1.2.0 schemas do not have
+these fields and reject a manifest that uses them, so select schemas that do:
+
+```sh
+ocf validate ./export --schema-ref BRANCH|TAG|SHA
+ocf validate ./export --schema-dir ./schema
+```
+
+Directory validation checks core schemas and the checksums of listed files offline when using local
+schemas. Add `--include-extensions` to check the declarations and payloads against the Coalition's
+extensions registry. Without it, a package that declares extensions is still valid, with a warning
+on stderr for each extension that was not checked. The checks that need no registry still apply:
+each listed extension file must belong to a declared extension, match its checksum, and be JSON, and
+every file under `profiles/` and `vendor/` must appear in the corresponding manifest file list. A
+symbolic link under either directory is an error. Schemas without the extension fields, such as the
+bundled 1.2.0 schemas, do not reserve those directories. The directory validation API accepts
+`{ includeExtensions: true }` as the third argument to `verifyDirectory`. Packages that declare no
+extensions never read the registry. The flag and the registry options apply only to validating a
+directory; with a single file, stdin, or another command they are an error.
+
+```sh
+ocf validate ./export --schema-dir ./schema --include-extensions --registry-dir ../OCF-Extensions-DRAFT
+ocf validate ./export --schema-dir ./schema --include-extensions --registry-ref 93a5cb06d967e9a0747d3c9a3e65d2889d62d173
+```
+
+With registry checks enabled, the CLI uses the latest commit on `main` by default. Use
+`--registry-ref` to choose a branch, tag, or full commit SHA. The CLI reads every registry file from
+that commit and reports its SHA on stderr as `Registry commit`, or as `registryCommit` with
+`--json`. Pass that SHA to `--registry-ref` to repeat a run against the same registry; a full SHA
+needs no lookup. Use `--registry-dir` to read a local checkout instead, for offline runs. The
+registry's `registry.json` must match the `registry.schema.json` published beside it.
+
+Each extension ID must be declared once, in the list for its namespace (`ocf.` in `profiles`, `com.`
+in `vendor_extensions`). A declaration must match a registered id and version. An entry with status
+`rejected` is an error. Entries that are `draft`, `review`, `deprecated`, or `superseded` validate
+with a warning on stderr. Entries with status `vendor` validate without a warning. With
+`--accepted-only` (`acceptedOnly: true` in the API), every entry must have status `accepted`. This
+option requires `--include-extensions`. The package's `ocf_version` must satisfy the entry's
+`min_ocf_version` and `requires_ocf`, and the manifest must declare every profile in
+`requires_profiles`; these compare release numbers only, so `1.2.1-alpha+main` satisfies `>=1.2.1`.
+Each listed extension file must satisfy its registered schema. Rules defined only in a profile's
+specification, such as lifecycle rules, require separate validation.
+
 ## Select schemas
 
 ```sh

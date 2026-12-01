@@ -10,6 +10,7 @@ import {
   VERSION_DISPATCHER_KEYWORD,
 } from "../build/SchemaComposer.js";
 import { buildObjectTypeSchemaMap } from "../build/ObjectTypeSchemaMap.js";
+import { rebaseRefs } from "../build/RefRebase.js";
 import { dereferenceSchema } from "../build/SchemaDereferencer.js";
 
 export async function localSchemas(root, prefix = "") {
@@ -42,18 +43,7 @@ export async function loadSchemas(options, reportSha) {
   );
 }
 
-export function catalog(schemas) {
-  const registry = buildSchemaRegistry(Object.values(schemas));
-  const partition = (name) =>
-    Object.entries(schemas)
-      .filter(([path]) => path.startsWith(name + "/"))
-      .map(([, schema]) => schema);
-  const types = schemas["enums/ObjectType.schema.json"]?.enum;
-  if (!types)
-    throw new Error("Schema source is missing enums/ObjectType.schema.json");
-  const ids = buildObjectTypeSchemaMap(partition("objects"), types, {
-    registry,
-  });
+function schemaCompiler(schemas) {
   const ajv = new Ajv({
     schemas: Object.values(schemas),
     allErrors: true,
@@ -69,13 +59,28 @@ export function catalog(schemas) {
     metaSchema: { type: "boolean" },
   });
   addFormats(ajv);
+  return ajv;
+}
+
+export function catalog(schemas) {
+  const registry = buildSchemaRegistry(Object.values(schemas));
+  const partition = (name) =>
+    Object.entries(schemas)
+      .filter(([path]) => path.startsWith(name + "/"))
+      .map(([, schema]) => schema);
+  const types = schemas["enums/ObjectType.schema.json"]?.enum;
+  if (!types)
+    throw new Error("Schema source is missing enums/ObjectType.schema.json");
+  const ids = buildObjectTypeSchemaMap(partition("objects"), types, {
+    registry,
+  });
+  const ajv = schemaCompiler(schemas);
   function objectSchema(type) {
     if (typeof type !== "string" || !Object.hasOwn(ids, type))
       throw new Error("Unknown object_type: " + JSON.stringify(type));
     return registry[ids[type]];
   }
-  function check(schema, data, source) {
-    const validate = ajv.getSchema(schema.$id);
+  function check(validate, data, source) {
     if (validate(data)) return;
     const errors = validate.errors.map(
       ({ instancePath, keyword, params, message }) => {
@@ -105,6 +110,11 @@ export function catalog(schemas) {
     ])
   );
   const routes = new Map();
+  const rebaseExtension = (schema) =>
+    rebaseRefs(
+      schema,
+      files.get("OCF_MANIFEST_FILE").$id.replace(/files\/[^/]+$/, "")
+    );
   for (const [fileType, schema] of files) {
     const items = schema.properties.items?.items;
     if (!items) continue;
@@ -131,7 +141,18 @@ export function catalog(schemas) {
       const schema = files.get(expectedType);
       if (!schema)
         throw new Error(source + " unknown file type " + expectedType);
-      check(schema, data, source);
+      check(ajv.getSchema(schema.$id), data, source);
+    },
+    // Use a fresh compiler because different registries may reuse a profile $id.
+    compileExtension(schema) {
+      const validate = schemaCompiler(schemas).compile(rebaseExtension(schema));
+      return (data, source) => check(validate, data, source);
+    },
+    // Checks data against a schema that stands alone, such as the extension
+    // registry's schema for its own index.
+    compileStandalone(schema) {
+      const validate = schemaCompiler({}).compile(schema);
+      return (data, source) => check(validate, data, source);
     },
     describe: (type) => dereferenceSchema(objectSchema(type), registry),
     validate(data, source) {
@@ -141,7 +162,7 @@ export function catalog(schemas) {
       } catch (error) {
         throw new Error(source + " /object_type " + error.message);
       }
-      check(schema, data, source);
+      check(ajv.getSchema(schema.$id), data, source);
     },
   };
 }

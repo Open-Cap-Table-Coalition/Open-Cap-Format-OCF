@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 import { stat } from "node:fs/promises";
-import { exportRecords, verifyDirectory } from "./lib/export.mjs";
+import {
+  checkExtensionOptions,
+  exportRecords,
+  verifyDirectory,
+} from "./lib/export.mjs";
 import { parseArgs } from "node:util";
 import { catalog, loadSchemas } from "./lib/schema.mjs";
 import { records } from "./lib/input.mjs";
@@ -10,9 +14,13 @@ ocf object TYPE [--in FILE|-]
 ocf export FILE|DIR|- --issuer FILE --as-of YYYY-MM-DD --out DIR
 ocf validate FILE|DIR|- [--format json|jsonl]
 Schema source: --schema-dir DIR | --ocf-version VERSION | --schema-ref BRANCH|TAG|SHA
+Extension checks, for validate DIR only: --include-extensions [--accepted-only]
+Extension registry: --registry-ref BRANCH|TAG|SHA (default: main) | --registry-dir DIR
 Options: --json (structured errors), --help`;
 
-let resolvedSha;
+const directoryOnly =
+  "--include-extensions applies only to validating a directory";
+let resolvedSha, registrySha;
 async function main() {
   const {
     values,
@@ -28,6 +36,10 @@ async function main() {
       "ocf-version": { type: "string" },
       "schema-ref": { type: "string" },
       "schema-dir": { type: "string" },
+      "include-extensions": { type: "boolean" },
+      "accepted-only": { type: "boolean" },
+      "registry-dir": { type: "string" },
+      "registry-ref": { type: "string" },
       json: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
@@ -42,6 +54,19 @@ async function main() {
     !["describe", "object", "validate", "export"].includes(command)
   )
     throw new Error(help);
+  const extensionOptions = {
+    includeExtensions: values["include-extensions"],
+    acceptedOnly: values["accepted-only"],
+    registryDir: values["registry-dir"],
+    registryRef: values["registry-ref"],
+  };
+  if (values["registry-dir"] === "")
+    throw new Error("--registry-dir needs a directory");
+  if (values["registry-ref"] === "")
+    throw new Error("--registry-ref needs a branch, tag, or SHA");
+  checkExtensionOptions(extensionOptions);
+  if (values["include-extensions"] && command !== "validate")
+    throw new Error(directoryOnly);
   const schemas = catalog(
     await loadSchemas(values, (sha) => {
       resolvedSha = sha;
@@ -66,7 +91,13 @@ async function main() {
   }
   if (command === "export") return exportRecords(target, values, schemas);
   if (target !== "-" && (await stat(target)).isDirectory())
-    return verifyDirectory(target, schemas);
+    return verifyDirectory(target, schemas, {
+      ...extensionOptions,
+      reportCommit: (sha) => {
+        registrySha = sha;
+      },
+    });
+  if (values["include-extensions"]) throw new Error(directoryOnly);
   for (const { data, source } of await records(target, values.format)) {
     if (data?.file_type) schemas.checkFile(data.file_type, data, source);
     else schemas.validate(data, source);
@@ -74,22 +105,36 @@ async function main() {
 }
 
 main()
-  .then(() => {
-    if (resolvedSha)
+  .then((warnings = []) => {
+    const json = process.argv.includes("--json");
+    if (json && (resolvedSha || registrySha || warnings.length))
       console.error(
-        process.argv.includes("--json")
-          ? JSON.stringify({ schemaCommit: resolvedSha })
-          : "Schema commit " + resolvedSha
+        JSON.stringify({
+          schemaCommit: resolvedSha,
+          registryCommit: registrySha,
+          warnings: warnings.length
+            ? warnings.map((message) => ({ message }))
+            : undefined,
+        })
       );
+    if (json) return;
+    if (resolvedSha) console.error("Schema commit " + resolvedSha);
+    if (registrySha) console.error("Registry commit " + registrySha);
+    for (const warning of warnings) console.error("Warning: " + warning);
   })
   .catch((error) => {
     console.error(
       process.argv.includes("--json")
         ? JSON.stringify({
             schemaCommit: resolvedSha,
+            registryCommit: registrySha,
             errors: error.errors ?? [{ message: error.message }],
           })
-        : [resolvedSha && "Schema commit " + resolvedSha, error.message]
+        : [
+            resolvedSha && "Schema commit " + resolvedSha,
+            registrySha && "Registry commit " + registrySha,
+            error.message,
+          ]
             .filter(Boolean)
             .join("\n")
     );

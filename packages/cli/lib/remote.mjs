@@ -8,10 +8,26 @@ const api = "https://api.github.com/repos/" + repository;
 const fullSha = /^[0-9a-f]{40}$/i;
 const versionNumber = /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/;
 
-async function fetchJson(url) {
+export async function fetchJson(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
   if (!response.ok) throw new Error(url + " returned HTTP " + response.status);
   return response.json();
+}
+
+// A full SHA is used as given. A branch or tag is resolved through GitHub.
+export async function resolveCommit(repository, ref, get = fetchJson) {
+  if (!ref || ref === "." || ref === "..")
+    throw new Error("Expected a GitHub branch, tag, or commit");
+  if (fullSha.test(ref)) return ref.toLowerCase();
+  const { sha } = await get(
+    "https://api.github.com/repos/" +
+      repository +
+      "/commits/" +
+      encodeURIComponent(ref)
+  );
+  if (!fullSha.test(sha))
+    throw new Error("GitHub did not return a commit SHA for " + ref);
+  return sha;
 }
 
 async function inventory(sha, get) {
@@ -47,17 +63,8 @@ export async function remoteSchemas(
   const ref = version === undefined ? options["schema-ref"] : "v" + version;
   if (version !== undefined && !versionNumber.test(version))
     throw new Error("Expected an OCF release version such as 1.2.0");
-  if (!ref || ref === "." || ref === "..")
-    throw new Error("Expected a GitHub branch, tag, or commit");
-  const resolveCommit = async () => {
-    if (fullSha.test(ref)) return ref.toLowerCase();
-    const { sha } = await get(api + "/commits/" + encodeURIComponent(ref));
-    if (!fullSha.test(sha))
-      throw new Error("GitHub did not return a commit SHA for " + ref);
-    return sha;
-  };
   const github = version === undefined;
-  const commit = github ? await resolveCommit() : undefined;
+  const commit = github ? await resolveCommit(repository, ref, get) : undefined;
   if (github) reportSha(commit);
   const file = join(
     cacheDir,
@@ -70,7 +77,10 @@ export async function remoteSchemas(
   }
 
   // GitHub supplies the filename inventory. Every schema body comes from the selected source.
-  const paths = await inventory(commit ?? (await resolveCommit()), get);
+  const paths = await inventory(
+    commit ?? (await resolveCommit(repository, ref, get)),
+    get
+  );
   const base = github
     ? "https://raw.githubusercontent.com/" +
       repository +
