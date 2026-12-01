@@ -347,6 +347,27 @@ test("extension schemas resolve core types when the selected schemas use release
   const invalid = run([...validate, registryDir]);
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /\/date must match format "date"/);
+
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  schema.definitions = {
+    record: {
+      allOf: [{ $ref: main + "primitives/objects/Object.schema.json" }],
+    },
+  };
+  schema.properties.holds.items = {
+    allOf: [{ $ref: "#/definitions/record" }],
+    properties: { object_type: { const: hold.object_type } },
+  };
+  await writeFile(path, JSON.stringify(schema));
+  await extend(out, {
+    payload: {
+      date: "2024-01-01",
+      holds: [hold],
+      about: { object_type: hold.object_type, object_id: hold.id },
+    },
+  });
+  const inherited = run([...validate, dir]);
+  assert.equal(inherited.status, 0, inherited.stderr);
 });
 
 // Copies the test registry and gives a profile's schema a record type.

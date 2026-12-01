@@ -112,6 +112,11 @@ export function catalog(schemas) {
     ])
   );
   const routes = new Map();
+  const rebaseExtension = (schema) =>
+    rebaseRefs(
+      schema,
+      files.get("OCF_MANIFEST_FILE").$id.replace(/files\/[^/]+$/, "")
+    );
   for (const [fileType, schema] of files) {
     const items = schema.properties.items?.items;
     if (!items) continue;
@@ -154,13 +159,60 @@ export function catalog(schemas) {
     // The object types an extension schema defines: those of records with an
     // id of their own. A reference narrowed to one type defines nothing.
     extensionTypes(schema) {
+      schema = rebaseExtension(schema);
       const found = new Set();
+      // Resolve local allOf references in this profile only. Two registries
+      // can publish different schemas with the same $id in successive runs.
+      let localRefs;
+      const rootId = new URL(
+        schema.$id || "",
+        "https://extension.invalid/schema"
+      ).href;
+      function parent(ref) {
+        if (Object.hasOwn(registry, ref)) return registry[ref];
+        localRefs ??= schemaCompiler(schemas).addSchema(schema, rootId);
+        return localRefs.getSchema(new URL(ref, rootId).href)?.schema;
+      }
+      // allOf applies each member to the same record. A core parent can
+      // supply its id, but its discriminator belongs to the core catalog.
+      function recordParts(node, parts, seen, core = false) {
+        if (!node || typeof node !== "object" || seen.has(node)) return;
+        seen.add(node);
+        parts.push({ node, core });
+        for (const member of node.allOf ?? []) {
+          if (member.$ref) {
+            recordParts(
+              parent(member.$ref),
+              parts,
+              seen,
+              core || Object.hasOwn(registry, member.$ref)
+            );
+          } else {
+            recordParts(member, parts, seen, core);
+          }
+        }
+      }
       const walk = (node) => {
         if (!node || typeof node !== "object") return;
         if (Array.isArray(node)) return node.forEach(walk);
-        if (node.properties?.id)
-          for (const type of objectTypeValues(node.properties.object_type))
-            found.add(type);
+        const parts = [];
+        recordParts(node, parts, new Set());
+        const local = parts
+          .filter((part) => !part.core)
+          .map((part) => part.node);
+        if (parts.some((part) => part.node.properties?.id)) {
+          const rules = local
+            .map((part) => objectTypeValues(part.properties?.object_type))
+            .filter((values) => values.length);
+          for (const type of rules[0] ?? [])
+            if (rules.every((values) => values.includes(type))) found.add(type);
+        }
+        for (const part of local) walkChildren(part);
+      };
+      const visited = new Set();
+      const walkChildren = (node) => {
+        if (visited.has(node)) return;
+        visited.add(node);
         // Visit draft-07 subschemas that can describe records. Predicates
         // (not, if) and literal data (examples, const) do not declare types.
         for (const map of [
@@ -172,7 +224,6 @@ export function catalog(schemas) {
         ])
           Object.values(map ?? {}).forEach(walk);
         for (const child of [
-          node.allOf,
           node.anyOf,
           node.oneOf,
           node.items,
@@ -191,9 +242,6 @@ export function catalog(schemas) {
     // main branch. Those references are pointed at the selected schemas. In
     // extension files, references may also name the given extension types.
     compileExtension(schema, extensionTypes = []) {
-      const base = files
-        .get("OCF_MANIFEST_FILE")
-        .$id.replace(/files\/[^/]+$/, "");
       const objectType = "enums/ObjectType.schema.json";
       const validate = schemaCompiler({
         ...schemas,
@@ -201,7 +249,7 @@ export function catalog(schemas) {
           ...schemas[objectType],
           enum: [...types, ...extensionTypes],
         },
-      }).compile(rebaseRefs(schema, base));
+      }).compile(rebaseExtension(schema));
       return (data, source) => check(validate, data, source);
     },
     // Checks data against a schema that stands alone, such as the extension
