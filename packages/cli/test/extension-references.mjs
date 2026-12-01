@@ -361,6 +361,13 @@ test("an extension record's type is found however its id and object_type are joi
 
   // Keywords beside a $ref apply to the same record as its target.
   assert.deepEqual(types({ ...object, ...typed("TX_HOLD") }), ["TX_HOLD"]);
+  assert.deepEqual(
+    types({
+      ...object,
+      properties: { object_type: { anyOf: [{ const: "TX_HOLD" }] } },
+    }),
+    ["TX_HOLD"]
+  );
   assert.deepEqual(types({ $ref: "#/definitions/hold" }, { hold: object }), []);
   assert.deepEqual(
     types(
@@ -385,6 +392,14 @@ test("an extension record's type is found however its id and object_type are joi
   assert.deepEqual(
     types({
       ...object,
+      properties: { object_type: { enum: ["STAKEHOLDER", "TX_HOLD"] } },
+      oneOf: [{ properties: { object_type: { const: "TX_HOLD" } } }],
+    }),
+    ["TX_HOLD"]
+  );
+  assert.deepEqual(
+    types({
+      ...object,
       if: { required: ["released_on"] },
       then: typed("TX_RELEASE"),
       else: typed("TX_HOLD"),
@@ -403,6 +418,33 @@ test("an extension record's type is found however its id and object_type are joi
       { kind: { const: "TX_HOLD" } }
     ),
     ["TX_HOLD"]
+  );
+  assert.deepEqual(
+    types({
+      properties: { id: { type: "string" } },
+      required: ["id"],
+      dependencies: {
+        id: { properties: { object_type: { const: "TX_HOLD" } } },
+      },
+    }),
+    ["TX_HOLD"]
+  );
+  assert.deepEqual(
+    types({
+      properties: { id: { type: "string" } },
+      dependencies: {
+        id: { properties: { object_type: { const: "TX_HOLD" } } },
+      },
+    }),
+    []
+  );
+  assert.deepEqual(
+    types({
+      properties: { id: { type: "string" } },
+      required: ["id"],
+      dependencies: { id: ["object_type"] },
+    }),
+    []
   );
   // A core object used as it is, and a predicate, declare nothing.
   assert.deepEqual(types(object), []);
@@ -435,8 +477,8 @@ test("an extension record's type is found however its id and object_type are joi
   const out = await exported(t, current);
   const { dir, path, schema } = await registryWithHolds(t, {});
   const check = () => checkRegistry(out, dir);
-  const declare = async (type) => {
-    schema.properties.holds.items = { ...object, ...typed(type) };
+  const declare = async (type, item = { ...object, ...typed(type) }) => {
+    schema.properties.holds.items = item;
     await writeFile(path, JSON.stringify(schema));
     await extend(out, {
       payload: {
@@ -448,6 +490,38 @@ test("an extension record's type is found however its id and object_type are joi
   };
   await declare("TX_EXAMPLE_HOLD");
   assert.deepEqual(await check(), []);
+  await declare("TX_EXAMPLE_HOLD", {
+    ...object,
+    properties: { object_type: { anyOf: [{ const: "TX_EXAMPLE_HOLD" }] } },
+  });
+  assert.deepEqual(await check(), []);
+  await declare("STAKEHOLDER", {
+    ...object,
+    properties: { object_type: { anyOf: [{ const: "STAKEHOLDER" }] } },
+  });
+  await assert.rejects(check(), /redefines object type STAKEHOLDER/);
+  await declare("TX_EXAMPLE_HOLD", {
+    ...object,
+    properties: { object_type: { enum: ["STAKEHOLDER", "TX_EXAMPLE_HOLD"] } },
+    oneOf: [{ properties: { object_type: { const: "TX_EXAMPLE_HOLD" } } }],
+  });
+  assert.deepEqual(await check(), []);
+  await declare("TX_EXAMPLE_HOLD", {
+    properties: { id: { type: "string" } },
+    required: ["id"],
+    dependencies: {
+      id: { properties: { object_type: { const: "TX_EXAMPLE_HOLD" } } },
+    },
+  });
+  assert.deepEqual(await check(), []);
+  await declare("STAKEHOLDER", {
+    properties: { id: { type: "string" } },
+    required: ["id"],
+    dependencies: {
+      id: { properties: { object_type: { const: "STAKEHOLDER" } } },
+    },
+  });
+  await assert.rejects(check(), /redefines object type STAKEHOLDER/);
   await declare("STAKEHOLDER");
   await assert.rejects(check(), /redefines object type STAKEHOLDER/);
 });

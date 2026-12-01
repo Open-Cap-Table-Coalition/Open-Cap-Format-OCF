@@ -192,13 +192,30 @@ export function catalog(schemas) {
           recordParts(member, parts, seen, core);
       }
       // The values each schema applied to an object_type allows.
-      function typeRules(rule) {
+      function typeRules(rule, inherited = new Set()) {
         const parts = [];
         recordParts(rule, parts, new Set());
-        return parts
-          .filter((part) => !part.core)
-          .map((part) => objectTypeValues(part.node))
-          .filter((values) => values.length);
+        let alternatives = [[]];
+        for (const { node, core } of parts) {
+          if (core) continue;
+          const values = objectTypeValues(node);
+          if (values.length)
+            alternatives = alternatives.map((rules) => [...rules, values]);
+          if (inherited.has(node)) continue;
+          const seen = new Set(inherited);
+          for (const part of parts) seen.add(part.node);
+          for (const branch of [node.anyOf, node.oneOf]) {
+            if (branch === undefined) continue;
+            const choices = [branch]
+              .flat()
+              .flatMap((choice) => typeRules(choice, seen));
+            if (choices.length)
+              alternatives = alternatives.flatMap((rules) =>
+                choices.map((choice) => [...rules, ...choice])
+              );
+          }
+        }
+        return alternatives;
       }
       // anyOf, oneOf, then, and else also apply to the same record, so each
       // branch is read together with the parts around it.
@@ -206,17 +223,53 @@ export function catalog(schemas) {
         const parts = [...outer];
         recordParts(node, parts, new Set(outer.map((part) => part.node)));
         const local = parts.filter((part) => !part.core);
-        if (parts.some((part) => part.node.properties?.id)) {
-          const rules = local.flatMap((part) =>
-            typeRules(part.node.properties?.object_type)
-          );
-          for (const type of rules[0] ?? [])
-            if (rules.every((values) => values.includes(type))) found.add(type);
+        const choices = ["anyOf", "oneOf", "then", "else"];
+        if (
+          parts.some((part) => part.node.properties?.id) &&
+          !parts
+            .slice(outer.length)
+            .some(
+              ({ node: part, core }) =>
+                !core && choices.some((choice) => part[choice] !== undefined)
+            )
+        ) {
+          const rules = local
+            .map((part) => typeRules(part.node.properties?.object_type))
+            .filter((alternatives) =>
+              alternatives.some((alternative) => alternative.length)
+            );
+          let combinations = [[]];
+          for (const alternatives of rules)
+            combinations = combinations.flatMap((combination) =>
+              alternatives.map((alternative) => [
+                ...combination,
+                ...alternative,
+              ])
+            );
+          for (const combination of combinations)
+            for (const type of combination[0] ?? [])
+              if (combination.every((values) => values.includes(type)))
+                found.add(type);
         }
         for (const { node: part, core } of parts.slice(outer.length)) {
           if (core) continue;
-          for (const branch of [part.anyOf, part.oneOf, part.then, part.else])
+          for (const keyword of choices) {
+            const branch = part[keyword];
+            if (branch === undefined) continue;
             for (const choice of [branch].flat()) record(choice, parts);
+          }
+          for (const [trigger, dependency] of Object.entries(
+            part.dependencies ?? {}
+          ))
+            if (
+              !Array.isArray(dependency) &&
+              dependency &&
+              typeof dependency === "object" &&
+              parts.some(({ node: constraint }) =>
+                constraint.required?.includes(trigger)
+              )
+            )
+              record(dependency, parts);
           walkChildren(part);
         }
       };
@@ -229,11 +282,7 @@ export function catalog(schemas) {
         // Visit draft-07 subschemas that describe other records. Predicates
         // (not, if) and literal data (examples, const) do not declare types.
         // Visit definitions through their $ref so the use site controls discovery.
-        for (const map of [
-          node.properties,
-          node.patternProperties,
-          node.dependencies,
-        ])
+        for (const map of [node.properties, node.patternProperties])
           Object.values(map ?? {}).forEach(walk);
         for (const child of [
           node.items,
