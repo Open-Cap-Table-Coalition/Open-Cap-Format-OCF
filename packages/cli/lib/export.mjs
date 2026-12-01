@@ -53,6 +53,21 @@ function satisfies(version, range) {
   return semver.satisfies(release(version), bounds);
 }
 
+// Collects every { object_type, object_id } reference in an extension file,
+// and adds the file's records of the extension's own types to the objects.
+function references(node, types, objects, referenceKey, found = []) {
+  if (!node || typeof node !== "object") return found;
+  if (typeof node.object_type === "string") {
+    if (typeof node.object_id === "string")
+      found.push([node.object_type, node.object_id]);
+    if (typeof node.id === "string" && types.includes(node.object_type))
+      objects.add(referenceKey(node.object_type, node.id));
+  }
+  for (const value of Object.values(node))
+    references(value, types, objects, referenceKey, found);
+  return found;
+}
+
 function categories(schemas) {
   const manifest = schemas.files.get(manifestType);
   const result = new Map();
@@ -166,7 +181,14 @@ async function extensionFiles(root, manifest, schemas) {
 
 // An extension is valid when the registry lists its exact id and version and
 // has not rejected it. Returns warnings for entries that are not yet accepted.
-async function verifyExtensions(root, manifest, schemas, groups, options) {
+async function verifyExtensions(
+  root,
+  manifest,
+  schemas,
+  groups,
+  objects,
+  options
+) {
   const { get = fetchJson, registryDir, registryRef = "main" } = options;
   const registryRoot =
     registryDir === undefined ? undefined : await realpath(registryDir);
@@ -185,6 +207,9 @@ async function verifyExtensions(root, manifest, schemas, groups, options) {
     return get(registryAt(commit) + path);
   };
   const warnings = [];
+  const loaded = [];
+  // Core object types, then those of each included extension.
+  const defined = new Set(schemas.objectTypes);
   const index = await load("registry.json");
   // The registry publishes the schema of its index beside it. The index is
   // checked against it before anything is read from the index.
@@ -238,11 +263,37 @@ async function verifyExtensions(root, manifest, schemas, groups, options) {
     if (!url.startsWith(base))
       throw new Error("Extension schema outside the registry: " + row.schema);
     const schema = await load(url.slice(base.length));
-    const validate = schemas.compileExtension(schema);
+    const types = schemas.extensionTypes(schema);
+    for (const type of types) {
+      if (defined.has(type))
+        throw new Error(name + " redefines object type " + type);
+      defined.add(type);
+    }
+    loaded.push({ files, schema, types });
+  }
+  // References in an extension file may name core objects and the objects of
+  // any included extension, so every file is read before references are checked.
+  const extensionTypes = loaded.flatMap(({ types }) => types);
+  const found = [];
+  for (const { files, schema, types } of loaded) {
+    const validate = schemas.compileExtension(schema, extensionTypes);
     for (const entry of files) {
       const { file, data } = await checkedFile(root, entry);
       validate(data, file);
+      found.push([
+        entry.filepath,
+        references(data, types, objects, schemas.referenceKey),
+      ]);
     }
+  }
+  for (const [filepath, pairs] of found) {
+    const missing = pairs.find(
+      ([type, id]) => !objects.has(schemas.referenceKey(type, id))
+    );
+    if (missing)
+      throw new Error(
+        filepath + " references missing object " + missing.join(":")
+      );
   }
   return warnings;
 }
@@ -275,14 +326,20 @@ export async function verifyDirectory(dir, schemas, options = {}) {
   const groups = options.includeExtensions
     ? await extensionFiles(root, manifest, schemas)
     : undefined;
+  const objects = groups?.size
+    ? new Set([schemas.referenceKey("ISSUER", manifest.issuer.id)])
+    : undefined;
   for (const [type, { field }] of categories(schemas)) {
     for (const entry of manifest[field] ?? []) {
       const { file, data } = await checkedFile(root, entry);
       schemas.checkFile(type, data, file);
+      if (objects)
+        for (const item of data.items)
+          objects.add(schemas.referenceKey(item.object_type, item.id));
     }
   }
-  if (groups?.size)
-    return verifyExtensions(root, manifest, schemas, groups, options);
+  if (objects)
+    return verifyExtensions(root, manifest, schemas, groups, objects, options);
   // The checks that need no registry still apply: each listed file belongs to
   // a declared extension, nothing unlisted sits in the extension directories,
   // and the listed files pass the containment, checksum, and JSON checks.

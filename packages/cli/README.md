@@ -83,6 +83,13 @@ option requires `--include-extensions`. The package's `ocf_version` must satisfy
 Each listed extension file must satisfy its registered schema. Rules defined only in a profile's
 specification, such as lifecycle rules, require separate validation.
 
+With registry checks enabled, every object reference in an extension file must identify a record in
+the package. It may use a core type or a type declared by any included extension. Either name of an
+aliased core type identifies the same record. For example, a reference can use
+`TX_PLAN_SECURITY_ISSUANCE` for a record stored as `TX_EQUITY_COMPENSATION_ISSUANCE`. Core files
+accept only core types. Each extension record type must be distinct from core types and from types
+declared by other included extensions.
+
 ## Select schemas
 
 ```sh

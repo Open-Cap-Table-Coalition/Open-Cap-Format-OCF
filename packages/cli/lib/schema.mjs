@@ -5,6 +5,8 @@ import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import {
   buildSchemaRegistry,
+  isBackwardsCompatibleWrapper,
+  objectTypeValues,
   STABILITY_KEYWORD,
   STABILITY_LEVELS,
   VERSION_DISPATCHER_KEYWORD,
@@ -143,9 +145,119 @@ export function catalog(schemas) {
         throw new Error(source + " unknown file type " + expectedType);
       check(ajv.getSchema(schema.$id), data, source);
     },
-    // Use a fresh compiler because different registries may reuse a profile $id.
-    compileExtension(schema) {
-      const validate = schemaCompiler(schemas).compile(rebaseExtension(schema));
+    objectTypes: types,
+    // Identifies an object for reference lookups. A compatibility wrapper
+    // stands for the schema it wraps, so a record stored under the older or
+    // newer name of its type is found by a reference that uses the other.
+    referenceKey(type, id) {
+      const schema = Object.hasOwn(ids, type) ? registry[ids[type]] : undefined;
+      const kind = isBackwardsCompatibleWrapper(schema)
+        ? schema.allOf[0].$ref
+        : schema?.$id ?? type;
+      return JSON.stringify([schema ? "core" : "extension", kind, id]);
+    },
+    // The object types an extension schema defines: those of records with an
+    // id of their own. A reference narrowed to one type defines nothing.
+    extensionTypes(schema) {
+      schema = rebaseExtension(schema);
+      const found = new Set();
+      // Resolve local allOf references in this profile only. Two registries
+      // can publish different schemas with the same $id in successive runs.
+      let localRefs;
+      const rootId = new URL(
+        schema.$id || "",
+        "https://extension.invalid/schema"
+      ).href;
+      function parent(ref) {
+        if (Object.hasOwn(registry, ref)) return registry[ref];
+        localRefs ??= schemaCompiler(schemas).addSchema(schema, rootId);
+        return localRefs.getSchema(new URL(ref, rootId).href)?.schema;
+      }
+      // The schemas applied to one record: the node, the target of its $ref
+      // (Ajv applies the keywords beside one), and its allOf members. A core
+      // parent can supply the id, but its discriminator belongs to the core
+      // catalog.
+      function recordParts(node, parts, seen, core = false) {
+        if (!node || typeof node !== "object" || seen.has(node)) return;
+        seen.add(node);
+        parts.push({ node, core });
+        if (typeof node.$ref === "string")
+          recordParts(
+            parent(node.$ref),
+            parts,
+            seen,
+            core || Object.hasOwn(registry, node.$ref)
+          );
+        for (const member of node.allOf ?? [])
+          recordParts(member, parts, seen, core);
+      }
+      // The values each schema applied to an object_type allows.
+      function typeRules(rule) {
+        const parts = [];
+        recordParts(rule, parts, new Set());
+        return parts
+          .filter((part) => !part.core)
+          .map((part) => objectTypeValues(part.node))
+          .filter((values) => values.length);
+      }
+      // anyOf, oneOf, then, and else also apply to the same record, so each
+      // branch is read together with the parts around it.
+      const record = (node, outer = []) => {
+        const parts = [...outer];
+        recordParts(node, parts, new Set(outer.map((part) => part.node)));
+        const local = parts.filter((part) => !part.core);
+        if (parts.some((part) => part.node.properties?.id)) {
+          const rules = local.flatMap((part) =>
+            typeRules(part.node.properties?.object_type)
+          );
+          for (const type of rules[0] ?? [])
+            if (rules.every((values) => values.includes(type))) found.add(type);
+        }
+        for (const { node: part, core } of parts.slice(outer.length)) {
+          if (core) continue;
+          for (const branch of [part.anyOf, part.oneOf, part.then, part.else])
+            for (const choice of [branch].flat()) record(choice, parts);
+          walkChildren(part);
+        }
+      };
+      const walk = (node) =>
+        Array.isArray(node) ? node.forEach(walk) : record(node);
+      const visited = new Set();
+      const walkChildren = (node) => {
+        if (visited.has(node)) return;
+        visited.add(node);
+        // Visit draft-07 subschemas that describe other records. Predicates
+        // (not, if) and literal data (examples, const) do not declare types.
+        // Visit definitions through their $ref so the use site controls discovery.
+        for (const map of [
+          node.properties,
+          node.patternProperties,
+          node.dependencies,
+        ])
+          Object.values(map ?? {}).forEach(walk);
+        for (const child of [
+          node.items,
+          node.additionalItems,
+          node.contains,
+          node.additionalProperties,
+        ])
+          walk(child);
+      };
+      walk(schema);
+      return [...found];
+    },
+    // Extension schemas come from the registry and refer to core types on the
+    // main branch. Those references are pointed at the selected schemas. In
+    // extension files, references may also name the given extension types.
+    compileExtension(schema, extensionTypes = []) {
+      const objectType = "enums/ObjectType.schema.json";
+      const validate = schemaCompiler({
+        ...schemas,
+        [objectType]: {
+          ...schemas[objectType],
+          enum: [...types, ...extensionTypes],
+        },
+      }).compile(rebaseExtension(schema));
       return (data, source) => check(validate, data, source);
     },
     // Checks data against a schema that stands alone, such as the extension
