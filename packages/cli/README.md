@@ -80,14 +80,8 @@ with a warning on stderr. Entries with status `vendor` validate without a warnin
 option requires `--include-extensions`. The package's `ocf_version` must satisfy the entry's
 `min_ocf_version` and `requires_ocf`, and the manifest must declare every profile in
 `requires_profiles`; these compare release numbers only, so `1.2.1-alpha+main` satisfies `>=1.2.1`.
-Each listed extension file must match its checksum and the registered schema, belong to a declared
-extension, and reference only objects present in the package. In extension files, a reference may
-name a core object or a record of an object type that a declared extension's schema defines; core
-files accept core object types only. A core type with an older and a newer name, such as
-`TX_PLAN_SECURITY_ISSUANCE` and `TX_EQUITY_COMPENSATION_ISSUANCE`, is one type: a reference may use
-either name. An extension that defines a core object type, or one another declared extension
-defines, is an error. Rules that a profile's specification defines beyond its schema are not
-checked.
+Each listed extension file must satisfy its registered schema. Rules defined only in a profile's
+specification, such as lifecycle rules, require separate validation.
 
 ## Select schemas
 

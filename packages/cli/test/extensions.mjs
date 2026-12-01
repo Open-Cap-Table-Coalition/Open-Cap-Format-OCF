@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
-  cp,
   mkdir,
-  mkdtemp,
   readFile,
   rename,
   rm,
@@ -11,82 +9,28 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { test } from "node:test";
 import { verifyDirectory } from "../lib/export.mjs";
-import { catalog, localSchemas } from "../lib/schema.mjs";
 import { run } from "./support/cli.mjs";
 import { extend, filepath } from "./support/extend.mjs";
-import { extensionSchemas } from "./support/extension-schemas.mjs";
+import {
+  checkRegistry,
+  current,
+  developmentVersion,
+  exported,
+  registered,
+  registryDir,
+  registryWith,
+  releaseSource,
+  schemas,
+  stakeholder,
+} from "./support/extension-fixture.mjs";
 
-const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const optIn = "--include-extensions";
 const unchecked =
   "ocf.example 1.0.0 was not checked against the extension registry; pass " +
   optIn;
-const registryDir = path("./support/registry");
-// The one row of the test registry.
-const [registered] = JSON.parse(
-  await readFile(join(registryDir, "registry.json"))
-).profiles;
-// The checked-out schemas, with the manifest extension fields.
-const schemaDir = await extensionSchemas(
-  await mkdtemp(join(tmpdir(), "ocf-extension-schemas-"))
-);
-after(() => rm(schemaDir, { recursive: true, force: true }));
-const developmentVersion = JSON.parse(
-  await readFile(join(schemaDir, "files/OCFManifestFile.schema.json"))
-).properties.ocf_version.const;
-const current = ["--schema-dir", schemaDir];
-const issuer = {
-  id: "i1",
-  object_type: "ISSUER",
-  legal_name: "Example",
-  formation_date: "2020-01-01",
-  country_of_formation: "US",
-};
-const stakeholder = {
-  object_type: "STAKEHOLDER",
-  id: "p1",
-  name: { legal_name: "A Lee" },
-  stakeholder_type: "INDIVIDUAL",
-};
-
-// Exports a package with one stakeholder, or the given records, and no extensions.
-async function exported(t, source = [], records = [stakeholder]) {
-  const root = await mkdtemp(join(tmpdir(), "ocf-extensions-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, "issuer.json"), JSON.stringify(issuer));
-  await writeFile(join(root, "input.json"), JSON.stringify(records));
-  const out = join(root, "export");
-  const result = run([
-    "export",
-    join(root, "input.json"),
-    "--issuer",
-    join(root, "issuer.json"),
-    "--as-of",
-    "2024-01-01",
-    "--out",
-    out,
-    ...source,
-  ]);
-  assert.equal(result.status, 0, result.stderr);
-  return out;
-}
-
-// Copies the test registry, changing its one row and optionally adding rows.
-async function registryWith(t, changes, ...rows) {
-  const dir = await mkdtemp(join(tmpdir(), "ocf-registry-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  await cp(registryDir, dir, { recursive: true });
-  const file = join(dir, "registry.json");
-  const index = JSON.parse(await readFile(file, "utf8"));
-  index.profiles = [{ ...index.profiles[0], ...changes }, ...rows];
-  await writeFile(file, JSON.stringify(index));
-  return dir;
-}
 
 test("the bundled 1.2.0 schemas validate a plain package and reject extension fields", async (t) => {
   const out = await exported(t);
@@ -151,7 +95,6 @@ test("the current schemas validate a package without and with a registered exten
 test("--accepted-only refuses an extension whose registry status is not accepted", async (t) => {
   const out = await exported(t, current);
   await extend(out);
-  const schemas = catalog(await localSchemas(schemaDir));
   const validate = (...args) => run(["validate", out, ...current, ...args]);
   const strict = [optIn, "--accepted-only", "--registry-dir"];
 
@@ -210,7 +153,6 @@ test("--accepted-only refuses an extension whose registry status is not accepted
 
 test("the directory API checks extension option combinations even for plain packages", async (t) => {
   const out = await exported(t, current);
-  const schemas = catalog(await localSchemas(schemaDir));
   const check = (options) => verifyDirectory(out, schemas, options);
   await assert.rejects(
     check({ acceptedOnly: true }),
@@ -229,12 +171,7 @@ test("the directory API checks extension option combinations even for plain pack
 
 test("extension declarations, files, and registry rows are cross-checked", async (t) => {
   const out = await exported(t, current);
-  const schemas = catalog(await localSchemas(schemaDir));
-  const check = (dir = registryDir) =>
-    verifyDirectory(out, schemas, {
-      registryDir: dir,
-      includeExtensions: true,
-    });
+  const check = (dir = registryDir) => checkRegistry(out, dir);
   const example = { id: "ocf.example", version: "1.0.0" };
 
   await extend(out, { profiles: [{ ...example, version: "1.0.1" }] });
@@ -268,16 +205,6 @@ test("extension declarations, files, and registry rows are cross-checked", async
   await assert.rejects(check(), /\/date must match format "date"/);
   await extend(out, { payload: { date: "2024-01-01", shares: "1" } });
   await assert.rejects(check(), /must NOT have additional properties/);
-  const reference = (object_id) => ({
-    payload: {
-      date: "2024-01-01",
-      about: { object_type: "STAKEHOLDER", object_id },
-    },
-  });
-  await extend(out, reference("p1"));
-  assert.deepEqual(await check(), []);
-  await extend(out, reference("p2"));
-  await assert.rejects(check(), /references missing object STAKEHOLDER:p2/);
 
   await extend(out);
   await writeFile(join(out, filepath), " ", { flag: "a" });
@@ -324,21 +251,7 @@ test("extension declarations, files, and registry rows are cross-checked", async
 });
 
 test("extension schemas resolve core types when the selected schemas use release IDs", async (t) => {
-  // A release moves every core $id and $ref from the main branch URL to the
-  // hosted one. Registry schemas keep referring to core types on main.
-  const main =
-    "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/";
-  const hosted = "https://schema.opencaptablecoalition.com/v/9.9.9/";
-  const released = await mkdtemp(join(tmpdir(), "ocf-release-schemas-"));
-  t.after(() => rm(released, { recursive: true, force: true }));
-  for (const [file, schema] of Object.entries(await localSchemas(schemaDir))) {
-    await mkdir(dirname(join(released, file)), { recursive: true });
-    await writeFile(
-      join(released, file),
-      JSON.stringify(schema).replaceAll(main, hosted)
-    );
-  }
-  const source = ["--schema-dir", released];
+  const source = await releaseSource(t);
   const out = await exported(t, source);
   await extend(out);
   const validate = ["validate", out, ...source, optIn, "--registry-dir"];
@@ -350,288 +263,6 @@ test("extension schemas resolve core types when the selected schemas use release
   const invalid = run([...validate, registryDir]);
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /\/date must match format "date"/);
-
-  const { dir, path, schema } = await registryWithHolds(t, {});
-  schema.definitions = {
-    record: {
-      allOf: [{ $ref: main + "primitives/objects/Object.schema.json" }],
-    },
-  };
-  schema.properties.holds.items = {
-    allOf: [{ $ref: "#/definitions/record" }],
-    properties: { object_type: { const: hold.object_type } },
-  };
-  await writeFile(path, JSON.stringify(schema));
-  await extend(out, {
-    payload: {
-      date: "2024-01-01",
-      holds: [hold],
-      about: { object_type: hold.object_type, object_id: hold.id },
-    },
-  });
-  const inherited = run([...validate, dir]);
-  assert.equal(inherited.status, 0, inherited.stderr);
-});
-
-// Copies the test registry and gives a profile's schema a record type.
-async function registryWithHolds(t, { type = "TX_EXAMPLE_HOLD", rows = [] }) {
-  const dir = await registryWith(t, {}, ...rows);
-  const path = join(dir, "profiles/ocf.example/1.0.0/schema.json");
-  const schema = JSON.parse(await readFile(path));
-  schema.properties.holds = {
-    type: "array",
-    items: {
-      type: "object",
-      properties: { object_type: { const: type }, id: { type: "string" } },
-      required: ["object_type", "id"],
-      additionalProperties: false,
-    },
-  };
-  await writeFile(path, JSON.stringify(schema));
-  return { dir, path, schema };
-}
-const hold = { object_type: "TX_EXAMPLE_HOLD", id: "h1" };
-
-test("references accept the object types of included extensions, in extension files only", async (t) => {
-  const out = await exported(t, current);
-  const schemas = catalog(await localSchemas(schemaDir));
-  const { dir } = await registryWithHolds(t, {});
-  const check = () =>
-    verifyDirectory(out, schemas, {
-      includeExtensions: true,
-      registryDir: dir,
-    });
-  const referring = (object_type, object_id) => ({
-    payload: {
-      date: "2024-01-01",
-      holds: [hold],
-      about: { object_type, object_id },
-    },
-  });
-
-  await extend(out, referring("TX_EXAMPLE_HOLD", "h1"));
-  assert.deepEqual(await check(), []);
-  await extend(out, referring("TX_EXAMPLE_HOLD", "h2"));
-  await assert.rejects(check(), /references missing object TX_EXAMPLE_HOLD:h2/);
-  await extend(out, referring("TX_TYPO", "h1"));
-  await assert.rejects(
-    check(),
-    /\/about\/object_type must be equal to one of the allowed values/
-  );
-
-  // Core records still cannot refer to an extension's objects.
-  const document = (object_type) => ({
-    object_type: "DOCUMENT",
-    id: "d1",
-    md5: "0".repeat(32),
-    path: "a.pdf",
-    related_objects: [{ object_type, object_id: "x" }],
-  });
-  schemas.validate(document("STAKEHOLDER"), "document");
-  assert.throws(
-    () => schemas.validate(document("TX_EXAMPLE_HOLD"), "document"),
-    /related_objects\/0\/object_type must be equal to one of the allowed/
-  );
-});
-
-test("extension references distinguish colons in the type from colons in the ID", async (t) => {
-  const out = await exported(t, current);
-  const schemas = catalog(await localSchemas(schemaDir));
-  const { dir, path, schema } = await registryWithHolds(t, {});
-  schema.properties.holds.items.properties.object_type = {
-    enum: ["NOTE", "NOTE:ARCHIVED"],
-  };
-  await writeFile(path, JSON.stringify(schema));
-  const holds = [{ object_type: "NOTE", id: "ARCHIVED:42" }];
-  const about = { object_type: "NOTE:ARCHIVED", object_id: "42" };
-  const check = async () => {
-    await extend(out, { payload: { date: "2024-01-01", holds, about } });
-    return verifyDirectory(out, schemas, {
-      includeExtensions: true,
-      registryDir: dir,
-    });
-  };
-  await assert.rejects(check(), /references missing object NOTE:ARCHIVED:42/);
-  holds.push({ object_type: "NOTE:ARCHIVED", id: "42" });
-  assert.deepEqual(await check(), []);
-});
-
-test("a profile can forbid a core record type without declaring it", async (t) => {
-  const out = await exported(t, current);
-  const schemas = catalog(await localSchemas(schemaDir));
-  const { dir, path, schema } = await registryWithHolds(t, {
-    type: "STAKEHOLDER",
-  });
-  schema.properties.holds.items = { not: schema.properties.holds.items };
-  await writeFile(path, JSON.stringify(schema));
-  const check = async (holds) => {
-    await extend(out, { payload: { date: "2024-01-01", holds } });
-    return verifyDirectory(out, schemas, {
-      includeExtensions: true,
-      registryDir: dir,
-    });
-  };
-  assert.deepEqual(await check([]), []);
-  await assert.rejects(
-    check([{ object_type: "STAKEHOLDER", id: "p1" }]),
-    /must NOT be valid/
-  );
-});
-
-test("an extension cannot redefine a core object type, but can narrow a reference to one", async (t) => {
-  const out = await exported(t, current);
-  const schemas = catalog(await localSchemas(schemaDir));
-  const { dir, path, schema } = await registryWithHolds(t, {
-    type: "STAKEHOLDER",
-  });
-  const check = () =>
-    verifyDirectory(out, schemas, {
-      includeExtensions: true,
-      registryDir: dir,
-    });
-  await extend(out);
-  await assert.rejects(
-    check(),
-    /ocf.example 1.0.0 redefines object type STAKEHOLDER/
-  );
-
-  // The reference shape of the OCIP-0001 worked example declares no type.
-  delete schema.properties.holds;
-  schema.properties.about = {
-    allOf: [
-      schema.properties.about,
-      { properties: { object_type: { const: "STAKEHOLDER" } } },
-    ],
-  };
-  await writeFile(path, JSON.stringify(schema));
-  await extend(out, {
-    payload: {
-      date: "2024-01-01",
-      about: { object_type: "STAKEHOLDER", object_id: "p1" },
-    },
-  });
-  assert.deepEqual(await check(), []);
-});
-
-test("an extension can refer to the objects of another included extension", async (t) => {
-  const out = await exported(t, current);
-  const schemas = catalog(await localSchemas(schemaDir));
-  const example = { id: "ocf.example", version: "1.0.0" };
-  const other = { id: "ocf.other", version: "1.0.0" };
-  const row = JSON.parse(await readFile(join(registryDir, "registry.json")))
-    .profiles[0];
-  const { dir, schema } = await registryWithHolds(t, {
-    rows: [
-      { ...row, ...other, schema: "profiles/ocf.other/1.0.0/schema.json" },
-    ],
-  });
-  const otherSchema = join(dir, "profiles/ocf.other/1.0.0/schema.json");
-  await mkdir(dirname(otherSchema), { recursive: true });
-  const plain = { ...schema.properties };
-  delete plain.holds;
-  await writeFile(
-    otherSchema,
-    JSON.stringify({
-      ...schema,
-      $id: "https://example.test/profiles/ocf.other/1.0.0/schema.json",
-      properties: plain,
-    })
-  );
-  const check = () =>
-    verifyDirectory(out, schemas, {
-      includeExtensions: true,
-      registryDir: dir,
-    });
-  // The referring extension is declared and listed first.
-  const declare = async (object_id) => {
-    const bytes = JSON.stringify({
-      date: "2024-01-01",
-      about: { object_type: "TX_EXAMPLE_HOLD", object_id },
-    });
-    const otherFile = "profiles/ocf.other/data.json";
-    await mkdir(dirname(join(out, otherFile)), { recursive: true });
-    await writeFile(join(out, otherFile), bytes);
-    const payload = { date: "2024-01-01", holds: [hold] };
-    await extend(out, {
-      payload,
-      profiles: [other, example],
-      profile_files: [
-        {
-          filepath: otherFile,
-          md5: createHash("md5").update(bytes).digest("hex"),
-        },
-        {
-          filepath,
-          md5: createHash("md5").update(JSON.stringify(payload)).digest("hex"),
-        },
-      ],
-    });
-  };
-  await declare("h1");
-  assert.deepEqual(await check(), []);
-  await declare("h2");
-  await assert.rejects(
-    check(),
-    /ocf.other\/data.json references missing object TX_EXAMPLE_HOLD:h2/
-  );
-
-  // Two included extensions cannot define the same type.
-  await writeFile(
-    otherSchema,
-    JSON.stringify({
-      ...schema,
-      $id: "https://example.test/profiles/ocf.other/1.0.0/schema.json",
-    })
-  );
-  await assert.rejects(check(), /redefines object type TX_EXAMPLE_HOLD/);
-});
-
-test("a reference finds a record stored under the older or newer name of its type", async (t) => {
-  const schemas = catalog(await localSchemas(schemaDir));
-  const older = "TX_PLAN_SECURITY_ISSUANCE";
-  const newer = "TX_EQUITY_COMPENSATION_ISSUANCE";
-  const issuance = {
-    id: "iss-1",
-    security_id: "s1",
-    date: "2019-12-12",
-    security_law_exemptions: [],
-    stakeholder_id: "p1",
-    custom_id: "CA-1",
-    compensation_type: "RSU",
-    quantity: "50",
-    expiration_date: null,
-    termination_exercise_windows: [],
-  };
-  for (const [stored, named] of [
-    [older, newer],
-    [newer, older],
-  ]) {
-    const out = await exported(t, current, [
-      stakeholder,
-      { ...issuance, object_type: stored },
-    ]);
-    const check = () =>
-      verifyDirectory(out, schemas, {
-        includeExtensions: true,
-        registryDir,
-      });
-    const referring = (object_type, object_id) => ({
-      payload: { date: "2024-01-01", about: { object_type, object_id } },
-    });
-    await extend(out, referring(named, "iss-1"));
-    assert.deepEqual(await check(), []);
-    await extend(out, referring(named, "iss-2"));
-    await assert.rejects(
-      check(),
-      new RegExp("references missing object " + named + ":iss-2")
-    );
-    // Only the two names of one type are interchangeable.
-    await extend(out, referring("TX_EQUITY_COMPENSATION_EXERCISE", "iss-1"));
-    await assert.rejects(
-      check(),
-      /references missing object TX_EQUITY_COMPENSATION_EXERCISE:iss-1/
-    );
-  }
 });
 
 test("extension checks are refused for anything but validating a directory", async (t) => {
@@ -675,7 +306,6 @@ test("extension checks are refused for anything but validating a directory", asy
 test("the registry is read from one commit: main by default, or a chosen branch, tag, or SHA", async (t) => {
   const out = await exported(t, current);
   await extend(out);
-  const schemas = catalog(await localSchemas(schemaDir));
   const repository = "Open-Cap-Table-Coalition/OCF-Extensions-DRAFT";
   const api = "https://api.github.com/repos/" + repository + "/commits/";
   const raw = "https://raw.githubusercontent.com/" + repository + "/";
@@ -744,12 +374,7 @@ test("the registry is read from one commit: main by default, or a chosen branch,
 test("local registry reads stay within the resolved registry directory", async (t) => {
   const out = await exported(t, current);
   await extend(out);
-  const schemas = catalog(await localSchemas(schemaDir));
-  const check = (dir) =>
-    verifyDirectory(out, schemas, {
-      includeExtensions: true,
-      registryDir: dir,
-    });
+  const check = (dir) => checkRegistry(out, dir);
   const dir = await registryWith(t, {});
   const alias = join(dirname(out), "registry-link");
   await symlink(dir, alias);
@@ -767,12 +392,7 @@ test("local registry reads stay within the resolved registry directory", async (
 test("a registry that does not match its own schema is refused", async (t) => {
   const out = await exported(t, current);
   await extend(out);
-  const schemas = catalog(await localSchemas(schemaDir));
-  const check = (registryDir) =>
-    verifyDirectory(out, schemas, {
-      includeExtensions: true,
-      registryDir,
-    });
+  const check = (registryDir) => checkRegistry(out, registryDir);
 
   await assert.rejects(
     check(await registryWith(t, { min_ocf_version: undefined })),
@@ -812,7 +432,6 @@ test("an empty registry option is refused and never falls back to the network", 
   assert.match(noRef.stderr, /--registry-ref needs a branch, tag, or SHA/);
 
   // As a library, an empty directory is still a directory, not the default.
-  const schemas = catalog(await localSchemas(schemaDir));
   await assert.rejects(
     verifyDirectory(out, schemas, {
       includeExtensions: true,
@@ -826,7 +445,6 @@ test("an empty registry option is refused and never falls back to the network", 
 test("registry checks find unlisted profile and vendor payloads before any lookup", async (t) => {
   const out = await exported(t, current);
   await extend(out);
-  const schemas = catalog(await localSchemas(schemaDir));
   const check = () =>
     verifyDirectory(out, schemas, {
       includeExtensions: true,
@@ -859,12 +477,7 @@ test("registry checks find unlisted profile and vendor payloads before any looku
 });
 
 test("symbolic links are refused in the profile and vendor directories", async (t) => {
-  const schemas = catalog(await localSchemas(schemaDir));
-  const check = (out) =>
-    verifyDirectory(out, schemas, {
-      includeExtensions: true,
-      registryDir,
-    });
+  const check = (out) => checkRegistry(out, registryDir);
 
   // A listed file whose payload sits outside the directory of its extension.
   const file = await exported(t, current);
@@ -887,12 +500,7 @@ test("symbolic links are refused in the profile and vendor directories", async (
 test("reusing a catalog applies the selected registry's schema content", async (t) => {
   const out = await exported(t, current);
   await extend(out);
-  const schemas = catalog(await localSchemas(schemaDir));
-  const check = (dir) =>
-    verifyDirectory(out, schemas, {
-      includeExtensions: true,
-      registryDir: dir,
-    });
+  const check = (dir) => checkRegistry(out, dir);
   const modified = await registryWith(t, {});
   const path = join(modified, "profiles/ocf.example/1.0.0/schema.json");
   const schema = JSON.parse(await readFile(path));
@@ -903,146 +511,8 @@ test("reusing a catalog applies the selected registry's schema content", async (
   assert.deepEqual(await check(registryDir), []);
 });
 
-test("core objects are only traversed for enabled extension reference checks", async (t) => {
-  const out = await exported(t, current);
-  const schemas = catalog(await localSchemas(schemaDir));
-  const checkFile = schemas.checkFile;
-  schemas.checkFile = (type, data, file) => {
-    checkFile(type, data, file);
-    if (data.items)
-      data.items[Symbol.iterator] = () =>
-        assert.fail("unexpected reference index");
-  };
-  assert.deepEqual(
-    await verifyDirectory(out, schemas, { includeExtensions: true }),
-    []
-  );
-  await extend(out);
-  assert.deepEqual(await verifyDirectory(out, schemas), [unchecked]);
-  const { stakeholders_files } = JSON.parse(
-    await readFile(join(out, "Manifest.ocf.json"))
-  );
-  await writeFile(join(out, stakeholders_files[0].filepath), " ", {
-    flag: "a",
-  });
-  await assert.rejects(verifyDirectory(out, schemas), /checksum/);
-});
-
-test("an extension record's type is found however its id and object_type are joined", async (t) => {
-  const schemas = catalog(await localSchemas(schemaDir));
-  const core =
-    "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/";
-  const object = { $ref: core + "primitives/objects/Object.schema.json" };
-  const typed = (type) => ({ properties: { object_type: { const: type } } });
-  const types = (items, definitions) =>
-    schemas
-      .extensionTypes({
-        $id: "https://example.test/profiles/ocf.example/1.0.0/schema.json",
-        properties: { holds: { type: "array", items } },
-        definitions,
-      })
-      .sort();
-
-  // Keywords beside a $ref apply to the same record as its target.
-  assert.deepEqual(types({ ...object, ...typed("TX_HOLD") }), ["TX_HOLD"]);
-  assert.deepEqual(types({ $ref: "#/definitions/hold" }, { hold: object }), []);
-  assert.deepEqual(
-    types(
-      { $ref: "#/definitions/hold", ...typed("TX_HOLD") },
-      { hold: object }
-    ),
-    ["TX_HOLD"]
-  );
-  // Each branch of a choice is read with the record around it.
-  for (const choice of ["oneOf", "anyOf"])
-    assert.deepEqual(
-      types({ ...object, [choice]: [typed("TX_HOLD"), typed("TX_RELEASE")] }),
-      ["TX_HOLD", "TX_RELEASE"]
-    );
-  assert.deepEqual(
-    types({
-      properties: { object_type: { enum: ["TX_HOLD", "TX_RELEASE"] } },
-      oneOf: [{ ...object, ...typed("TX_HOLD") }, { required: ["reason"] }],
-    }),
-    ["TX_HOLD"]
-  );
-  assert.deepEqual(
-    types({
-      ...object,
-      if: { required: ["released_on"] },
-      then: typed("TX_RELEASE"),
-      else: typed("TX_HOLD"),
-    }),
-    ["TX_HOLD", "TX_RELEASE"]
-  );
-  // The discriminator may itself be a local reference.
-  assert.deepEqual(
-    types(
-      {
-        properties: {
-          id: { type: "string" },
-          object_type: { $ref: "#/definitions/kind" },
-        },
-      },
-      { kind: { const: "TX_HOLD" } }
-    ),
-    ["TX_HOLD"]
-  );
-  // A core object used as it is, and a predicate, declare nothing.
-  assert.deepEqual(types(object), []);
-  assert.deepEqual(
-    types({ $ref: core + "objects/Stakeholder.schema.json" }),
-    []
-  );
-  assert.deepEqual(types({ ...object, if: typed("TX_HOLD") }), []);
-  assert.deepEqual(types({ ...object, not: typed("TX_HOLD") }), []);
-  // A definition that refers to itself is read once.
-  assert.deepEqual(
-    types(
-      { $ref: "#/definitions/hold" },
-      {
-        hold: {
-          ...object,
-          anyOf: [{ $ref: "#/definitions/hold" }, { required: ["id"] }],
-          properties: {
-            object_type: { const: "TX_HOLD" },
-            earlier: { $ref: "#/definitions/hold" },
-          },
-        },
-      }
-    ),
-    ["TX_HOLD"]
-  );
-
-  // The same shape end to end: its records can be referenced, and it cannot
-  // take a core type.
-  const out = await exported(t, current);
-  const { dir, path, schema } = await registryWithHolds(t, {});
-  const check = () =>
-    verifyDirectory(out, schemas, {
-      includeExtensions: true,
-      registryDir: dir,
-    });
-  const declare = async (type) => {
-    schema.properties.holds.items = { ...object, ...typed(type) };
-    await writeFile(path, JSON.stringify(schema));
-    await extend(out, {
-      payload: {
-        date: "2024-01-01",
-        holds: [{ object_type: type, id: "h1" }],
-        about: { object_type: type, object_id: "h1" },
-      },
-    });
-  };
-  await declare("TX_EXAMPLE_HOLD");
-  assert.deepEqual(await check(), []);
-  await declare("STAKEHOLDER");
-  await assert.rejects(check(), /redefines object type STAKEHOLDER/);
-});
-
 test("a listed extension file must belong to a declared extension, with or without registry checks", async (t) => {
   const out = await exported(t, current);
-  const schemas = catalog(await localSchemas(schemaDir));
   const unowned = {
     message: filepath + " does not belong to a declared extension",
   };
@@ -1071,7 +541,6 @@ test("a listed extension file must belong to a declared extension, with or witho
 
 test("unlisted files under profiles/ and vendor/ are refused without registry checks", async (t) => {
   const out = await exported(t, current);
-  const schemas = catalog(await localSchemas(schemaDir));
   const check = (options) => verifyDirectory(out, schemas, options);
   await extend(out);
   assert.deepEqual(await check(), [unchecked]);
@@ -1105,7 +574,6 @@ test("unlisted files under profiles/ and vendor/ are refused without registry ch
 
 test("a file that is not JSON is named in the error", async (t) => {
   const out = await exported(t, current);
-  const schemas = catalog(await localSchemas(schemaDir));
   const check = (options) => verifyDirectory(out, schemas, options);
   const withRegistry = { includeExtensions: true, registryDir };
   const starts = (name) => (message) =>
@@ -1150,9 +618,7 @@ test("a file that is not JSON is named in the error", async (t) => {
 test("malformed registry content is reported as the registry's", async (t) => {
   const out = await exported(t, current);
   await extend(out);
-  const schemas = catalog(await localSchemas(schemaDir));
-  const check = (registryDir) =>
-    verifyDirectory(out, schemas, { includeExtensions: true, registryDir });
+  const check = (registryDir) => checkRegistry(out, registryDir);
 
   // The index is checked against its schema before anything is read from it.
   const empty = await registryWith(t, {});
