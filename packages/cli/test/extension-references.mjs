@@ -272,15 +272,28 @@ test("an extension can refer to the objects of another included extension", asyn
   // An open reference needs no mandatory dependency. A schema that fixes
   // its target type to the other extension does.
   const referringSchema = JSON.parse(await readFile(otherSchema));
-  referringSchema.properties.about = {
-    allOf: [
-      plain.about,
-      { properties: { object_type: { const: hold.object_type } } },
-    ],
-  };
-  await writeFile(otherSchema, JSON.stringify(referringSchema));
+  const fixed = { const: hold.object_type };
   await declare("h1");
-  await assert.rejects(check(), /must list ocf.example in requires_profiles/);
+  // Equivalent narrowings name the same dependency.
+  for (const about of [
+    { allOf: [plain.about, { properties: { object_type: fixed } }] },
+    {
+      allOf: [plain.about, { properties: { object_type: { anyOf: [fixed] } } }],
+    },
+    {
+      properties: { object_type: fixed },
+      anyOf: [
+        {
+          properties: { object_id: { type: "string" } },
+          required: ["object_id"],
+        },
+      ],
+    },
+  ]) {
+    referringSchema.properties.about = about;
+    await writeFile(otherSchema, JSON.stringify(referringSchema));
+    await assert.rejects(check(), /must list ocf.example in requires_profiles/);
+  }
   const registryFile = join(dir, "registry.json");
   const index = JSON.parse(await readFile(registryFile));
   index.profiles.find((profile) => profile.id === other.id).requires_profiles =
@@ -475,6 +488,31 @@ test("bundled record unions, version dispatchers and rename wrappers use OCF ide
     },
   });
   await assert.rejects(checkRegistry(out, dir), /references missing object/);
+});
+
+test("a collection of rename wrappers accepts references under the replacement name", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const old = "TX_OLD_HOLD";
+  const record = schema.properties.holds.items;
+  record.properties.object_type = { enum: [hold.object_type, old] };
+  schema.definitions = {
+    current: record,
+    old: {
+      allOf: [{ $ref: "#/definitions/current" }],
+      properties: { object_type: { const: old } },
+    },
+  };
+  schema.properties.holds.items = { $ref: "#/definitions/old" };
+  await writeFile(path, JSON.stringify(schema));
+  await extend(out, {
+    payload: {
+      date: "2024-01-01",
+      holds: [{ ...hold, object_type: old }],
+      about: { object_type: hold.object_type, object_id: hold.id },
+    },
+  });
+  assert.deepEqual(await checkRegistry(out, dir), []);
 });
 
 test("the payload root can be a referenceable record", async (t) => {

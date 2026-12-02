@@ -179,14 +179,24 @@ export function extensionRecords(schema, core, compiler) {
       for (const p of targets) {
         const equivalents = p.node.properties?.object_type?.enum;
         if (!p.core && equivalents?.includes(rule.const))
-          for (const name of equivalents) aliases.set(name, equivalents[0]);
+          for (const name of equivalents) {
+            names.add(name);
+            aliases.set(name, equivalents[0]);
+          }
       }
     }
   }
   // A narrowed ObjectReference in a reachable payload schema names a dependency.
   // Read its explicit names at the use site; an open core ObjectReference names none.
   const namedReferences = new Set();
-  const visited = [new Set(), new Set()];
+  function typeNames(part, seen = new Set()) {
+    for (const rule of parts(part, seen)) {
+      if (rule.core) continue;
+      for (const name of objectTypeValues(rule.node)) namedReferences.add(name);
+      for (const branch of alternatives(rule)) typeNames(branch, seen);
+    }
+  }
+  const visited = [new Set(), new Set(), new Set()];
   function referenceNames(part, inheritedReference = false) {
     const shape = parts(part);
     const reference =
@@ -194,16 +204,13 @@ export function extensionRecords(schema, core, compiler) {
       shape.some(({ node }) =>
         Object.hasOwn(node.properties ?? {}, "object_id")
       );
-    const seen = visited[Number(reference)];
+    // A choice branch can supply the object_id of a type narrowed outside it.
+    const narrowed = reference || mentions(part, "object_id");
+    const seen = visited[Number(reference) + Number(narrowed)];
     for (const p of shape) {
       if (p.core || seen.has(p.node)) continue;
       seen.add(p.node);
-      if (reference) {
-        for (const rule of parts(child(p, "properties", "object_type")))
-          if (!rule.core)
-            for (const name of objectTypeValues(rule.node))
-              namedReferences.add(name);
-      }
+      if (narrowed) typeNames(child(p, "properties", "object_type"));
       for (const branch of alternatives(p)) referenceNames(branch, reference);
       for (const keyword of ["properties", "patternProperties"])
         for (const key of Object.keys(p.node[keyword] ?? {}))
