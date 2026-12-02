@@ -87,8 +87,17 @@ With registry checks enabled, every object reference in an extension file must i
 the package. It may use a core type or a type declared by any included extension. Either name of an
 aliased core type identifies the same record. For example, a reference can use
 `TX_PLAN_SECURITY_ISSUANCE` for a record stored as `TX_EQUITY_COMPENSATION_ISSUANCE`. Core files
-accept only core types. Each extension record type must be distinct from core types and from types
-declared by other included extensions.
+accept only core types. An open reference may target any declared extension. A schema that narrows a
+reference to another extension’s type lists that extension in `requires_profiles`.
+
+Referenceable extension records occur at the payload root or in a named top-level array. The
+record schema requires a string `id` and an `object_type`, directly or through OCF composition.
+Declare the type name with a string `const` or string `enum` at `properties.object_type`.
+Use inline schemas, bundled record references, OCF file-style lists of record references, or
+version dispatchers. Compatibility wrappers support references under either name. Conditions
+validate payloads. Every explicit name is reserved even if a collection is empty or a condition
+narrows the enum. Type names must be distinct across included extensions and core, except when a
+profile has graduated to the selected core release under OCIP-0001 §5.
 
 ## Select schemas
 

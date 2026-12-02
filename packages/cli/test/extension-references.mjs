@@ -265,6 +265,29 @@ test("an extension can refer to the objects of another included extension", asyn
     /ocf.other\/data.json references missing object TX_EXAMPLE_HOLD:h2/
   );
 
+  // p1 exists as a core stakeholder, not as a hold.
+  await declare("p1");
+  await assert.rejects(check(), /references missing object TX_EXAMPLE_HOLD:p1/);
+
+  // An open reference needs no mandatory dependency. A schema that fixes
+  // its target type to the other extension does.
+  const referringSchema = JSON.parse(await readFile(otherSchema));
+  referringSchema.properties.about = {
+    allOf: [
+      plain.about,
+      { properties: { object_type: { const: hold.object_type } } },
+    ],
+  };
+  await writeFile(otherSchema, JSON.stringify(referringSchema));
+  await declare("h1");
+  await assert.rejects(check(), /must list ocf.example in requires_profiles/);
+  const registryFile = join(dir, "registry.json");
+  const index = JSON.parse(await readFile(registryFile));
+  index.profiles.find((profile) => profile.id === other.id).requires_profiles =
+    [example];
+  await writeFile(registryFile, JSON.stringify(index));
+  assert.deepEqual(await check(), []);
+
   // Two included extensions cannot define the same type.
   await writeFile(
     otherSchema,
@@ -346,182 +369,214 @@ test("core objects are only traversed for enabled extension reference checks", a
   await assert.rejects(verifyDirectory(out, instrumented), /checksum/);
 });
 
-test("an extension record's type is found however its id and object_type are joined", async (t) => {
-  const core = main_schema_base;
-  const object = { $ref: core + "primitives/objects/Object.schema.json" };
-  const typed = (type) => ({ properties: { object_type: { const: type } } });
-  const types = (items, definitions) =>
-    schemas
-      .extensionTypes({
-        $id: "https://example.test/profiles/ocf.example/1.0.0/schema.json",
-        properties: { holds: { type: "array", items } },
-        definitions,
-      })
-      .sort();
-
-  // Keywords beside a $ref apply to the same record as its target.
-  assert.deepEqual(types({ ...object, ...typed("TX_HOLD") }), ["TX_HOLD"]);
-  assert.deepEqual(
-    types({
-      ...object,
-      properties: { object_type: { anyOf: [{ const: "TX_HOLD" }] } },
-    }),
-    ["TX_HOLD"]
-  );
-  assert.deepEqual(types({ $ref: "#/definitions/hold" }, { hold: object }), []);
-  assert.deepEqual(
-    types(
-      { $ref: "#/definitions/hold", ...typed("TX_HOLD") },
-      { hold: object }
-    ),
-    ["TX_HOLD"]
-  );
-  // Each branch of a choice is read with the record around it.
-  for (const choice of ["oneOf", "anyOf"])
-    assert.deepEqual(
-      types({ ...object, [choice]: [typed("TX_HOLD"), typed("TX_RELEASE")] }),
-      ["TX_HOLD", "TX_RELEASE"]
-    );
-  assert.deepEqual(
-    types({
-      properties: { object_type: { enum: ["TX_HOLD", "TX_RELEASE"] } },
-      oneOf: [{ ...object, ...typed("TX_HOLD") }, { required: ["reason"] }],
-    }),
-    ["TX_HOLD"]
-  );
-  assert.deepEqual(
-    types({
-      ...object,
-      properties: { object_type: { enum: ["STAKEHOLDER", "TX_HOLD"] } },
-      oneOf: [{ properties: { object_type: { const: "TX_HOLD" } } }],
-    }),
-    ["TX_HOLD"]
-  );
-  assert.deepEqual(
-    types({
-      ...object,
-      if: { required: ["released_on"] },
-      then: typed("TX_RELEASE"),
-      else: typed("TX_HOLD"),
-    }),
-    ["TX_HOLD", "TX_RELEASE"]
-  );
-  // The discriminator may itself be a local reference.
-  assert.deepEqual(
-    types(
-      {
-        properties: {
-          id: { type: "string" },
-          object_type: { $ref: "#/definitions/kind" },
-        },
-      },
-      { kind: { const: "TX_HOLD" } }
-    ),
-    ["TX_HOLD"]
-  );
-  assert.deepEqual(
-    types({
-      properties: { id: { type: "string" } },
-      required: ["id"],
-      dependencies: {
-        id: { properties: { object_type: { const: "TX_HOLD" } } },
-      },
-    }),
-    ["TX_HOLD"]
-  );
-  assert.deepEqual(
-    types({
-      properties: { id: { type: "string" } },
-      dependencies: {
-        id: { properties: { object_type: { const: "TX_HOLD" } } },
-      },
-    }),
-    []
-  );
-  assert.deepEqual(
-    types({
-      properties: { id: { type: "string" } },
-      required: ["id"],
-      dependencies: { id: ["object_type"] },
-    }),
-    []
-  );
-  // A core object used as it is, and a predicate, declare nothing.
-  assert.deepEqual(types(object), []);
-  assert.deepEqual(
-    types({ $ref: core + "objects/Stakeholder.schema.json" }),
-    []
-  );
-  assert.deepEqual(types({ ...object, if: typed("TX_HOLD") }), []);
-  assert.deepEqual(types({ ...object, not: typed("TX_HOLD") }), []);
-  // A definition that refers to itself is read once.
-  assert.deepEqual(
-    types(
-      { $ref: "#/definitions/hold" },
-      {
-        hold: {
-          ...object,
-          anyOf: [{ $ref: "#/definitions/hold" }, { required: ["id"] }],
-          properties: {
-            object_type: { const: "TX_HOLD" },
-            earlier: { $ref: "#/definitions/hold" },
-          },
-        },
-      }
-    ),
-    ["TX_HOLD"]
-  );
-
-  // The same shape end to end: its records can be referenced, and it cannot
-  // take a core type.
+test("unsupported identity declarations name the schema location, and a direct enum reserves all its names", async (t) => {
   const out = await exported(t, current);
   const { dir, path, schema } = await registryWithHolds(t, {});
-  const check = () => checkRegistry(out, dir);
-  const declare = async (type, item = { ...object, ...typed(type) }) => {
-    schema.properties.holds.items = item;
+  const items = schema.properties.holds.items;
+  await extend(out);
+  for (const choice of ["anyOf", "oneOf"]) {
+    items.properties.object_type = { [choice]: [{ const: "TX_HOLD" }] };
     await writeFile(path, JSON.stringify(schema));
+    await assert.rejects(
+      checkRegistry(out, dir),
+      /#\/properties\/holds\/items.*direct string const or enum/
+    );
+  }
+  delete items.properties.object_type;
+  items.dependencies = {
+    id: { properties: { object_type: { const: "TX_HOLD" } } },
+  };
+  await writeFile(path, JSON.stringify(schema));
+  await assert.rejects(checkRegistry(out, dir), /direct string const or enum/);
+  items.properties.object_type = { enum: ["STAKEHOLDER", "TX_HOLD"] };
+  items.oneOf = [{ properties: { object_type: { const: "TX_HOLD" } } }];
+  await writeFile(path, JSON.stringify(schema));
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /redefines object type STAKEHOLDER/
+  );
+});
+
+test("only records at declared locations satisfy references", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  schema.definitions = {
+    record: schema.properties.holds.items,
+    collection: { type: "array", items: { $ref: "#/definitions/record" } },
+  };
+  // Resolve the array through two references before locating its item schema.
+  schema.definitions.alias = { $ref: "#/definitions/collection" };
+  schema.properties.holds = { $ref: "#/definitions/alias" };
+  schema.properties.notes = { type: "array", items: { type: "object" } };
+  schema.properties.metadata = { type: "object" };
+  await writeFile(path, JSON.stringify(schema));
+  const about = { object_type: hold.object_type, object_id: hold.id };
+  const payload = {
+    date: "2024-01-01",
+    about,
+    notes: [hold],
+    metadata: { nested: hold },
+  };
+  await extend(out, { payload });
+  await assert.rejects(checkRegistry(out, dir), /references missing object/);
+  await extend(out, { payload: { ...payload, holds: [hold] } });
+  assert.deepEqual(await checkRegistry(out, dir), []);
+});
+
+test("bundled record unions, version dispatchers and rename wrappers use OCF identities", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const old = "TX_OLD_HOLD";
+  const record = schema.properties.holds.items;
+  record.properties.object_type = { enum: [old, hold.object_type] };
+  const ref = (name) => ({ $ref: "#/definitions/" + name });
+  schema.definitions = {
+    v1: record,
+    v2: {
+      ...record,
+      properties: { ...record.properties, note: { type: "string" } },
+    },
+    current: {
+      "x-ocf-version-dispatcher": true,
+      anyOf: [ref("v1"), ref("v2")],
+    },
+    old: {
+      allOf: [ref("current")],
+      properties: { object_type: { const: old } },
+    },
+    annotation: {
+      type: "object",
+      properties: { note: { type: "string" } },
+      required: ["note"],
+    },
+  };
+  schema.properties.holds.items = {
+    anyOf: [ref("current"), ref("old"), ref("annotation")],
+  };
+  await writeFile(path, JSON.stringify(schema));
+  for (const [stored, named] of [
+    [old, hold.object_type],
+    [hold.object_type, old],
+  ]) {
     await extend(out, {
       payload: {
         date: "2024-01-01",
-        holds: [{ object_type: type, id: "h1" }],
-        about: { object_type: type, object_id: "h1" },
+        holds: [{ ...hold, object_type: stored }],
+        about: { object_type: named, object_id: hold.id },
       },
     });
+    assert.deepEqual(await checkRegistry(out, dir), []);
+  }
+  await extend(out, {
+    payload: {
+      date: "2024-01-01",
+      holds: [{ ...hold, note: "annotation", extra: true }],
+      about: { object_type: hold.object_type, object_id: hold.id },
+    },
+  });
+  await assert.rejects(checkRegistry(out, dir), /references missing object/);
+});
+
+test("the payload root can be a referenceable record", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const root = schema.properties.holds.items;
+  root.properties.about = schema.properties.about;
+  await writeFile(path, JSON.stringify(root));
+  await extend(out, {
+    payload: {
+      ...hold,
+      about: { object_type: hold.object_type, object_id: hold.id },
+    },
+  });
+  assert.deepEqual(await checkRegistry(out, dir), []);
+});
+
+test("a registered extension absent from the manifest supplies no targets", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {
+    rows: [
+      {
+        ...registered,
+        id: "ocf.absent",
+        schema: "profiles/ocf.absent/1.0.0/schema.json",
+      },
+    ],
+  });
+  const absent = join(dir, "profiles/ocf.absent/1.0.0/schema.json");
+  await mkdir(dirname(absent), { recursive: true });
+  await writeFile(absent, JSON.stringify(schema));
+  delete schema.properties.holds;
+  await writeFile(path, JSON.stringify(schema));
+  await extend(out, {
+    payload: {
+      date: "2024-01-01",
+      about: { object_type: hold.object_type, object_id: hold.id },
+    },
+  });
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /about\/object_type must be equal to one of the allowed values/
+  );
+});
+
+test("a graduated profile shares the core type's ID namespace from the graduation release", async (t) => {
+  const out = await exported(t, current);
+  const { dir } = await registryWithHolds(t, { type: "STAKEHOLDER" });
+  const file = join(dir, "registry.json");
+  const registry = JSON.parse(await readFile(file));
+  const row = registry.profiles[0];
+  row.status = "superseded";
+  row.superseded_by = { ocf: true, version: "9.0.0" };
+  await writeFile(file, JSON.stringify(registry));
+  const payload = (id) => ({
+    date: "2024-01-01",
+    holds: [{ object_type: "STAKEHOLDER", id }],
+    about: { object_type: "STAKEHOLDER", object_id: id },
+  });
+  await extend(out, { payload: payload("p2") });
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /redefines object type STAKEHOLDER/
+  );
+  row.superseded_by.version = "1.2.0";
+  await writeFile(file, JSON.stringify(registry));
+  assert.match((await checkRegistry(out, dir))[0], /superseded/);
+  await extend(out, { payload: payload("p1") });
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /duplicate object STAKEHOLDER:p1/
+  );
+});
+
+test("only dispatcher versions can inherit a discriminator from a primitive", () => {
+  const record = {
+    type: "object",
+    properties: {
+      id: { type: "string" },
+      object_type: { const: hold.object_type },
+    },
+    required: ["id", "object_type"],
   };
-  await declare("TX_EXAMPLE_HOLD");
-  assert.deepEqual(await check(), []);
-  await declare("TX_EXAMPLE_HOLD", {
-    ...object,
-    properties: { object_type: { anyOf: [{ const: "TX_EXAMPLE_HOLD" }] } },
-  });
-  assert.deepEqual(await check(), []);
-  await declare("STAKEHOLDER", {
-    ...object,
-    properties: { object_type: { anyOf: [{ const: "STAKEHOLDER" }] } },
-  });
-  await assert.rejects(check(), /redefines object type STAKEHOLDER/);
-  await declare("TX_EXAMPLE_HOLD", {
-    ...object,
-    properties: { object_type: { enum: ["STAKEHOLDER", "TX_EXAMPLE_HOLD"] } },
-    oneOf: [{ properties: { object_type: { const: "TX_EXAMPLE_HOLD" } } }],
-  });
-  assert.deepEqual(await check(), []);
-  await declare("TX_EXAMPLE_HOLD", {
-    properties: { id: { type: "string" } },
-    required: ["id"],
-    dependencies: {
-      id: { properties: { object_type: { const: "TX_EXAMPLE_HOLD" } } },
+  const schema = {
+    definitions: { record, v1: { allOf: [{ $ref: "#/definitions/record" }] } },
+    properties: {
+      rows: {
+        type: "array",
+        items: {
+          "x-ocf-version-dispatcher": true,
+          anyOf: [{ $ref: "#/definitions/v1" }],
+        },
+      },
     },
-  });
-  assert.deepEqual(await check(), []);
-  await declare("STAKEHOLDER", {
-    properties: { id: { type: "string" } },
-    required: ["id"],
-    dependencies: {
-      id: { properties: { object_type: { const: "STAKEHOLDER" } } },
-    },
-  });
-  await assert.rejects(check(), /redefines object type STAKEHOLDER/);
-  await declare("STAKEHOLDER");
-  await assert.rejects(check(), /redefines object type STAKEHOLDER/);
+  };
+  assert.deepEqual(
+    [...schemas.extensionRecords(schema).names],
+    [hold.object_type]
+  );
+  schema.properties.rows.items = { $ref: "#/definitions/v1" };
+  assert.throws(
+    () => schemas.extensionRecords(schema),
+    /direct string const or enum/
+  );
 });

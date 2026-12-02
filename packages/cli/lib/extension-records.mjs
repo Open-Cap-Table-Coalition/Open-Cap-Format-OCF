@@ -1,0 +1,237 @@
+// A payload can be a record itself, or contain named arrays of records.
+// Only schemas at those locations declare names for the package reference index.
+import {
+  isBackwardsCompatibleWrapper,
+  isVersionWrapper,
+  objectTypeValues,
+} from "../build/SchemaComposer.js";
+
+const pointer = (key) =>
+  encodeURIComponent(key.replaceAll("~", "~0").replaceAll("/", "~1"));
+
+export function extensionRecords(schema, core, compiler) {
+  const root = new URL(schema.$id ?? "", "https://extension.invalid/schema")
+    .href;
+  let local;
+  // Ajv may resolve a chain of bare $refs directly to its last schema. Keep
+  // the physical pointer so its children can also be validated independently.
+  const pointers = new WeakMap();
+  function indexPointers(node, uri) {
+    if (!node || typeof node !== "object") return;
+    pointers.set(node, uri);
+    for (const [key, value] of Object.entries(node))
+      indexPointers(value, uri + "/" + pointer(key));
+  }
+  const names = new Set();
+  const aliases = new Map();
+  const locations = [];
+
+  // Keep the schema URI with each use site so relative references in bundled
+  // schemas resolve against the nearest $id, including in a version dispatcher.
+  function child(part, ...keys) {
+    const node = keys.reduce((parent, key) => parent?.[key], part.node);
+    const uri =
+      part.uri +
+      (part.uri.includes("#") ? "" : "#") +
+      "/" +
+      keys.map((key) => pointer(String(key))).join("/");
+    return {
+      node,
+      uri,
+      base: node?.$id ? new URL(node.$id, part.base).href : part.base,
+      core: part.core,
+    };
+  }
+  function resolve(part, ref) {
+    const uri = new URL(ref, part.base).href;
+    if (Object.hasOwn(core, uri))
+      return { node: core[uri], uri, base: uri, core: true };
+    if (!local) {
+      indexPointers(schema, root.split("#")[0] + "#");
+      local = compiler().addSchema(schema, root);
+    }
+    const validate = local.getSchema(uri);
+    if (!validate) throw new Error("Unknown extension schema reference " + uri);
+    return {
+      node: validate.schema,
+      uri: pointers.get(validate.schema) ?? uri,
+      base: validate.schemaEnv.baseId || uri,
+      core: part.core || !pointers.has(validate.schema),
+    };
+  }
+  // OCF composition can supply required fields and their string types.
+  function parts(part, seen = new Set(), includeParents = true) {
+    const node = part.node;
+    if (!node || typeof node !== "object" || seen.has(node)) return [];
+    seen.add(node);
+    const result = [part];
+    if (node.$ref)
+      result.push(...parts(resolve(part, node.$ref), seen, includeParents));
+    if (includeParents)
+      for (const [i] of (node.allOf ?? []).entries())
+        result.push(...parts(child(part, "allOf", i), seen));
+    return result;
+  }
+  // These keywords apply subschemas to the same instance. Literal data and
+  // predicates are deliberately excluded from declaration and dependency checks.
+  function alternatives(p) {
+    const result = [];
+    for (const key of ["oneOf", "anyOf"])
+      for (const [i] of (p.node[key] ?? []).entries())
+        result.push(child(p, key, i));
+    for (const key of ["then", "else"])
+      if (p.node[key]) result.push(child(p, key));
+    for (const key of Object.keys(p.node.dependencies ?? {}))
+      if (!Array.isArray(p.node.dependencies[key]))
+        result.push(child(p, "dependencies", key));
+    return result;
+  }
+  // Detect an attempted declaration in an unsupported position for the schema
+  // diagnostic. Predicates and nested properties never declare a record.
+  function mentions(part, field, seen = new Set()) {
+    for (const p of parts(part, seen)) {
+      if (p.core && field === "object_type") continue;
+      const node = p.node;
+      if (
+        Object.hasOwn(node.properties ?? {}, field) ||
+        node.required?.includes(field)
+      )
+        return true;
+      if (alternatives(p).some((branch) => mentions(branch, field, seen)))
+        return true;
+    }
+    return false;
+  }
+  function records(part, field, seen = new Set(), versionShape = false) {
+    if (seen.has(part.node)) return;
+    const next = new Set(seen).add(part.node);
+    const shape = parts(part);
+    // The core router composes version shapes before reading object_type.
+    // Ordinary records and rename wrappers carry their own discriminator.
+    const concrete = parts(part, new Set(), false);
+    const declaration = (versionShape ? shape : concrete).find(
+      (p) => !p.core && objectTypeValues(p.node.properties?.object_type).length
+    );
+    if (!declaration) {
+      const list = concrete.find(({ node, core }) => {
+        const choices = node.oneOf ?? node.anyOf;
+        return (
+          !core &&
+          !node.properties &&
+          choices?.length &&
+          choices.every(
+            (v) => typeof v?.$ref === "string" && Object.keys(v).length === 1
+          )
+        );
+      });
+      if (list) {
+        const key = list.node.oneOf ? "oneOf" : "anyOf";
+        for (const [i] of list.node[key].entries())
+          records(
+            child(list, key, i),
+            field,
+            next,
+            isVersionWrapper(list.node)
+          );
+        return;
+      }
+    }
+    if (!mentions(part, "id") || !mentions(part, "object_type")) return;
+    const rule = declaration?.node.properties.object_type;
+    const target =
+      typeof rule?.const === "string" &&
+      isBackwardsCompatibleWrapper(declaration.node)
+        ? resolve(declaration, declaration.node.allOf[0].$ref)
+        : undefined;
+    const versions =
+      target && isVersionWrapper(target.node)
+        ? target.node.anyOf.flatMap(({ $ref }) => parts(resolve(target, $ref)))
+        : [];
+    const identity = [...shape, ...versions];
+    const required = new Set(
+      identity.flatMap(({ node }) => node.required ?? [])
+    );
+    const stringId = identity.some((p) =>
+      parts(child(p, "properties", "id")).some(
+        ({ node }) => node.type === "string"
+      )
+    );
+    if (
+      !declaration ||
+      !required.has("id") ||
+      !required.has("object_type") ||
+      !stringId
+    ) {
+      throw new Error(
+        part.uri +
+          " must declare a string id and object_type as required, with a direct string const or enum at properties.object_type"
+      );
+    }
+    if (rule.enum && !rule.enum.every((value) => typeof value === "string"))
+      throw new Error(
+        declaration.uri + " object_type.enum must contain only strings"
+      );
+    const types = objectTypeValues(rule);
+    for (const name of types) names.add(name);
+    locations.push({ field, types: new Set(types), uri: part.uri });
+    if (target) {
+      const targets = versions.length ? versions : parts(target);
+      for (const p of targets) {
+        const equivalents = p.node.properties?.object_type?.enum;
+        if (!p.core && equivalents?.includes(rule.const))
+          for (const name of equivalents) aliases.set(name, equivalents[0]);
+      }
+    }
+  }
+  // A narrowed ObjectReference in a reachable payload schema names a dependency.
+  // Read its explicit names at the use site; an open core ObjectReference names none.
+  const namedReferences = new Set();
+  const visited = [new Set(), new Set()];
+  function referenceNames(part, inheritedReference = false) {
+    const shape = parts(part);
+    const reference =
+      inheritedReference ||
+      shape.some(({ node }) =>
+        Object.hasOwn(node.properties ?? {}, "object_id")
+      );
+    const seen = visited[Number(reference)];
+    for (const p of shape) {
+      if (p.core || seen.has(p.node)) continue;
+      seen.add(p.node);
+      if (reference) {
+        for (const rule of parts(child(p, "properties", "object_type")))
+          if (!rule.core)
+            for (const name of objectTypeValues(rule.node))
+              namedReferences.add(name);
+      }
+      for (const branch of alternatives(p)) referenceNames(branch, reference);
+      for (const keyword of ["properties", "patternProperties"])
+        for (const key of Object.keys(p.node[keyword] ?? {}))
+          referenceNames(child(p, keyword, key));
+      for (const keyword of [
+        "items",
+        "additionalItems",
+        "additionalProperties",
+        "contains",
+      ]) {
+        const value = p.node[keyword];
+        if (Array.isArray(value))
+          for (const [i] of value.entries())
+            referenceNames(child(p, keyword, i));
+        else if (value) referenceNames(child(p, keyword));
+      }
+    }
+  }
+  const entry = { node: schema, uri: root, base: root, core: false };
+  records(entry, null);
+  for (const p of parts(entry)) {
+    if (p.core) continue;
+    for (const field of Object.keys(p.node.properties ?? {})) {
+      for (const array of parts(child(p, "properties", field)))
+        if (array.node.items && !Array.isArray(array.node.items))
+          records(child(array, "items"), field);
+    }
+  }
+  referenceNames(entry);
+  return { root, names, aliases, locations, namedReferences };
+}

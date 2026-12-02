@@ -53,18 +53,15 @@ function satisfies(version, range) {
   return semver.satisfies(release(version), bounds);
 }
 
-// Collects every { object_type, object_id } reference in an extension file,
-// and adds the file's records of the extension's own types to the objects.
-function references(node, types, objects, referenceKey, found = []) {
+// References can appear anywhere in a validated extension payload.
+function references(node, found = []) {
   if (!node || typeof node !== "object") return found;
-  if (typeof node.object_type === "string") {
-    if (typeof node.object_id === "string")
-      found.push([node.object_type, node.object_id]);
-    if (typeof node.id === "string" && types.includes(node.object_type))
-      objects.add(referenceKey(node.object_type, node.id));
-  }
-  for (const value of Object.values(node))
-    references(value, types, objects, referenceKey, found);
+  if (
+    typeof node.object_type === "string" &&
+    typeof node.object_id === "string"
+  )
+    found.push([node.object_type, node.object_id]);
+  for (const value of Object.values(node)) references(value, found);
   return found;
 }
 
@@ -209,7 +206,13 @@ async function verifyExtensions(
   const warnings = [];
   const loaded = [];
   // Core object types, then those of each included extension.
-  const defined = new Set(schemas.objectTypes);
+  const coreTypes = new Set(schemas.objectTypes);
+  const owners = new Map();
+  const extensionKeys = new Map();
+  function referenceKey(type, id) {
+    const key = extensionKeys.get(type);
+    return key ? JSON.stringify([...key, id]) : schemas.referenceKey(type, id);
+  }
   const index = await load("registry.json");
   // The registry publishes the schema of its index beside it. The index is
   // checked against it before anything is read from the index.
@@ -253,6 +256,10 @@ async function verifyExtensions(
     if (!satisfies(manifest.ocf_version, row.requires_ocf))
       throw new Error(name + " requires OCF " + row.requires_ocf);
     for (const needed of row.requires_profiles ?? []) {
+      if (field === "profiles" && !needed.id.startsWith("ocf."))
+        throw new Error(
+          name + " cannot depend on vendor extension " + needed.id
+        );
       const other = groups.get(needed.id);
       if (!other || !satisfies(other.version, needed.version))
         throw new Error(name + " requires " + needed.id + " " + needed.version);
@@ -263,32 +270,67 @@ async function verifyExtensions(
     if (!url.startsWith(base))
       throw new Error("Extension schema outside the registry: " + row.schema);
     const schema = await load(url.slice(base.length));
-    const types = schemas.extensionTypes(schema);
-    for (const type of types) {
-      if (defined.has(type))
+    const records = schemas.extensionRecords(schema);
+    const graduation = row.superseded_by;
+    const graduated =
+      graduation?.ocf &&
+      semver.valid(release(graduation.version)) &&
+      semver.gte(release(manifest.ocf_version), release(graduation.version));
+    for (const type of records.names) {
+      if (owners.has(type) || (coreTypes.has(type) && !graduated))
         throw new Error(name + " redefines object type " + type);
-      defined.add(type);
+      owners.set(type, id);
+      if (!coreTypes.has(type))
+        extensionKeys.set(type, [
+          "extension",
+          id,
+          records.aliases.get(type) ?? type,
+        ]);
     }
-    loaded.push({ files, schema, types });
+    loaded.push({ files, schema, records, row });
   }
   // References in an extension file may name core objects and the objects of
   // any included extension, so every file is read before references are checked.
-  const extensionTypes = loaded.flatMap(({ types }) => types);
   const found = [];
-  for (const { files, schema, types } of loaded) {
-    const validate = schemas.compileExtension(schema, extensionTypes);
+  for (const { files, schema, records, row } of loaded) {
+    for (const type of records.namedReferences) {
+      if (coreTypes.has(type)) continue;
+      const owner = owners.get(type);
+      if (!owner)
+        throw new Error(row.id + " references undeclared object type " + type);
+      if (
+        owner !== row.id &&
+        !row.requires_profiles.some((dependency) => dependency.id === owner)
+      )
+        throw new Error(
+          row.id +
+            " must list " +
+            owner +
+            " in requires_profiles for object type " +
+            type
+        );
+    }
+    const validate = schemas.compileExtension(
+      schema,
+      extensionKeys.keys(),
+      records
+    );
     for (const entry of files) {
       const { file, data } = await checkedFile(root, entry);
-      validate(data, file);
-      found.push([
-        entry.filepath,
-        references(data, types, objects, schemas.referenceKey),
-      ]);
+      validate(data, file, (type, id) => {
+        const key = referenceKey(type, id);
+        if (objects.has(key))
+          throw new Error(
+            entry.filepath + " duplicate object " + type + ":" + id
+          );
+        objects.add(key);
+      });
+      found.push([entry.filepath, references(data)]);
     }
   }
   for (const [filepath, pairs] of found) {
     const missing = pairs.find(
-      ([type, id]) => !objects.has(schemas.referenceKey(type, id))
+      ([type, id]) => !objects.has(referenceKey(type, id))
     );
     if (missing)
       throw new Error(
