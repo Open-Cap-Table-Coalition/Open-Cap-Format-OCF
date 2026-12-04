@@ -83,12 +83,28 @@ option requires `--include-extensions`. The package's `ocf_version` must satisfy
 Each listed extension file must satisfy its registered schema. Rules defined only in a profile's
 specification, such as lifecycle rules, require separate validation.
 
-With registry checks enabled, every object reference in an extension file must identify a record in
-the package. It may use a core type or a type declared by any included extension. Either name of an
-aliased core type identifies the same record. For example, a reference can use
-`TX_PLAN_SECURITY_ISSUANCE` for a record stored as `TX_EQUITY_COMPENSATION_ISSUANCE`. Core files
-accept only core types. An open reference may target any declared extension. A schema that narrows a
-reference to another extension’s type lists that extension in `requires_profiles`.
+With registry checks enabled, the CLI checks object references: any object with a string
+`object_type` and a string `object_id`.
+
+Requires:
+
+-   Each reference in an extension file matches a record in the package by type and ID: the issuer,
+    a core object, or a record of an included extension. Either name of a renamed core type matches,
+    so `TX_PLAN_SECURITY_ISSUANCE` finds a record stored as `TX_EQUITY_COMPENSATION_ISSUANCE`.
+-   An extension schema that narrows a reference to another extension’s type lists that extension in
+    its registry entry’s `requires_profiles`.
+
+Prohibits:
+
+-   In an extension, a reference to a type that is neither core nor declared by an included
+    extension.
+-   In a core file, a reference to an extension type.
+
+Does not require or check:
+
+-   That an extension contains references, or that its references point to core objects.
+-   Plain ID fields, such as `"stakeholder_id": "s1"`.
+-   Whether references in core files point to existing records.
 
 Referenceable extension records occur at the payload root or in a named top-level array. The record
 schema requires a string `id` and an `object_type`, directly or through OCF composition. At
