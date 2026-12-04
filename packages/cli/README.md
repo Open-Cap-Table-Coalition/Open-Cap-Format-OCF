@@ -113,10 +113,14 @@ rejects declarations containing both keywords. Each enum name reserves a distinc
 compatibility wrapper establishes a rename. The wrapper fixes the old name with `const` and
 references a replacement whose `enum` accepts both names.
 
-Use inline schemas, bundled record references, OCF file-style lists of record references, or version
-dispatchers. Every declared name is reserved even if a collection is empty or a `oneOf` or `anyOf`
-branch narrows the enum. Type names must be distinct across included extensions and core, except
-when a profile has graduated to the selected core release under OCIP-0001 §5.
+Use inline schemas, bundled record references, OCF file-style lists of record references, or a
+version dispatcher over a record's versions. Declare each named array in the payload's own
+properties, directly or through `$ref` or `allOf`. The CLI rejects an array of records declared only
+in a `oneOf` or `anyOf` branch, as in a version dispatcher over whole payloads. To change a
+payload's shape, version each record in its array's `items`, or register a new extension version.
+Every declared name is reserved even if a collection is empty or a `oneOf` or `anyOf` branch narrows
+the enum. Type names must be distinct across included extensions and core, except when a profile has
+graduated to the selected core release under OCIP-0001 §5.
 
 Extension schemas follow the core
 [composition rules](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/docs/explainers/DesignPatterns.md)

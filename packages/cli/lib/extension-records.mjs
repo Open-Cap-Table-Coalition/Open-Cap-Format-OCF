@@ -287,14 +287,43 @@ export function extensionRecords(schema, core, compiler) {
   }
   const entry = { node: schema, uri: root, base: root, core: false };
   records(entry, null);
+  const own = new Set();
   for (const p of parts(entry)) {
     if (p.core) continue;
     for (const field of Object.keys(p.node.properties ?? {})) {
       for (const array of parts(child(p, "properties", field)))
-        if (array.node.items && !Array.isArray(array.node.items))
+        if (isObject(array.node.items)) {
+          own.add(field);
           records(child(array, "items"), field);
+        }
     }
   }
+  // Named arrays are read from the payload's own properties. An array of
+  // records declared only in a oneOf or anyOf branch, such as a version of a
+  // payload-level dispatcher, would hide its records, so it is rejected.
+  function rejectHiddenArrays(part, inBranch = false, seen = new Set()) {
+    for (const p of parts(part)) {
+      if (p.core || seen.has(p.node)) continue;
+      seen.add(p.node);
+      if (inBranch)
+        for (const field of Object.keys(p.node.properties ?? {})) {
+          if (own.has(field)) continue;
+          const property = child(p, "properties", field);
+          for (const array of parts(property)) {
+            if (!isObject(array.node.items)) continue;
+            const items = child(array, "items");
+            if (mentions(items, "id") && mentions(items, "object_type"))
+              throw new Error(
+                property.uri +
+                  " is an array of records in a oneOf or anyOf branch; declare it in the payload's own properties, and version each record in its items rather than the whole payload"
+              );
+          }
+        }
+      for (const branch of alternatives(p))
+        rejectHiddenArrays(branch, true, seen);
+    }
+  }
+  rejectHiddenArrays(entry);
   referenceNames(entry);
   return { root, names, aliases, locations, namedReferences };
 }

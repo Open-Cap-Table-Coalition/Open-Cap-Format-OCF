@@ -606,6 +606,79 @@ test("the payload root can be a referenceable record", async (t) => {
   assert.deepEqual(await checkRegistry(out, dir), []);
 });
 
+test("a payload declares its record arrays in its own properties, not in a oneOf or anyOf branch", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const about = { object_type: hold.object_type, object_id: hold.id };
+  await extend(out, {
+    payload: { date: "2024-01-01", about, holds: [hold] },
+  });
+  const check = async (root) => {
+    await writeFile(path, JSON.stringify(root));
+    return checkRegistry(out, dir);
+  };
+  const ref = (name) => ({ $ref: "#/definitions/" + name });
+  const { $schema, $id, ...v1 } = schema;
+  const v2 = structuredClone(v1);
+  v2.properties.note = { type: "string" };
+  const versioned = (extra) => ({
+    $schema,
+    $id,
+    definitions: { v1, v2 },
+    anyOf: [ref("v1"), ref("v2")],
+    ...extra,
+  });
+  const hidden =
+    /#\/definitions\/v1\/properties\/holds .*payload's own properties/;
+
+  // A payload-level version dispatcher, the same choice without the marker,
+  // and an inline branch each hide the holds array.
+  await assert.rejects(
+    check(versioned({ "x-ocf-version-dispatcher": true })),
+    hidden
+  );
+  await assert.rejects(check(versioned({})), hidden);
+  await assert.rejects(
+    check({ $schema, $id, anyOf: [v1] }),
+    /#\/anyOf\/0\/properties\/holds .*payload's own properties/
+  );
+  // So does a branch that supplies the records of an array the payload
+  // declares without items.
+  await assert.rejects(
+    check({
+      ...schema,
+      properties: { ...schema.properties, holds: { type: "array" } },
+      definitions: { record: v1.properties.holds.items },
+      anyOf: [{ properties: { holds: { items: ref("record") } } }],
+    }),
+    /#\/anyOf\/0\/properties\/holds .*payload's own properties/
+  );
+
+  // A rule branch may constrain an array the payload declares itself.
+  assert.deepEqual(
+    await check({
+      ...schema,
+      anyOf: [{ properties: { holds: { minItems: 1 } }, required: ["holds"] }],
+    }),
+    []
+  );
+
+  // A payload that is one record can still be versioned.
+  const record = structuredClone(v1.properties.holds.items);
+  record.properties.about = schema.properties.about;
+  await extend(out, { payload: { ...hold, about } });
+  assert.deepEqual(
+    await check({
+      $schema,
+      $id,
+      definitions: { record },
+      "x-ocf-version-dispatcher": true,
+      anyOf: [ref("record")],
+    }),
+    []
+  );
+});
+
 test("a registered extension absent from the manifest supplies no targets", async (t) => {
   const out = await exported(t, current);
   const { dir, path, schema } = await registryWithHolds(t, {
