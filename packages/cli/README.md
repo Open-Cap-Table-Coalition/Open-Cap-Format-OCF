@@ -114,9 +114,15 @@ compatibility wrapper establishes a rename. The wrapper fixes the old name with 
 references a replacement whose `enum` accepts both names.
 
 Use inline schemas, bundled record references, OCF file-style lists of record references, or version
-dispatchers. Every declared name is reserved even if a collection is empty or a condition narrows
-the enum. Type names must be distinct across included extensions and core, except when a profile has
-graduated to the selected core release under OCIP-0001 §5.
+dispatchers. Every declared name is reserved even if a collection is empty or a `oneOf` or `anyOf`
+branch narrows the enum. Type names must be distinct across included extensions and core, except
+when a profile has graduated to the selected core release under OCIP-0001 §5.
+
+Extension schemas follow the core
+[composition rules](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/docs/explainers/DesignPatterns.md)
+on conditionals. The CLI rejects a schema that uses `if`, `then` or `else`, or a `dependencies`
+entry whose value is a schema. A `dependencies` entry lists property names. To require a field only
+for some values, write a `oneOf` or `anyOf` rule instead.
 
 ## Select schemas
 

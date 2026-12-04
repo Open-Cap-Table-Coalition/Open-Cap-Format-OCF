@@ -8,10 +8,55 @@ import {
 
 const pointer = (key) =>
   encodeURIComponent(key.replaceAll("~", "~0").replaceAll("/", "~1"));
+const isObject = (value) =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+// OCF schemas do not use conditionals (DesignPatterns.md, Composition Rules).
+// Only schema positions are read, so a property name or literal data that
+// spells a keyword is not mistaken for one.
+function rejectConditionals(node, uri) {
+  if (!isObject(node)) return;
+  for (const key of ["if", "then", "else"])
+    if (Object.hasOwn(node, key))
+      throw new Error(
+        uri +
+          "/" +
+          key +
+          " is a conditional; OCF schemas do not use if/then/else, so write a oneOf or anyOf rule instead"
+      );
+  if (isObject(node.dependencies))
+    for (const [name, value] of Object.entries(node.dependencies))
+      if (!Array.isArray(value))
+        throw new Error(
+          uri +
+            "/dependencies/" +
+            pointer(name) +
+            " is a schema; a dependency must be a list of property names"
+        );
+  for (const key of ["properties", "patternProperties", "definitions", "$defs"])
+    if (isObject(node[key]))
+      for (const [name, value] of Object.entries(node[key]))
+        rejectConditionals(value, uri + "/" + key + "/" + pointer(name));
+  for (const key of [
+    "additionalProperties",
+    "additionalItems",
+    "contains",
+    "propertyNames",
+    "not",
+  ])
+    rejectConditionals(node[key], uri + "/" + key);
+  for (const key of ["items", "allOf", "anyOf", "oneOf"])
+    if (Array.isArray(node[key]))
+      node[key].forEach((value, i) =>
+        rejectConditionals(value, uri + "/" + key + "/" + i)
+      );
+    else rejectConditionals(node[key], uri + "/" + key);
+}
 
 export function extensionRecords(schema, core, compiler) {
   const root = new URL(schema.$id ?? "", "https://extension.invalid/schema")
     .href;
+  rejectConditionals(schema, root.split("#")[0] + "#");
   let local;
   // Ajv may resolve a chain of bare $refs directly to its last schema. Keep
   // the physical pointer so its children can also be validated independently.
@@ -72,18 +117,14 @@ export function extensionRecords(schema, core, compiler) {
         result.push(...parts(child(part, "allOf", i), seen));
     return result;
   }
-  // These keywords apply subschemas to the same instance. Literal data and
-  // predicates are deliberately excluded from declaration and dependency checks.
+  // oneOf and anyOf branches apply to the same instance. Literal data is
+  // deliberately excluded from declaration and dependency checks, and
+  // conditionals are rejected before this runs.
   function alternatives(p) {
     const result = [];
     for (const key of ["oneOf", "anyOf"])
       for (const [i] of (p.node[key] ?? []).entries())
         result.push(child(p, key, i));
-    for (const key of ["then", "else"])
-      if (p.node[key]) result.push(child(p, key));
-    for (const key of Object.keys(p.node.dependencies ?? {}))
-      if (!Array.isArray(p.node.dependencies[key]))
-        result.push(child(p, "dependencies", key));
     return result;
   }
   // Detect an attempted declaration in an unsupported position for the schema

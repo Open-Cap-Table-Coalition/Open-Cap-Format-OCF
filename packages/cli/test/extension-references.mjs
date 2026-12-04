@@ -409,7 +409,11 @@ test("unsupported identity declarations name the schema location, and a direct e
     id: { properties: { object_type: { const: "TX_HOLD" } } },
   };
   await writeFile(path, JSON.stringify(schema));
-  await assert.rejects(checkRegistry(out, dir), /direct string const or enum/);
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /#\/properties\/holds\/items\/dependencies\/id .*list of property names/
+  );
+  delete items.dependencies;
   items.properties.object_type = { enum: ["STAKEHOLDER", "TX_HOLD"] };
   items.oneOf = [{ properties: { object_type: { const: "TX_HOLD" } } }];
   await writeFile(path, JSON.stringify(schema));
@@ -417,6 +421,61 @@ test("unsupported identity declarations name the schema location, and a direct e
     checkRegistry(out, dir),
     /redefines object type STAKEHOLDER/
   );
+});
+
+// OCF schemas do not use conditionals (DesignPatterns.md, Composition Rules).
+test("extension schemas cannot use if/then/else or a schema as a dependency", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const items = schema.properties.holds.items;
+  await extend(out, { payload: { date: "2024-01-01", holds: [hold] } });
+  const check = async (change) => {
+    const copy = structuredClone(schema);
+    change(copy);
+    await writeFile(path, JSON.stringify(copy));
+    return checkRegistry(out, dir);
+  };
+
+  for (const keyword of ["if", "then", "else"]) {
+    await assert.rejects(
+      check((s) => {
+        s.properties.holds.items[keyword] = { required: ["id"] };
+      }),
+      new RegExp(
+        `#/properties/holds/items/${keyword} .*do not use if/then/else`
+      )
+    );
+    await assert.rejects(
+      check((s) => {
+        s[keyword] = { required: ["date"] };
+      }),
+      new RegExp(`#/${keyword} .*do not use if/then/else`)
+    );
+  }
+  await assert.rejects(
+    check((s) => {
+      s.definitions = { dated: { if: { required: ["date"] } } };
+    }),
+    /#\/definitions\/dated\/if .*do not use if\/then\/else/
+  );
+  await assert.rejects(
+    check((s) => {
+      s.dependencies = { date: { required: ["holds"] } };
+    }),
+    /#\/dependencies\/date .*list of property names/
+  );
+
+  // Property names and data that spell the keywords, and a dependency that
+  // lists property names, are allowed.
+  assert.deepEqual(
+    await check((s) => {
+      s.properties.if = { type: "string", default: "then", examples: ["else"] };
+      s.properties.then = { const: { if: {}, else: {} } };
+      s.dependencies = { date: ["holds"] };
+    }),
+    []
+  );
+  assert.equal(items.if, undefined);
 });
 
 test("only records at declared locations satisfy references", async (t) => {
