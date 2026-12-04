@@ -46,6 +46,21 @@ enumerated value (e.g. `STOCK_CLASS_CONVERSION_RIGHT` for `StockClassConversionR
 This type discrimination avoids validation problems where two flavors must have identical property
 structures but different allowable values, allowing validators to distinguish between them.
 
+### Declaring an object's `object_type`
+
+Use exactly one of `const` or `enum` in the schema at `properties.object_type`. For an object with
+one name, use a string `const`, as in `"object_type": { "const": "STAKEHOLDER" }`.
+
+When renaming an object, the replacement schema lists both spellings in a string `enum`. For
+example, Equity Compensation Issuance accepts `TX_PLAN_SECURITY_ISSUANCE` and
+`TX_EQUITY_COMPENSATION_ISSUANCE`. The old schema keeps `const: "TX_PLAN_SECURITY_ISSUANCE"` and
+uses a single `allOf` reference to the replacement. This compatibility wrapper lets either name
+identify the same issuance. See
+[Renaming a Schema in the Public API](../development/versioning.md#renaming-a-schema-in-the-public-api).
+
+On an `ObjectReference`, `object_type` specifies the target. For example, narrowing it to
+`const: "STAKEHOLDER"` means that `object_id` identifies a stakeholder.
+
 ### Composition Examples
 
 **Here are concrete examples of how object composition works in OCF:**

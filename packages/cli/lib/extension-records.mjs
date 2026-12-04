@@ -167,10 +167,25 @@ export function extensionRecords(schema, core, compiler) {
           " must declare a string id and object_type as required, with a direct string const or enum at properties.object_type"
       );
     }
-    if (rule.enum && !rule.enum.every((value) => typeof value === "string"))
-      throw new Error(
-        declaration.uri + " object_type.enum must contain only strings"
-      );
+    // Check each source schema separately. A rename puts const on the
+    // wrapper and enum on its target, where both names are valid.
+    for (const p of identity) {
+      if (p.core) continue;
+      const discriminator = p.node.properties?.object_type;
+      if (
+        discriminator?.const !== undefined &&
+        discriminator.enum !== undefined
+      )
+        throw new Error(
+          child(p, "properties", "object_type").uri +
+            " must use exactly one of const or enum"
+        );
+      if (
+        Array.isArray(discriminator?.enum) &&
+        !discriminator.enum.every((value) => typeof value === "string")
+      )
+        throw new Error(p.uri + " object_type.enum must contain only strings");
+    }
     const types = objectTypeValues(rule);
     for (const name of types) names.add(name);
     locations.push({ field, types: new Set(types), uri: part.uri });

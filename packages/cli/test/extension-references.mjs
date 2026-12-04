@@ -387,6 +387,15 @@ test("unsupported identity declarations name the schema location, and a direct e
   const { dir, path, schema } = await registryWithHolds(t, {});
   const items = schema.properties.holds.items;
   await extend(out);
+  items.properties.object_type = {
+    const: "TX_HOLD",
+    enum: ["TX_HOLD", "STAKEHOLDER"],
+  };
+  await writeFile(path, JSON.stringify(schema));
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /#\/properties\/holds\/items\/properties\/object_type must use exactly one of const or enum/
+  );
   for (const choice of ["anyOf", "oneOf"]) {
     items.properties.object_type = { [choice]: [{ const: "TX_HOLD" }] };
     await writeFile(path, JSON.stringify(schema));
@@ -513,6 +522,14 @@ test("a collection of rename wrappers accepts references under the replacement n
     },
   });
   assert.deepEqual(await checkRegistry(out, dir), []);
+
+  // This target is reachable only through the old-name wrapper.
+  record.properties.object_type.const = old;
+  await writeFile(path, JSON.stringify(schema));
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /#\/definitions\/current\/properties\/object_type must use exactly one of const or enum/
+  );
 });
 
 test("the payload root can be a referenceable record", async (t) => {
