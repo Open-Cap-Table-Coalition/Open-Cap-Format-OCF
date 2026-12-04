@@ -74,6 +74,112 @@ structures but different allowable values, allowing validators to distinguish be
 This creates a **composition chain**: `StockIssuance` ← `Issuance` ← `SecurityTransaction` ←
 `Transaction` ← `Object`
 
+## Composition Rules
+
+OCF schemas use a fixed set of JSON Schema composition patterns.
+`utils/schema-utils/SchemaConventions.test.ts` checks every file in `/schema` against the rules in
+this section, so a schema that breaks one fails CI. A schema that needs a pattern not listed here
+needs a Technical Working Group decision and an update to this section and to
+`utils/schema-utils/SchemaConventions.ts`.
+
+| Pattern             | Keywords                                                                     | Example                           |
+| ------------------- | ---------------------------------------------------------------------------- | --------------------------------- |
+| Inheritance         | `allOf` of `$ref`s to primitives, at the schema root                         | `StockIssuance`                   |
+| Rename wrapper      | `allOf` with one `$ref` to the renamed schema, at the schema root            | `PlanSecurityIssuance`            |
+| Version dispatcher  | `anyOf` of `$ref`s to version files, at the schema root                      | `VestingTerms`                    |
+| Union               | `oneOf` or `anyOf` of `$ref`s, in a property or array items                  | `ConversionRight`                 |
+| Rule                | `oneOf` or `anyOf` of `required`, `not.required` and `const` selectors, root | `Document`                        |
+| Property dependency | `dependencies` that map a property to a list of property names               | `EquityCompensationIssuance` (v2) |
+
+OCF schemas do not use `if`, `then` or `else`. The Technical Working Group decided against them;
+write a [rule](#rules) instead.
+
+### Inheritance and Closed Schemas
+
+-   `allOf` appears only at the root of a schema, and every entry is a bare `{ "$ref": "..." }`.
+-   Its entries reference primitives, except in a [rename wrapper](#rename-wrappers).
+-   A schema outside `/schema/primitives` that has `properties` sets
+    `"additionalProperties": false`. Rename wrappers are the exception: the schema they wrap is
+    closed. Primitives never set it to `false`. See
+    [Don't Add Additional Properties to OCF](#dont-add-additional-properties-to-ocf).
+-   A closed schema lists every property it inherits through `allOf`, as `{}` when unchanged.
+    draft-07's `additionalProperties: false` only sees a schema's own `properties`, so an unlisted
+    inherited property would be rejected.
+
+### `object_type` and `file_type`
+
+-   Every schema in `/schema/objects` declares `properties.object_type`, except a version
+    dispatcher, whose versions declare it. Every schema in `/schema/files` declares
+    `properties.file_type`. No other schema declares either.
+-   A declaration uses exactly one of `const` or `enum`, and only names listed in
+    `ObjectType.schema.json` or `FileType.schema.json`. Every name in those two enums is declared by
+    some schema.
+-   Use `const`. An `enum` is only for a renamed schema: it lists the schema's current name and the
+    old names its rename wrappers declare.
+-   Each name belongs to one schema. Several schemas declare the same name only when they are the
+    versions of one dispatcher, or a rename wrapper and the schema it wraps.
+
+### Rename Wrappers
+
+A rename wrapper keeps an old `object_type` (or `file_type`) name valid after a schema is renamed.
+Its single `allOf` entry references the renamed schema. Its only property is the old name, as a
+`const`, and it adds nothing besides annotations (`title`, `description`, `$comment`). The renamed
+schema lists both names in an `enum`; when the renamed schema is a version dispatcher, every version
+does. For example, `PlanSecurityIssuance` declares `TX_PLAN_SECURITY_ISSUANCE` and wraps
+`EquityCompensationIssuance`, whose versions accept `TX_PLAN_SECURITY_ISSUANCE` and
+`TX_EQUITY_COMPENSATION_ISSUANCE`. See
+[Renaming a Schema in the Public API](../development/versioning.md#renaming-a-schema-in-the-public-api).
+
+### Version Dispatchers
+
+[The dispatcher section below](#evolving-an-objects-shape-the-versionwrapper-dispatcher) explains
+the pattern. The rules:
+
+-   A dispatcher sets `"x-ocf-version-dispatcher": true` and has only `anyOf` besides annotations
+    (`$schema`, `$id`, `title`, `description`, `$comment`).
+-   Each `anyOf` entry is a bare `$ref` to `versions/<Name>.vN.schema.json` in the dispatcher's own
+    folder, where `<Name>` is the dispatcher's file name.
+-   Exactly one dispatcher lists each version file.
+-   The versions of an object dispatcher declare the same `object_type` names.
+
+### Unions
+
+A union is a `oneOf` or `anyOf` whose branches are bare `$ref`s. A branch `{ "type": "null" }` makes
+the union nullable, as in `EquityCompensationIssuance`'s `expiration_date`. Unions appear in
+properties and array items, such as `ConversionRight`'s `conversion_mechanism` and the
+`TransactionsFile` `items`. Most unions use `oneOf`. The `WarrantIssuance` `exercise_triggers` and
+`ConvertibleIssuance` `conversion_triggers` lists use `anyOf`.
+
+### Rules
+
+A rule says which fields an instance must or must not have. It is a `oneOf` or `anyOf` at the root
+of a schema, and it never defines a property or changes a type. Its branches use only:
+
+-   `required`;
+-   `not`, containing only `required`;
+-   `properties` whose values are only `const` selectors;
+-   a nested `oneOf` or `anyOf` of such branches;
+-   `$comment` and `description`.
+
+Rules cover two needs:
+
+-   **Field presence.** `Document` requires `path` or `uri` with a `oneOf` of two `required` lists.
+    `StockPlan` accepts `stock_class_id` or `stock_class_ids` but not both, using `not` in each
+    branch; see
+    [Renaming a Required Property](../development/versioning.md#renaming-a-required-property).
+-   **Conditional requirements.** `ValuationBasedConversionMechanism` requires `valuation_amount`
+    when `valuation_type` is `CAP` or `FIXED`. Each branch selects a `valuation_type` with `const`
+    and lists what that value requires. This is how OCF writes "if X, then require Y".
+
+`not` appears only inside rules.
+
+### Property Dependencies
+
+`dependencies` maps a property to the properties it requires, as a list of names. For example,
+version 2 of Equity Compensation Issuance requires `vesting_start_date` whenever
+`vesting_template_id` is present. A dependency whose value is a schema is a conditional, which OCF
+does not use.
+
 ## What's with the empty properties (e.g. `{}`) in your schemas?
 
 You'll notice that _required_ OCF type and object properties that are incorporated via
@@ -167,14 +273,16 @@ A few rules make this work with draft-07:
 1.  Use `anyOf`, **not** `oneOf` — during the overlap window a document will often satisfy more than
     one shape, and `oneOf` would reject it for matching more than one branch.
 2.  draft-07's `additionalProperties: false` does not see properties pulled in through
-    `$ref`/`allOf`, so each versioned shape must be **fully self-contained** (its own complete
-    `properties`, `required`, and `additionalProperties: false`). The dispatcher itself must **not**
-    set `additionalProperties`.
+    `$ref`/`allOf`, so each versioned shape lists all of its properties in its own `properties`
+    (inherited ones as `{}`) and sets `additionalProperties: false`. Like any OCF object, a version
+    can compose primitives through `allOf`, which supplies their `required` fields. The dispatcher
+    itself must **not** set `additionalProperties`.
 3.  Mark the dispatcher with `"x-ocf-version-dispatcher": true`. This is the authoritative signal
     every tool (validator, doc generator, TypeScript codegen) uses to recognize a dispatcher, so the
-    convention can't be silently broken by renaming a version file out of the `.v#` pattern. For
-    backward compatibility the tools also fall back to detecting a dispatcher when **every** `anyOf`
-    target follows the `.v#` filename convention, but new dispatchers should set the marker.
+    convention can't be silently broken by renaming a version file out of the `.v#` pattern. The
+    tools also recognize an unmarked dispatcher when **every** `anyOf` target follows the `.v#`
+    filename convention, but every dispatcher in `/schema` must set the marker, and the
+    [composition rules](#composition-rules) test enforces it.
 4.  Tooling that walks schemas (the validator, the doc generator, the type codegen) follows the
     dispatcher's `anyOf` down to the versioned shapes. For a top-level **object** dispatcher, the
     validator maps every versioned shape's `object_type` to the dispatcher's public `$id` (so
@@ -206,12 +314,13 @@ structured **`x-ocf-stability`** keyword. This is a first-class JSON-Schema anno
 a `$comment` convention), so tooling reads it reliably and consumers can opt in or out of
 pre-release shapes:
 
-| Value        | Meaning                                                                                         |
-| ------------ | ----------------------------------------------------------------------------------------------- |
-| `stable`     | Supported; the current recommended shape. This is the **default** when the flag is absent.      |
-| `beta`       | Feature-complete but still subject to change before it is marked stable.                        |
-| `alpha`      | Pre-release; the shape is **not final** and may change or be withdrawn.                         |
-| `deprecated` | On its way out; retained for compatibility and scheduled for removal at a future major version. |
+| Value                 | Meaning                                                                                                                                                                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `stable`              | Supported; the current recommended shape. This is the **default** when the flag is absent.                                                                                                                                                                               |
+| `beta`                | Feature-complete but still subject to change before it is marked stable.                                                                                                                                                                                                 |
+| `alpha`               | Pre-release; the shape is **not final** and may change or be withdrawn.                                                                                                                                                                                                  |
+| `planned_deprecation` | Still part of the current stable surface, but has no place in the shape OCF is moving toward. Unlike `deprecated`, it is dropped from the `--experimental unstable` preview, together with references to it. Use it for a superseded shape and the schemas only it uses. |
+| `deprecated`          | On its way out; retained for compatibility and scheduled for removal at a future major version.                                                                                                                                                                          |
 
 This pairs with the dispatcher: stability lives on the version files, and the dispatcher just lists
 them. A new shape can ship as `alpha` while the prior shape stays `stable`, so the dispatcher can
