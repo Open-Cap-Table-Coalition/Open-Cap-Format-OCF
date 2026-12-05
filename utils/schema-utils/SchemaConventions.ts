@@ -469,13 +469,16 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   // What a property holds: its own definition, or the one it inherits.
   const definition = (
     doc: SchemaDoc,
-    name: string
+    name: string,
+    seen = new Set<SchemaDoc>()
   ): { doc: SchemaDoc; node: Node } | undefined => {
+    if (seen.has(doc)) return undefined;
+    seen.add(doc);
     const own = isNode(doc.node.properties) ? doc.node.properties : {};
     const node = Object.hasOwn(own, name) ? own[name] : undefined;
     if (isNode(node) && Object.keys(node).length) return { doc, node };
     const parent = inherited(doc).get(name);
-    return parent && definition(parent, name);
+    return parent && definition(parent, name, seen);
   };
   const referenced = (from: { doc: SchemaDoc; node: Node }) =>
     typeof from.node.$ref === "string"
