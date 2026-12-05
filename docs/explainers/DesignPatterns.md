@@ -74,6 +74,417 @@ structures but different allowable values, allowing validators to distinguish be
 This creates a **composition chain**: `StockIssuance` ← `Issuance` ← `SecurityTransaction` ←
 `Transaction` ← `Object`
 
+## Approved Patterns
+
+OCF schemas are written from a fixed list of patterns. The list is closed: a schema may use the
+patterns in this section and nothing else. A JSON Schema keyword that no pattern here uses is not
+part of OCF, even though JSON Schema allows it.
+
+Two files enforce the list, and a schema that breaks it fails CI:
+
+-   `utils/schema-utils/SchemaPatterns.ts` checks what one schema may contain. Its `PATTERNS` list
+    has one entry per pattern below.
+-   `utils/schema-utils/SchemaConventions.ts` checks the rules that need more than one schema, such
+    as what an `allOf` may reference.
+
+Their tests run both against every file in `/schema`. They also check that `/schema` still uses
+every pattern, and that every pattern has a section here.
+
+A schema that needs something else needs a Technical Working Group decision first. See
+[Adding a Pattern](#adding-a-pattern).
+
+### The Patterns at a Glance
+
+Every schema file is one of five kinds:
+
+| Kind                                      | What it is                                              | Use it for                                          | Example                      |
+| ----------------------------------------- | ------------------------------------------------------- | --------------------------------------------------- | ---------------------------- |
+| [Object schema](#object-schema)           | `type: "object"` with `properties`                      | Objects, types, files and primitives                | `Stakeholder`                |
+| [Enum](#enum)                             | `type: "string"` with an `enum`                         | A fixed list of allowed values                      | `StakeholderType`            |
+| [String type](#string-type)               | `type: "string"` with a `pattern` or `format`           | A string with a format, such as a date or a decimal | `Date`, `Numeric`            |
+| [Rename wrapper](#rename-wrapper)         | `allOf` with one `$ref`, plus the old name              | Keeping an old `object_type` valid after a rename   | `PlanSecurityIssuance`       |
+| [Version dispatcher](#version-dispatcher) | The marker, plus an `anyOf` of `$ref`s to version files | Changing a schema's shape across versions           | `EquityCompensationIssuance` |
+
+An object schema is built with three more patterns:
+
+| Pattern                                     | What it is                                                | Use it for                                       | Example                           |
+| ------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------ | --------------------------------- |
+| [Inheritance](#inheritance)                 | A root `allOf` of `$ref`s to primitives                   | Sharing properties between related schemas       | `StockIssuance`                   |
+| [Rule](#rule)                               | A root `oneOf` or `anyOf` that requires or forbids fields | "One of these fields", and "if X then require Y" | `Document`                        |
+| [Property dependency](#property-dependency) | `dependencies` mapping a property to property names       | "If this field is present, so is that one"       | `EquityCompensationIssuance` (v2) |
+
+Each property of an object schema is one of seven kinds:
+
+| Kind                                      | What it is                                 | Use it for                                         | Example                          |
+| ----------------------------------------- | ------------------------------------------ | -------------------------------------------------- | -------------------------------- |
+| [Inherited property](#inherited-property) | `{}`                                       | Listing a property a primitive already defines     | `id` on any object               |
+| [Reference](#reference)                   | A `$ref`                                   | A value defined by another schema                  | `Stakeholder.name`               |
+| [Value](#value)                           | `type` of `string`, `integer` or `boolean` | Free text, IDs, counts and flags                   | `Document.path`                  |
+| [Constant](#constant)                     | A `const`                                  | The fixed name of a schema's type                  | `object_type` on any object      |
+| [Rename enum](#rename-enum)               | An `enum` on `object_type` or `file_type`  | Accepting a renamed schema's old and new names     | `EquityCompensationIssuance`     |
+| [Array](#array)                           | `type: "array"` with `items`               | A list of strings or of one schema's values        | `StockIssuance.stock_legend_ids` |
+| [Union](#union)                           | A `oneOf` or `anyOf` of `$ref`s            | A value that takes one of several schemas, or null | `ConversionRight`                |
+
+### What OCF Does Not Use
+
+These come up often. Each has an approved way to say the same thing.
+
+| Not used                                                               | Write this instead                                                                            |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `if`, `then`, `else`                                                   | A [rule](#rule). The Technical Working Group decided against conditionals.                    |
+| A `dependencies` entry whose value is a schema                         | A [property dependency](#property-dependency) that lists names, or a [rule](#rule)            |
+| An object defined inside a property or inside `items`                  | Its own [object schema](#object-schema), used by [reference](#reference)                      |
+| `{ "type": "object" }` or `{}` as a placeholder for "any object"       | A [reference](#reference) to the schema of what the property holds                            |
+| A list of allowed values inside a property                             | Its own [enum](#enum), used by [reference](#reference)                                        |
+| `type: "number"`                                                       | A [reference](#reference) to `Numeric`, a decimal string. Floating point loses precision.     |
+| `type: ["string", "null"]`                                             | A nullable [union](#union)                                                                    |
+| `allOf` inside a property, or with an inline schema                    | [Inheritance](#inheritance) at the schema root                                                |
+| `not` on a property                                                    | A [rule](#rule), where `not` forbids fields                                                   |
+| A `oneOf` or `anyOf` of whole shapes on a schema that has `properties` | A [version dispatcher](#version-dispatcher) per record. A file is never versioned as a whole. |
+| A `oneOf` or `anyOf` branch that defines a property or its `items`     | Define the property once, in the schema's own `properties`                                    |
+| `definitions` or `$defs`                                               | One schema per file                                                                           |
+| `patternProperties`, `propertyNames`, `contains`, `maxItems`, others   | Nothing: OCF has not needed them. See [Adding a Pattern](#adding-a-pattern).                  |
+
+### Schema Kinds
+
+Every schema file has its own `$id`, and its folder says what kind of schema it holds:
+
+| Folder               | Holds                                                |
+| -------------------- | ---------------------------------------------------- |
+| `/schema/objects`    | Object schemas, rename wrappers, version dispatchers |
+| `/schema/types`      | Object schemas, string types, version dispatchers    |
+| `/schema/enums`      | Enums, version dispatchers                           |
+| `/schema/files`      | Object schemas                                       |
+| `/schema/primitives` | Object schemas                                       |
+
+#### Object schema
+
+Most schemas are object schemas: every object in `/schema/objects`, every structured type in
+`/schema/types`, every file in `/schema/files`, and every primitive.
+
+```json
+{
+    "type": "object",
+    "allOf": [{ "$ref": ".../primitives/objects/Object.schema.json" }],
+    "properties": {
+        "id": {},
+        "comments": {},
+        "object_type": { "const": "DOCUMENT" },
+        "path": { "type": "string", "description": "..." },
+        "md5": { "$ref": ".../types/Md5.schema.json" }
+    },
+    "required": ["md5"],
+    "oneOf": [{ "required": ["path"] }, { "required": ["uri"] }],
+    "additionalProperties": false
+}
+```
+
+-   It sets `"type": "object"` and declares `properties`. Each property is one of the
+    [property kinds](#properties).
+-   Besides those it may use `required`, `additionalProperties`, [inheritance](#inheritance),
+    [rules](#rule), [property dependencies](#property-dependency), `x-ocf-stability` and the
+    annotations `$schema`, `$id`, `title`, `description` and `$comment`. It uses nothing else.
+-   A schema outside `/schema/primitives` sets `"additionalProperties": false`. A primitive never
+    sets `additionalProperties`. See
+    [Don't Add Additional Properties to OCF](#dont-add-additional-properties-to-ocf).
+-   Give every object its own file. A property that holds an object [references](#reference) that
+    file. This keeps each shape documented once, with one `$id`, and usable from anywhere.
+
+#### Enum
+
+An enum is a string limited to a fixed list of values, in its own file under `/schema/enums`.
+
+```json
+{ "type": "string", "enum": ["INDIVIDUAL", "INSTITUTION"] }
+```
+
+-   It sets `"type": "string"` and lists one or more distinct strings in `enum`. It may carry
+    `x-ocf-stability` and annotations, and nothing else.
+-   Use an enum whenever a field takes one of a known set of values. Properties use it by
+    [reference](#reference); a property never lists allowed values itself.
+
+#### String type
+
+A string type is a string with a format, in its own file under `/schema/types`. `Date` is a string
+with `"format": "date"`. `Numeric` is a decimal with a `pattern`. `CountryCode` has a `pattern` and
+a length.
+
+```json
+{ "type": "string", "pattern": "^[a-fA-F0-9]{32}$" }
+```
+
+-   It sets `"type": "string"` and constrains it with at least one of `pattern`, `format`,
+    `minLength` and `maxLength`. The formats in use are `date`, `date-time` and `email`.
+-   Use a string type when the same format appears in more than one place, so every use validates
+    the same way. A format used once can sit on the property as a [value](#value).
+
+#### Rename wrapper
+
+A rename wrapper keeps an old `object_type` (or `file_type`) name valid after a schema is renamed.
+
+```json
+{
+    "title": "Object - Plan Security Issuance",
+    "allOf": [{ "$ref": ".../issuance/EquityCompensationIssuance.schema.json" }],
+    "properties": { "object_type": { "const": "TX_PLAN_SECURITY_ISSUANCE" } }
+}
+```
+
+-   It has one `allOf` entry, a bare `$ref` to the renamed schema, which is an object schema or a
+    version dispatcher. It has no `type`.
+-   Its only property is the old name, as a `const`. It adds nothing else besides annotations.
+-   The renamed schema accepts both names with a [rename enum](#rename-enum). When the renamed
+    schema is a version dispatcher, every version does.
+-   Use it only for a rename. It is an alias: one shape under two names. To change a shape, use a
+    [version dispatcher](#version-dispatcher). See
+    [Renaming a Schema in the Public API](../development/versioning.md#renaming-a-schema-in-the-public-api).
+
+#### Version dispatcher
+
+A version dispatcher lets a schema's shape change across versions while its public `$id` stays the
+same. [The dispatcher section below](#evolving-an-objects-shape-the-versionwrapper-dispatcher)
+explains how it works and how tooling treats it.
+
+```json
+{
+    "x-ocf-version-dispatcher": true,
+    "anyOf": [
+        { "$ref": ".../issuance/versions/EquityCompensationIssuance.v1.schema.json" },
+        { "$ref": ".../issuance/versions/EquityCompensationIssuance.v2.schema.json" }
+    ]
+}
+```
+
+-   It sets `"x-ocf-version-dispatcher": true` and has only `anyOf` besides annotations. It has no
+    `properties`, `type` or `additionalProperties` of its own.
+-   Each `anyOf` entry is a bare `$ref` to `versions/<Name>.vN.schema.json` in the dispatcher's own
+    folder, where `<Name>` is the dispatcher's file name. Exactly one dispatcher lists each version
+    file.
+-   The versions of an object dispatcher declare the same `object_type` names.
+-   A `oneOf` or `anyOf` of `$ref`s at the root of a schema is a version dispatcher, and must carry
+    the marker. An object schema cannot hold one: a schema with `properties` of its own does not
+    choose between whole shapes.
+-   Version one record at a time. A file schema, or any schema that holds an array of records, is
+    not versioned as a whole: a reader finds the array in the schema's own `properties`, and would
+    not find it inside a version. Give the record a dispatcher and list the dispatcher in the
+    array's `items`.
+
+### Composing an Object Schema
+
+#### Inheritance
+
+An object schema inherits the properties and `required` fields of primitives through `allOf`. See
+[How Composition Works](#how-composition-works).
+
+```json
+"allOf": [
+    { "$ref": ".../primitives/objects/Object.schema.json" },
+    { "$ref": ".../primitives/objects/transactions/Transaction.schema.json" }
+]
+```
+
+-   `allOf` appears only at the root of a schema, and every entry is a bare `{ "$ref": "..." }`.
+-   An object schema's entries reference primitives only. The one other use of `allOf` is a
+    [rename wrapper](#rename-wrapper).
+-   A closed schema lists every property it inherits, as an
+    [inherited property](#inherited-property). draft-07's `additionalProperties: false` only sees a
+    schema's own `properties`, so an unlisted inherited property would be rejected.
+-   Use it when several schemas share fields. Put the shared fields in a primitive whose path
+    mirrors the schemas built from it.
+
+#### Rule
+
+A rule says which fields an instance must or must not have, sometimes depending on another field's
+value. It is a `oneOf` or `anyOf` at the root of an object schema.
+
+```json
+"oneOf": [
+    { "properties": { "valuation_type": { "const": "CAP" } }, "required": ["valuation_amount"] },
+    { "properties": { "valuation_type": { "const": "FIXED" } }, "required": ["valuation_amount"] },
+    { "properties": { "valuation_type": { "const": "ACTUAL" } } }
+]
+```
+
+A rule never defines a property or changes a type: the schema's own `properties` do that. Its
+branches use only:
+
+-   `required`, to require fields;
+-   `not` containing only `required`, to forbid fields;
+-   `properties` whose values are a single string or boolean `const`, to select the instances the
+    branch applies to;
+-   a nested `oneOf` or `anyOf` of such branches;
+-   `$comment` and `description`.
+
+Rules cover two needs:
+
+-   **Field presence.** `Document` requires `path` or `uri` with a `oneOf` of two `required` lists.
+    `StockPlan` accepts `stock_class_id` or `stock_class_ids` but not both, using `not` in each
+    branch; see
+    [Renaming a Required Property](../development/versioning.md#renaming-a-required-property).
+-   **Conditional requirements.** `ValuationBasedConversionMechanism`, above, requires
+    `valuation_amount` when `valuation_type` is `CAP` or `FIXED`. Each branch selects a value with
+    `const` and lists what that value requires. This is how OCF writes "if X, then require Y".
+
+Use `oneOf` when exactly one branch may hold, and `anyOf` when several may. `not` appears only
+inside rules.
+
+#### Property dependency
+
+`dependencies` maps a property to the properties it requires, as a list of names.
+
+```json
+"dependencies": { "vesting_template_id": ["vesting_start_date"] }
+```
+
+-   Use it when the presence of one field requires another, whatever its value. Version 2 of Equity
+    Compensation Issuance requires `vesting_start_date` whenever `vesting_template_id` is present.
+-   When the requirement depends on a field's value, write a [rule](#rule).
+-   A dependency whose value is a schema is a conditional, which OCF does not use.
+
+### Properties
+
+A property may carry the annotations `title`, `description` and `$comment`. A
+[reference](#reference) or a [value](#value) may also carry `default`, and a value may carry
+`deprecated`.
+
+#### Inherited property
+
+`{}` lists a property that a primitive defines, without changing it.
+
+```json
+"properties": { "id": {}, "comments": {}, "object_type": { "const": "STAKEHOLDER" } }
+```
+
+-   A closed schema must list every inherited property, because `additionalProperties: false` does
+    not see properties that arrive through `allOf`. See
+    [What's with the empty properties](#whats-with-the-empty-properties-eg-in-your-schemas).
+-   Use `{}` only for a property the schema inherits. On any other property it would accept
+    anything, so say what the property holds.
+
+#### Reference
+
+A reference is a property whose value another schema defines.
+
+```json
+"name": { "description": "Name for the stakeholder", "$ref": ".../types/Name.schema.json" }
+```
+
+-   It has a `$ref` and, optionally, annotations and a `default`. It adds no constraints of its own:
+    draft-07 ignores keywords beside `$ref`.
+-   Every `$ref` names a schema in `/schema` by its full `$id`. It never names a primitive: a
+    primitive is open, and is only [inherited](#inheritance) from.
+-   This is the usual way to give a property an object, an enum, a date, a decimal or any other
+    shared type.
+
+#### Value
+
+A value is a string, an integer or a boolean defined on the property itself.
+
+```json
+"path": { "type": "string", "description": "Relative file path to the document" },
+"length": { "type": "integer", "minimum": 0 },
+"early_exercisable": { "type": "boolean" }
+```
+
+-   A string may use `minLength`, `maxLength`, `pattern` and `format`. An integer may use `minimum`.
+    A boolean takes no constraints.
+-   Use a value for free text, identifiers, counts and flags.
+-   Use a [reference](#reference) for anything with a shared meaning. A date references `Date`. A
+    decimal quantity or price references `Numeric`, never `"type": "number"`. A field with a fixed
+    list of values references an [enum](#enum).
+
+#### Constant
+
+A constant fixes a property to one string.
+
+```json
+"object_type": { "const": "TX_STOCK_ISSUANCE" }
+```
+
+-   Use it for the name that identifies a schema: `object_type` on an object, `file_type` on a file,
+    and `type` on the flavors of a type (see
+    [Type Discrimination for Flavors](#type-discrimination-for-flavors)). The manifest also fixes
+    `ocf_version` this way.
+-   It holds a string and nothing else besides annotations. The rules for `object_type` and
+    `file_type` are under [Naming Objects and Files](#naming-objects-and-files).
+
+#### Rename enum
+
+A rename enum is an `enum` on `object_type` or `file_type` that accepts a renamed schema's current
+name and its old ones.
+
+```json
+"object_type": { "enum": ["TX_PLAN_SECURITY_ISSUANCE", "TX_EQUITY_COMPENSATION_ISSUANCE"] }
+```
+
+-   It lists the schema's current name and the old names its [rename wrappers](#rename-wrapper)
+    declare, and nothing else. It always has two or more names.
+-   Use it only on a renamed schema. A schema with one name uses a [constant](#constant). A property
+    never uses `enum` to list allowed values; that is an [enum](#enum) schema.
+
+#### Array
+
+An array is a list whose items are all the same kind.
+
+```json
+"issuance_ids": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+"tax_ids": { "type": "array", "items": { "$ref": ".../types/TaxID.schema.json" } }
+```
+
+-   It sets `"type": "array"` and declares `items`. `items` is `{ "type": "string" }`, a bare
+    `$ref`, or a [union](#union) of `$ref`s.
+-   It may use `minItems` and `uniqueItems: true`, and nothing else besides annotations.
+-   Declare an array in the schema's own `properties`, with its `items`, exactly once. The file
+    schemas hold their records this way, and tools find those records by reading `properties`.
+-   `items` never defines an object inline, and is never left open as `{}` or
+    `{ "type": "object" }`.
+
+#### Union
+
+A union is a value that matches one of several schemas.
+
+```json
+"expiration_date": { "oneOf": [{ "type": "null" }, { "$ref": ".../types/Date.schema.json" }] }
+```
+
+-   It is a `oneOf` or `anyOf` whose branches are bare `$ref`s. It appears as a property or as an
+    array's `items`.
+-   In a property, a branch `{ "type": "null" }` makes the union nullable, as in
+    `EquityCompensationIssuance`'s `expiration_date`.
+-   Use it when a field takes one of several shapes, such as `ConversionRight`'s
+    `conversion_mechanism`, or when an array mixes records, as `TransactionsFile`'s `items` does.
+-   Most unions use `oneOf`. Use `anyOf` when a value may match more than one branch, as the
+    `WarrantIssuance` `exercise_triggers` and `ConvertibleIssuance` `conversion_triggers` lists do.
+-   A union chooses between whole schemas. To require or forbid fields within one schema, write a
+    [rule](#rule).
+
+### Naming Objects and Files
+
+`object_type` identifies an object, and `file_type` a file. These rules keep each name tied to one
+schema:
+
+-   Every schema in `/schema/objects` declares `properties.object_type`, except a version
+    dispatcher, whose versions declare it. Every schema in `/schema/files` declares
+    `properties.file_type`. No other schema declares either.
+-   A declaration is a [constant](#constant) or a [rename enum](#rename-enum), never both. It uses
+    only names listed in `ObjectType.schema.json` or `FileType.schema.json`, and every name in those
+    two enums is declared by some schema.
+-   Each name belongs to one schema. Several schemas declare the same name only when they are the
+    versions of one dispatcher, or a rename wrapper and the schema it wraps.
+
+On an `ObjectReference`, `object_type` names the type of the object that `object_id` identifies.
+
+### Adding a Pattern
+
+The list is meant to change rarely. A new pattern affects every tool that reads OCF schemas: the
+validator, the documentation generator, the type generators and the CLI each have to understand it.
+
+1.  Check [What OCF Does Not Use](#what-ocf-does-not-use). Most needs already have an approved form.
+2.  If none fits, raise it with the Technical Working Group, with the schema that needs it.
+3.  Once approved, add the pattern to `PATTERNS` in `utils/schema-utils/SchemaPatterns.ts`, teach
+    the checker where it may appear, and add a section here with the same title. The tests fail
+    until all three agree, and until a schema in `/schema` uses the pattern.
+
 ## What's with the empty properties (e.g. `{}`) in your schemas?
 
 You'll notice that _required_ OCF type and object properties that are incorporated via
@@ -167,14 +578,16 @@ A few rules make this work with draft-07:
 1.  Use `anyOf`, **not** `oneOf` — during the overlap window a document will often satisfy more than
     one shape, and `oneOf` would reject it for matching more than one branch.
 2.  draft-07's `additionalProperties: false` does not see properties pulled in through
-    `$ref`/`allOf`, so each versioned shape must be **fully self-contained** (its own complete
-    `properties`, `required`, and `additionalProperties: false`). The dispatcher itself must **not**
-    set `additionalProperties`.
+    `$ref`/`allOf`, so each versioned shape lists all of its properties in its own `properties`
+    (inherited ones as `{}`) and sets `additionalProperties: false`. Like any OCF object, a version
+    can compose primitives through `allOf`, which supplies their `required` fields. The dispatcher
+    itself must **not** set `additionalProperties`.
 3.  Mark the dispatcher with `"x-ocf-version-dispatcher": true`. This is the authoritative signal
     every tool (validator, doc generator, TypeScript codegen) uses to recognize a dispatcher, so the
-    convention can't be silently broken by renaming a version file out of the `.v#` pattern. For
-    backward compatibility the tools also fall back to detecting a dispatcher when **every** `anyOf`
-    target follows the `.v#` filename convention, but new dispatchers should set the marker.
+    convention can't be silently broken by renaming a version file out of the `.v#` pattern. The
+    tools also recognize an unmarked dispatcher when **every** `anyOf` target follows the `.v#`
+    filename convention, but every dispatcher in `/schema` must set the marker, and the
+    [approved patterns](#approved-patterns) test enforces it.
 4.  Tooling that walks schemas (the validator, the doc generator, the type codegen) follows the
     dispatcher's `anyOf` down to the versioned shapes. For a top-level **object** dispatcher, the
     validator maps every versioned shape's `object_type` to the dispatcher's public `$id` (so
@@ -206,12 +619,13 @@ structured **`x-ocf-stability`** keyword. This is a first-class JSON-Schema anno
 a `$comment` convention), so tooling reads it reliably and consumers can opt in or out of
 pre-release shapes:
 
-| Value        | Meaning                                                                                         |
-| ------------ | ----------------------------------------------------------------------------------------------- |
-| `stable`     | Supported; the current recommended shape. This is the **default** when the flag is absent.      |
-| `beta`       | Feature-complete but still subject to change before it is marked stable.                        |
-| `alpha`      | Pre-release; the shape is **not final** and may change or be withdrawn.                         |
-| `deprecated` | On its way out; retained for compatibility and scheduled for removal at a future major version. |
+| Value                 | Meaning                                                                                                                                                                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `stable`              | Supported; the current recommended shape. This is the **default** when the flag is absent.                                                                                                                                                                               |
+| `beta`                | Feature-complete but still subject to change before it is marked stable.                                                                                                                                                                                                 |
+| `alpha`               | Pre-release; the shape is **not final** and may change or be withdrawn.                                                                                                                                                                                                  |
+| `planned_deprecation` | Still part of the current stable surface, but has no place in the shape OCF is moving toward. Unlike `deprecated`, it is dropped from the `--experimental unstable` preview, together with references to it. Use it for a superseded shape and the schemas only it uses. |
+| `deprecated`          | On its way out; retained for compatibility and scheduled for removal at a future major version.                                                                                                                                                                          |
 
 This pairs with the dispatcher: stability lives on the version files, and the dispatcher just lists
 them. A new shape can ship as `alpha` while the prior shape stays `stable`, so the dispatcher can
