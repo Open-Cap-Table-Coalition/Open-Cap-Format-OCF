@@ -8,7 +8,8 @@
  * schema that needs a new pattern needs a Technical Working Group decision,
  * an entry in PATTERNS, and a section in DesignPatterns.md.
  *
- * This file checks one schema at a time.
+ * This file checks one schema at a time. SchemaConventions.ts checks the
+ * rules that need more than one schema, such as what an allOf may reference.
  */
 import {
   STABILITY_KEYWORD,
