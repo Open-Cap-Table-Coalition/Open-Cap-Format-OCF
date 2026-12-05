@@ -46,6 +46,11 @@ export function extensionRecords(schema, core, base) {
   // A $ref names a schema of this file as #/definitions/<name>, or a core
   // schema by its URL.
   const external = new Map();
+  // An extension's payloads are validated against an ObjectType enum that
+  // also lists the names of the package's extensions (compileExtension), so
+  // the names this schema declares are values of that enum here too.
+  const objectType = base + "enums/ObjectType.schema.json";
+  const own = docs.flatMap((doc) => (isNode(doc.node) ? names(doc) : []));
   function resolve(ref) {
     if (local.has(ref)) return local.get(ref);
     if (!Object.hasOwn(core, ref)) return undefined;
@@ -53,18 +58,39 @@ export function extensionRecords(schema, core, base) {
       external.set(ref, {
         name: ref,
         at: "",
-        node: core[ref],
+        node:
+          ref === objectType && Array.isArray(core[ref].enum)
+            ? { ...core[ref], enum: [...core[ref].enum, ...own] }
+            : core[ref],
         primitive: ref.startsWith(base + "primitives/"),
+        version: /\/versions\/[^/]+\.v\d+\.schema\.json$/.test(ref),
         core: true,
       });
     return external.get(ref);
   }
 
-  const { violations, uses } = checkSchemaSet({ docs, resolve });
+  const { violations, uses, refs: held } = checkSchemaSet({ docs, resolve });
   const report = (doc, at, message) =>
     violations.push(locate(doc, at) + ": " + message);
   if (badId)
     report(docs[0], pointer("$id"), "an $id is a URL without a fragment");
+  // An extension builds on core types and enums. It points to a core object
+  // with an ObjectReference, as core objects point to each other by id.
+  for (const { doc, at, target } of held)
+    if (
+      target.core &&
+      !/^\/allOf\/\d+$/.test(at) &&
+      /^(objects|files)\//.test(target.name.slice(base.length))
+    )
+      report(
+        doc,
+        at,
+        `${target.name} is a core ${
+          target.name.slice(base.length).startsWith("files/")
+            ? "file"
+            : "object"
+        } schema; an extension holds core types and enums, and points to a core object with an ObjectReference`
+      );
   const kind = (doc) => schemaKind(doc.node);
   const refs = (list) =>
     (Array.isArray(list) ? list : [])

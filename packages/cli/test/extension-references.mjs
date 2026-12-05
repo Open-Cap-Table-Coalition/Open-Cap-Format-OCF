@@ -518,7 +518,7 @@ test("extension schemas use only approved patterns, and never if/then/else", asy
   assert.deepEqual(
     await check((s) => {
       s.properties.if = { type: "string", default: "then" };
-      s.properties.then = { type: "string", default: { if: {}, else: {} } };
+      s.properties.then = { type: "string", default: "else" };
       s.dependencies = { date: ["holds"] };
       s.anyOf = [{ required: ["holds"] }, { required: ["about"] }];
     }),
@@ -584,8 +584,10 @@ test("bundled record unions, version dispatchers and rename wrappers use OCF ide
       additionalProperties: false,
     },
   };
+  // The array lists the renamed record, which accepts both names. Nothing
+  // lists the wrapper: it only keeps the old name on record.
   schema.properties.holds.items = {
-    anyOf: [ref("current"), ref("old"), ref("annotation")],
+    anyOf: [ref("current"), ref("annotation")],
   };
   await writeFile(path, JSON.stringify(schema));
   for (const [stored, named] of [
@@ -620,7 +622,7 @@ test("bundled record unions, version dispatchers and rename wrappers use OCF ide
   );
 });
 
-test("a collection of rename wrappers accepts references under the replacement name", async (t) => {
+test("a renamed record is found under either name, and its wrapper is never listed", async (t) => {
   const out = await exported(t, current);
   const { dir, path, schema } = await registryWithHolds(t, {});
   const old = "TX_OLD_HOLD";
@@ -633,7 +635,7 @@ test("a collection of rename wrappers accepts references under the replacement n
       properties: { object_type: { const: old } },
     },
   };
-  schema.properties.holds.items = ref("old");
+  schema.properties.holds.items = ref("current");
   await writeFile(path, JSON.stringify(schema));
   await extend(out, {
     payload: {
@@ -643,6 +645,14 @@ test("a collection of rename wrappers accepts references under the replacement n
     },
   });
   assert.deepEqual(await checkRegistry(out, dir), []);
+
+  schema.properties.holds.items = ref("old");
+  await writeFile(path, JSON.stringify(schema));
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /#\/properties\/holds\/items: .*#\/definitions\/old is a rename wrapper, .* reference the schema it wraps/
+  );
+  schema.properties.holds.items = ref("current");
 
   // The wrapped record accepts the old name with an enum.
   renamed.properties.object_type = { const: hold.object_type };
@@ -860,7 +870,7 @@ test("the reader finds names, renames, locations and narrowed references", () =>
   const found = schemas.extensionRecords({
     type: "object",
     properties: {
-      holds: { type: "array", items: { anyOf: [ref("Hold"), ref("OldHold")] } },
+      holds: { type: "array", items: ref("Hold") },
       notes: { type: "array", items: ref("Note") },
       stakeholders: { type: "array", items: OBJECT_REFERENCE },
       tags: { type: "array", items: { type: "string" } },
@@ -915,10 +925,7 @@ test("the reader finds names, renames, locations and narrowed references", () =>
       [...types].sort().join(),
       uri.split("#")[1],
     ]),
-    [
-      ["holds", "TX_HOLD,TX_OLD_HOLD", "/definitions/Hold"],
-      ["holds", "TX_OLD_HOLD", "/definitions/OldHold"],
-    ]
+    [["holds", "TX_HOLD,TX_OLD_HOLD", "/definitions/Hold"]]
   );
   assert.deepEqual([...found.namedReferences].sort(), [
     "TX_HOLD",
@@ -988,6 +995,42 @@ test("the reader rejects what it would otherwise misread", () => {
       definitions: { V1: version, Hold: hold },
     },
     /versions one record; declare arrays of records in the payload's own properties/
+  );
+  // A core version comes and goes, and a release can leave it out. Its
+  // dispatcher's $id is the one that stays.
+  rejects(
+    payload(
+      { $ref: main_schema_base + "types/Date.schema.json" },
+      {
+        Hold: {
+          ...hold,
+          properties: {
+            ...hold.properties,
+            terms: {
+              $ref:
+                main_schema_base +
+                "objects/versions/VestingTerms.v1.schema.json",
+            },
+          },
+        },
+      }
+    ),
+    /#\/definitions\/Hold\/properties\/terms: .*VestingTerms\.v1\.schema\.json is a version; reference its dispatcher/
+  );
+  // A core object is pointed to, never held.
+  rejects(
+    payload({ $ref: main_schema_base + "objects/Stakeholder.schema.json" }),
+    /#\/properties\/holds\/items: .*objects\/Stakeholder\.schema\.json is a core object schema; .*ObjectReference/
+  );
+  // No schema of the bundle refers back to itself.
+  rejects(
+    payload(ref("Hold"), {
+      Hold: {
+        ...hold,
+        properties: { ...hold.properties, parent: ref("Hold") },
+      },
+    }),
+    /#\/definitions\/Hold: refers back to itself/
   );
   // A name that a JSON pointer or a URL would spell differently could send
   // the reader and the validator to different definitions.

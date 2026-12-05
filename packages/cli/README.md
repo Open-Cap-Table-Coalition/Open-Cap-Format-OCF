@@ -125,7 +125,10 @@ every other schema:
 -   **One schema per definition.** Define each record, each other object and each enum as an entry
     of `definitions`, and use it with `{ "$ref": "#/definitions/<Name>" }`. A property or an array's
     `items` never defines an object or lists allowed values itself. A `$ref` names a definition or a
-    core schema's URL.
+    core schema's URL, and no definition refers back to itself.
+-   **Core schemas.** An extension holds core types and enums. It inherits from core primitives, and
+    points to a core object with an `ObjectReference` rather than holding the object. It references
+    a versioned core schema by its dispatcher's URL, never by a `versions/` file.
 -   **Records.** A record is an object schema that declares `object_type`. It requires `id` and
     `object_type`, and its `id` is a string, declared directly or inherited from the core `Object`
     primitive. Declare the type with a string `const`. A record has no `object_id` property: that
@@ -135,7 +138,8 @@ every other schema:
     `anyOf` of `$ref`s. A record nested anywhere else is not found by references.
 -   **Renames.** To rename a record type, list the old and new names in the record's `enum` and add
     a rename wrapper: an `allOf` with one `$ref` to the record, and the old name as a `const`.
-    Either name then identifies the same records. An `enum` is only for this.
+    Either name then identifies the same records. An `enum` is only for this. Arrays keep listing
+    the record; nothing references the wrapper.
 -   **Versions.** To change a record's shape, define each version, list them in a version
     dispatcher, and reference the dispatcher from the array's `items`. A payload that is one record
     can be a dispatcher over that record. A payload that holds arrays of records is never versioned
@@ -147,8 +151,9 @@ every other schema:
     that extension in `requires_profiles`.
 -   **Requirements.** Extension schemas do not use `if`, `then` or `else`. To require a field only
     for some values, write a rule: a `oneOf` or `anyOf` at the root of the record whose branches
-    select a value with `const` and list what it requires. A `dependencies` entry lists property
-    names.
+    select a value with `const` and list what it requires. A branch selects on a boolean, or on a
+    property that references an enum, and names one of its values. A `dependencies` entry lists
+    property names. `required`, rules and `dependencies` name only properties the schema lists.
 
 Every type name a schema declares is reserved, even if no record uses it. Type names must be
 distinct across included extensions and core, except when a profile has graduated to the selected
