@@ -1,7 +1,10 @@
-import { describe, expect, it } from "@jest/globals";
+import { beforeAll, describe, expect, it } from "@jest/globals";
+import { readFile } from "node:fs/promises";
 
+import { getSchemaFilepaths } from "./Loaders.js";
 import {
   checkSchemaPatterns,
+  FORMATS,
   PATTERNS,
   type Pattern,
   type PatternOptions,
@@ -883,5 +886,98 @@ describe("checkSchemaPatterns", () => {
         expect.stringMatching(/^\/oneOf: .*anyOf/),
       ]);
     });
+  });
+});
+
+// Keywords the patterns approve that no schema in /schema uses yet. Each is
+// here on purpose: the test below fails for an approved keyword that is
+// neither used nor listed, so nothing is approved by accident.
+const UNUSED = [
+  // Annotations go on any property, whatever it holds.
+  "a boolean value: title",
+  "a constant: $comment",
+  "a constant: title",
+  "a reference: title",
+  "a rename enum: $comment",
+  "a rename enum: title",
+  "a string value: $comment",
+  "a union: $comment",
+  "a union: title",
+  "an array: $comment",
+  "an integer value: $comment",
+  "an integer value: title",
+  // A default and a deprecation go on any value.
+  "a boolean value: deprecated",
+  "a string value: default",
+  "an integer value: default",
+  "an integer value: deprecated",
+  // A string value takes the constraints a string type takes.
+  "a string value: maxLength",
+  // A rule nested in a branch takes the keywords of a rule at the root.
+  "a rule branch: anyOf",
+  // Any schema with versions or a successor can be flagged.
+  "a string type: x-ocf-stability",
+];
+
+describe("the /schema tree", () => {
+  const used = new Map<Pattern, string>();
+  const formats = new Set<string>();
+  const approved = new Set<string>();
+  const held = new Set<string>();
+
+  beforeAll(async () => {
+    for (const file of await getSchemaFilepaths(false)) {
+      const text = (await readFile(file)).toString();
+      const report = checkSchemaPatterns(JSON.parse(text));
+      for (const { pattern } of report.uses)
+        if (!used.has(pattern)) used.set(pattern, file);
+      for (const keyword of report.keywords.approved) approved.add(keyword);
+      for (const keyword of report.keywords.used) held.add(keyword);
+      // The reviver sees every key of the file, at any depth.
+      JSON.parse(text, (key, value) => {
+        if (key === "format" && typeof value === "string") formats.add(value);
+        return value;
+      });
+    }
+  });
+
+  // An approved pattern is one OCF uses. A pattern no schema uses any more
+  // should leave PATTERNS and DesignPatterns.md.
+  it("uses every approved pattern", () => {
+    expect([...used.keys()].sort()).toEqual(Object.keys(PATTERNS).sort());
+  });
+
+  // The same holds keyword by keyword. What is approved but unused is where
+  // a schema could do something no tool has ever read.
+  it("uses every approved keyword, apart from a stated few", () => {
+    expect(
+      [...approved].filter((keyword) => !held.has(keyword)).sort()
+    ).toEqual([...UNUSED].sort());
+  });
+
+  it("uses every approved format", () => {
+    expect([...formats].sort()).toEqual([...FORMATS].sort());
+  });
+});
+
+describe("DesignPatterns.md", () => {
+  it("has a section for every approved pattern", async () => {
+    const doc = (
+      await readFile("docs/explainers/DesignPatterns.md")
+    ).toString();
+    const headings = new Set(
+      [...doc.matchAll(/^#### (.+)$/gm)].map(([, title]) => title)
+    );
+    for (const title of Object.values(PATTERNS))
+      expect(headings).toContain(title);
+  });
+
+  it("lists every approved format", async () => {
+    const doc = (
+      await readFile("docs/explainers/DesignPatterns.md")
+    ).toString();
+    const [, list] = doc.match(/The formats in use are ([^.]+)\./) ?? [];
+    const listed = [...(list ?? "").matchAll(/`([^`]+)`/g)].map(([, f]) => f);
+    expect(listed.sort()).toEqual([...FORMATS].sort());
   });
 });
