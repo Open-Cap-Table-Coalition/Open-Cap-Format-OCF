@@ -5,6 +5,7 @@ import { getSchemaFilepaths } from "./Loaders.js";
 import {
   BUNDLE_PATTERNS,
   checkSchemaPatterns,
+  FORMATS,
   PATTERNS,
   type Pattern,
   type PatternOptions,
@@ -840,12 +841,18 @@ describe("bundled schemas", () => {
 
 describe("the /schema tree", () => {
   const used = new Map<Pattern, string>();
+  const formats = new Set<string>();
 
   beforeAll(async () => {
     for (const file of await getSchemaFilepaths(false)) {
-      const schema = JSON.parse((await readFile(file)).toString());
-      for (const { pattern } of checkSchemaPatterns(schema).uses)
+      const text = (await readFile(file)).toString();
+      for (const { pattern } of checkSchemaPatterns(JSON.parse(text)).uses)
         if (!used.has(pattern)) used.set(pattern, file);
+      // The reviver sees every key of the file, at any depth.
+      JSON.parse(text, (key, value) => {
+        if (key === "format" && typeof value === "string") formats.add(value);
+        return value;
+      });
     }
   });
 
@@ -853,6 +860,10 @@ describe("the /schema tree", () => {
   // should leave PATTERNS and DesignPatterns.md.
   it("uses every approved pattern", () => {
     expect([...used.keys()].sort()).toEqual(Object.keys(PATTERNS).sort());
+  });
+
+  it("uses every approved format", () => {
+    expect([...formats].sort()).toEqual([...FORMATS].sort());
   });
 });
 
@@ -869,5 +880,14 @@ describe("DesignPatterns.md", () => {
       ...Object.values(BUNDLE_PATTERNS),
     ])
       expect(headings).toContain(title);
+  });
+
+  it("lists every approved format", async () => {
+    const doc = (
+      await readFile("docs/explainers/DesignPatterns.md")
+    ).toString();
+    const [, list] = doc.match(/The formats in use are ([^.]+)\./) ?? [];
+    const listed = [...(list ?? "").matchAll(/`([^`]+)`/g)].map(([, f]) => f);
+    expect(listed.sort()).toEqual([...FORMATS].sort());
   });
 });
