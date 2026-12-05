@@ -112,11 +112,8 @@ export function catalog(schemas) {
     ])
   );
   const routes = new Map();
-  const rebaseExtension = (schema) =>
-    rebaseRefs(
-      schema,
-      files.get("OCF_MANIFEST_FILE").$id.replace(/files\/[^/]+$/, "")
-    );
+  const base = files.get("OCF_MANIFEST_FILE").$id.replace(/files\/[^/]+$/, "");
+  const rebaseExtension = (schema) => rebaseRefs(schema, base);
   for (const [fileType, schema] of files) {
     const items = schema.properties.items?.items;
     if (!items) continue;
@@ -157,9 +154,7 @@ export function catalog(schemas) {
       return JSON.stringify([schema ? "core" : "extension", kind, id]);
     },
     extensionRecords(schema) {
-      return extensionRecords(rebaseExtension(schema), registry, () =>
-        schemaCompiler(schemas)
-      );
+      return extensionRecords(rebaseExtension(schema), registry, base);
     },
     // Only the compiler for extension payloads sees the package's extension names.
     compileExtension(schema, extensionTypes = [], records) {
