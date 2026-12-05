@@ -568,6 +568,11 @@ validator, the documentation generator, the type generators and the CLI each hav
     the checker where it may appear, and add a section here with the same title. The tests fail
     until all three agree, and until a schema in `/schema` uses the pattern.
 
+A pattern that only an extension's schema may use goes in `BUNDLE_PATTERNS` instead, with its
+section under [Extension Schemas](#extension-schemas). No schema in `/schema` uses those, so add a
+test of the pattern to `SchemaPatterns.test.ts`, and of what the CLI reads from it to
+`packages/cli/test/extension-references.mjs`.
+
 ### Allowing Something New in an Existing Pattern
 
 Most changes are smaller than a new pattern: one more `format`, or one more keyword that a schema or
