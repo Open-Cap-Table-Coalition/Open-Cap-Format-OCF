@@ -179,7 +179,40 @@ describe("checkSchemaPatterns", () => {
 
   describe("object schemas", () => {
     it("declare properties", () => {
-      broken(object, (s) => delete s.properties, "", "properties");
+      expect(check({ type: "object", additionalProperties: false })).toEqual([
+        ": an object schema declares its properties",
+      ]);
+    });
+
+    it("require, forbid and select only the properties they list", () => {
+      const unlisted = (change: (s: Schema) => void, at: string) =>
+        broken(object, change, at, "nope is not one of this schema's");
+      unlisted((s) => s.required.push("nope"), "/required/2");
+      unlisted((s) => (s.dependencies.nope = ["name"]), "/dependencies/nope");
+      unlisted(
+        (s) => s.dependencies.email.push("nope"),
+        "/dependencies/email/1"
+      );
+      unlisted((s) => s.oneOf[0].required.push("nope"), "/oneOf/0/required/1");
+      unlisted(
+        (s) => s.oneOf[0].not.required.push("nope"),
+        "/oneOf/0/not/required/1"
+      );
+      unlisted(
+        (s) => (s.oneOf[1].properties.nope = { const: "x" }),
+        "/oneOf/1/properties/nope"
+      );
+      unlisted(
+        (s) => s.oneOf[1].anyOf[0].required.push("nope"),
+        "/oneOf/1/anyOf/0/required/1"
+      );
+      // A name that every JavaScript object has is still not a property.
+      broken(
+        object,
+        (s) => s.required.push("toString"),
+        "/required/2",
+        "toString is not one of"
+      );
     });
 
     it("are closed unless they are primitives", () => {
@@ -196,11 +229,28 @@ describe("checkSchemaPatterns", () => {
         "additionalProperties"
       );
       const primitive = object();
+      delete primitive.oneOf;
+      delete primitive.dependencies;
       expect(check(primitive, { open: true })).toEqual([
         expect.stringMatching(/^\/additionalProperties: .*primitive/),
       ]);
       delete primitive.additionalProperties;
       expect(check(primitive, { open: true })).toEqual([]);
+    });
+
+    // A tool that flattens a schema copies a primitive's properties and
+    // required fields into it, and would leave a rule behind.
+    it("hold no rule or dependency when they are primitives", () => {
+      const primitive = object();
+      delete primitive.additionalProperties;
+      primitive.anyOf = primitive.oneOf;
+      expect(check(primitive, { open: true })).toEqual(
+        ["/oneOf", "/anyOf", "/dependencies"].map((at) =>
+          expect.stringMatching(
+            new RegExp(`^${at}: a primitive holds properties and required`)
+          )
+        )
+      );
     });
 
     it("use no keyword outside the approved list", () => {
@@ -325,6 +375,31 @@ describe("checkSchemaPatterns", () => {
       );
     });
 
+    it("give a value a default of its own type", () => {
+      const wrong = (name: string, value: unknown, type: string) =>
+        broken(
+          object,
+          (s) => (s.properties[name].default = value),
+          `/properties/${name}/default`,
+          `must be ${type}`
+        );
+      wrong("name", 1, "a string");
+      wrong("count", "1", "an integer");
+      wrong("count", 1.5, "an integer");
+      wrong("active", "false", "a boolean");
+      wrong("active", null, "a boolean");
+    });
+
+    it("mark a deprecated value with true", () => {
+      for (const flag of ["true", "false", false, 1])
+        broken(
+          object,
+          (s) => (s.properties.old_name.deprecated = flag),
+          "/properties/old_name/deprecated",
+          "must be true"
+        );
+    });
+
     it("accept any integer as a minimum", () => {
       const schema = object();
       schema.properties.count.minimum = -5;
@@ -358,8 +433,30 @@ describe("checkSchemaPatterns", () => {
       property({ $ref: 5 }, "/properties/name/$ref");
     });
 
+    it("are named in lower case, with underscores", () => {
+      for (const name of [
+        "stockClass",
+        "Name",
+        "stock-class",
+        "",
+        "2nd",
+        "__proto__",
+      ]) {
+        const schema = JSON.parse(
+          JSON.stringify(object()).replace(
+            '"path":{',
+            JSON.stringify(name) + ":{"
+          )
+        );
+        expect(check(schema)).toContainEqual(
+          expect.stringMatching(/: a property name is lower case words/)
+        );
+      }
+    });
+
     it("hold a constant as a string", () => {
       property({ const: 5 }, "/properties/name/const", "string");
+      property({ const: "" }, "/properties/name/const", "not empty");
       property(
         { const: "A", type: "string" },
         "/properties/name/type",
@@ -454,6 +551,28 @@ describe("checkSchemaPatterns", () => {
       union({ oneOf: [{ type: "null" }] }, "/properties/owner/oneOf", "$ref");
     });
 
+    it("list each schema once", () => {
+      union(
+        { oneOf: [ref("types/A"), ref("types/B"), ref("types/A")] },
+        "/properties/owner/oneOf/2",
+        "types/A a second time"
+      );
+      broken(
+        object,
+        (s) => s.allOf.push(ref("primitives/Object")),
+        "/allOf/1",
+        "a second time"
+      );
+    });
+
+    it("use oneOf on a property", () => {
+      union(
+        { anyOf: [ref("types/A"), ref("types/B")] },
+        "/properties/owner/anyOf",
+        "a union on a property uses oneOf"
+      );
+    });
+
     it("use one of oneOf or anyOf, and nothing else", () => {
       union(
         { oneOf: [ref("types/A")], anyOf: [ref("types/B")] },
@@ -533,13 +652,32 @@ describe("checkSchemaPatterns", () => {
     it("list distinct strings", () => {
       broken(enumeration, (s) => (s.enum = ["A", 1]), "/enum", "distinct");
       broken(enumeration, (s) => (s.enum = []), "/enum", "distinct");
+      broken(enumeration, (s) => (s.enum = ["A", ""]), "/enum", "empty");
     });
 
     it("constrain a string type, with a pattern that compiles", () => {
-      expect(check({ title: "Code", type: "string" })).toEqual([
-        expect.stringMatching(/^: a string type constrains/),
-      ]);
+      // The documentation and the generated types tell a string type from
+      // free text by its pattern or format.
+      for (const lengths of [
+        {},
+        { minLength: 1 },
+        { minLength: 1, maxLength: 9 },
+      ])
+        expect(check({ title: "Code", type: "string", ...lengths })).toEqual([
+          expect.stringMatching(/^: a string type sets a pattern or a format/),
+        ]);
       broken(stringType, (s) => (s.pattern = "("), "/pattern", "regular");
+    });
+
+    it("leave room for a string between minLength and maxLength", () => {
+      broken(stringType, (s) => (s.minLength = 3), "", "minLength is greater");
+      broken(
+        object,
+        (s) =>
+          (s.properties.name = { type: "string", minLength: 2, maxLength: 1 }),
+        "/properties/name",
+        "minLength is greater"
+      );
     });
 
     it("use only string constraints", () => {
@@ -651,15 +789,50 @@ describe("checkSchemaPatterns", () => {
   });
 });
 
+// Keywords the patterns approve that no schema in /schema uses yet. Each is
+// here on purpose: the test below fails for an approved keyword that is
+// neither used nor listed, so nothing is approved by accident.
+const UNUSED = [
+  // Annotations go on any property, whatever it holds.
+  "a boolean value: title",
+  "a constant: $comment",
+  "a constant: title",
+  "a reference: title",
+  "a rename enum: $comment",
+  "a rename enum: title",
+  "a string value: $comment",
+  "a union: $comment",
+  "a union: title",
+  "an array: $comment",
+  "an integer value: $comment",
+  "an integer value: title",
+  // A default and a deprecation go on any value.
+  "a boolean value: deprecated",
+  "a string value: default",
+  "an integer value: default",
+  "an integer value: deprecated",
+  // A string value takes the constraints a string type takes.
+  "a string value: maxLength",
+  // A rule nested in a branch takes the keywords of a rule at the root.
+  "a rule branch: anyOf",
+  // Any schema with versions or a successor can be flagged.
+  "a string type: x-ocf-stability",
+];
+
 describe("the /schema tree", () => {
   const used = new Map<Pattern, string>();
   const formats = new Set<string>();
+  const approved = new Set<string>();
+  const held = new Set<string>();
 
   beforeAll(async () => {
     for (const file of await getSchemaFilepaths(false)) {
       const text = (await readFile(file)).toString();
-      for (const { pattern } of checkSchemaPatterns(JSON.parse(text)).uses)
+      const report = checkSchemaPatterns(JSON.parse(text));
+      for (const { pattern } of report.uses)
         if (!used.has(pattern)) used.set(pattern, file);
+      for (const keyword of report.keywords.approved) approved.add(keyword);
+      for (const keyword of report.keywords.used) held.add(keyword);
       // The reviver sees every key of the file, at any depth.
       JSON.parse(text, (key, value) => {
         if (key === "format" && typeof value === "string") formats.add(value);
@@ -672,6 +845,14 @@ describe("the /schema tree", () => {
   // should leave PATTERNS and DesignPatterns.md.
   it("uses every approved pattern", () => {
     expect([...used.keys()].sort()).toEqual(Object.keys(PATTERNS).sort());
+  });
+
+  // The same holds keyword by keyword. What is approved but unused is where
+  // a schema could do something no tool has ever read.
+  it("uses every approved keyword, apart from a stated few", () => {
+    expect(
+      [...approved].filter((keyword) => !held.has(keyword)).sort()
+    ).toEqual([...UNUSED].sort());
   });
 
   it("uses every approved format", () => {

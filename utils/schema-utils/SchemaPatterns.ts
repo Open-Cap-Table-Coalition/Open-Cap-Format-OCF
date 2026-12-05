@@ -71,6 +71,11 @@ export interface PatternReport {
   uses: PatternUse[];
   /** Every `$ref` the schema holds, in document order. */
   refs: { at: string; ref: string }[];
+  /**
+   * The keywords of the patterns the schema uses, each as "<pattern>: <keyword>":
+   * every one those patterns approve, and the ones this schema holds.
+   */
+  keywords: { approved: Set<string>; used: Set<string> };
 }
 
 export const isNode = (value: unknown): value is Node =>
@@ -89,6 +94,7 @@ export const pointer = (...keys: (string | number)[]): string =>
 const isDistinctStrings = (value: unknown): value is string[] =>
   isStringList(value) &&
   value.length > 0 &&
+  !value.includes("") &&
   new Set(value).size === value.length;
 const isRefList = (value: unknown) =>
   Array.isArray(value) && value.length > 0 && value.every(isBareRef);
@@ -99,6 +105,7 @@ const DRAFT = "http://json-schema.org/draft-07/schema";
 /** The values `format` may take. Both validators load them from ajv-formats. */
 export const FORMATS = ["date", "date-time", "email"];
 const CONDITIONALS = ["if", "then", "else"];
+const PROPERTY_NAME = /^[a-z][a-z0-9_]*$/;
 const KINDS =
   "an object schema (type object), an enum or a string type (type string), a rename wrapper (allOf, without a type) or a version dispatcher (anyOf of $refs)";
 const PROPERTIES =
@@ -141,6 +148,8 @@ export function checkSchemaPatterns(
   const violations: Violation[] = [];
   const uses: PatternUse[] = [];
   const refs: { at: string; ref: string }[] = [];
+  const approved = new Set<string>();
+  const used = new Set<string>();
   const report = (at: string, message: string) =>
     violations.push({ at, message });
   const use = (pattern: Pattern, at: string, node: Node) =>
@@ -180,9 +189,22 @@ export function checkSchemaPatterns(
       report(at, "must be a regular expression that compiles");
     }
   };
-  const names: Check = (value, at) => {
-    if (!isStringList(value) || new Set(value).size !== value.length)
-      report(at, "must be a list of distinct property names");
+  // A list of property names. A schema's rules and requirements can only
+  // name the properties it lists: a closed schema accepts no others, so a
+  // requirement on one could never be met.
+  const names =
+    (own: Node): Check =>
+    (value, at) => {
+      if (!isStringList(value) || new Set(value).size !== value.length)
+        return report(at, "must be a list of distinct property names");
+      value.forEach((name, i) => declared(own, name, at + pointer(i)));
+    };
+  const declared = (own: Node, name: string, at: string) => {
+    if (!Object.hasOwn(own, name))
+      report(
+        at,
+        `${name} is not one of this schema's properties; a schema requires, forbids and selects only properties it lists`
+      );
   };
   const reference: Check = (value, at) => {
     if (typeof value !== "string") report(at, "must be a string");
@@ -192,6 +214,22 @@ export function checkSchemaPatterns(
     if (!isBareRef(value)) return false;
     refs.push({ at, ref: value.$ref });
     return true;
+  };
+  // A list of $refs names each schema once. A schema listed twice in a oneOf
+  // can never match it.
+  const distinct = (list: unknown[], at: string) =>
+    list.forEach((entry, i) => {
+      if (
+        isBareRef(entry) &&
+        list.findIndex((e) => isBareRef(e) && e.$ref === entry.$ref) < i
+      )
+        report(at + pointer(i), `lists ${entry.$ref} a second time`);
+    });
+  // A minLength above the maxLength leaves no string that fits.
+  const lengths = (node: Node, at: string) => {
+    const { minLength: least, maxLength: most } = node;
+    if (Number.isInteger(least) && Number.isInteger(most) && least! > most!)
+      report(at, "minLength is greater than maxLength, so no string fits");
   };
 
   const NOTES = { title: text, description: text, $comment: text };
@@ -217,9 +255,14 @@ export function checkSchemaPatterns(
     what: string,
     allowed: { [keyword: string]: Check }
   ) {
+    for (const key of Object.keys(allowed)) approved.add(`${what}: ${key}`);
     for (const [key, value] of Object.entries(node)) {
-      if (Object.hasOwn(allowed, key)) allowed[key](value, at + pointer(key));
-      else report(at + pointer(key), unapproved(key, what, allowed));
+      if (!Object.hasOwn(allowed, key)) {
+        report(at + pointer(key), unapproved(key, what, allowed));
+        continue;
+      }
+      used.add(`${what}: ${key}`);
+      allowed[key](value, at + pointer(key));
     }
   }
   function unapproved(
@@ -267,16 +310,20 @@ export function checkSchemaPatterns(
           type: any,
           enum: (value, at) => {
             if (!isDistinctStrings(value))
-              report(at, "an enum lists one or more distinct strings");
+              report(
+                at,
+                "an enum lists one or more distinct strings, none of them empty"
+              );
           },
         });
       case "string-type":
         use("string-type", at, node);
-        if (!Object.keys(STRINGS).some((keyword) => keyword in node))
+        if (!("pattern" in node) && !("format" in node))
           report(
             at,
-            "a string type constrains the string with pattern, format, minLength or maxLength"
+            "a string type sets a pattern or a format; a string limited only in length is a value, on the property that holds it"
           );
+        lengths(node, at);
         return keywords(node, at, "a string type", {
           ...HEADER,
           ...STABILITY,
@@ -292,6 +339,7 @@ export function checkSchemaPatterns(
 
   function object(node: Node, at: string) {
     use("object", at, node);
+    const own = isNode(node.properties) ? node.properties : {};
     keywords(node, at, "an object schema", {
       ...HEADER,
       ...STABILITY,
@@ -304,25 +352,35 @@ export function checkSchemaPatterns(
           if (!bareRef(entry, at + pointer(i)))
             report(at + pointer(i), "an allOf entry must be a bare $ref");
         });
+        distinct(value, at);
       },
       properties: (value, at) => {
         if (!isNode(value)) return report(at, "must map names to properties");
-        for (const [name, entry] of Object.entries(value))
+        for (const [name, entry] of Object.entries(value)) {
+          if (!PROPERTY_NAME.test(name))
+            report(
+              at + pointer(name),
+              "a property name is lower case words joined by underscores, such as stock_class_id"
+            );
           property(entry, at + pointer(name), name);
+        }
       },
-      required: names,
+      required: names(own),
       additionalProperties: any,
-      oneOf: ruleOf(node),
-      anyOf: ruleOf(node),
+      oneOf: ruleOf(node, own),
+      anyOf: ruleOf(node, own),
       dependencies: (value, at) => {
         use("property-dependency", at, node);
         if (!isNode(value)) return report(at, "must map names to name lists");
-        for (const [name, entry] of Object.entries(value))
+        for (const [name, entry] of Object.entries(value)) {
+          declared(own, name, at + pointer(name));
           if (!isDistinctStrings(entry))
             report(
               at + pointer(name),
               "a dependency must be a list of property names; a schema here is a conditional"
             );
+          else names(own)(entry, at + pointer(name));
+        }
       },
     });
     if (!("properties" in node))
@@ -333,6 +391,14 @@ export function checkSchemaPatterns(
           at + pointer("additionalProperties"),
           "a primitive allows additional properties, so the schemas built from it can add theirs"
         );
+      // Tools that flatten a schema take a primitive's properties and its
+      // required list, and nothing else.
+      for (const key of ["oneOf", "anyOf", "dependencies"])
+        if (key in node)
+          report(
+            at + pointer(key),
+            "a primitive holds properties and required fields only; state a rule or a dependency in each schema built on it"
+          );
     } else if (node.additionalProperties !== false)
       report(at, "set additionalProperties to false");
   }
@@ -341,9 +407,9 @@ export function checkSchemaPatterns(
   // whole shapes, which is what a version dispatcher does, and a dispatcher
   // has no properties of its own.
   const ruleOf =
-    (node: Node): Check =>
+    (node: Node, own: Node): Check =>
     (value, at) => {
-      if (!isRefList(value)) return rule(node)(value, at);
+      if (!isRefList(value)) return rule(node, own)(value, at);
       (value as unknown[]).forEach((entry, i) =>
         bareRef(entry, at + pointer(i))
       );
@@ -422,20 +488,20 @@ export function checkSchemaPatterns(
 
   // ---- Rules ---------------------------------------------------------------
 
+  // `own` holds the properties of the schema the rule belongs to.
   const rule =
-    (node: Node): Check =>
+    (node: Node, own: Node): Check =>
     (value, at) => {
       use("rule", at, node);
       if (!Array.isArray(value) || value.length === 0)
         return report(at, "a rule has one or more branches");
-      value.forEach((branch, i) => ruleBranch(branch, at + pointer(i)));
+      value.forEach((branch, i) => ruleBranch(branch, at + pointer(i), own));
     };
-  function ruleBranch(branch: unknown, at: string) {
+  function ruleBranch(branch: unknown, at: string, own: Node) {
     if (!isNode(branch)) return report(at, "a rule branch is an object");
     keywords(branch, at, "a rule branch", {
       $comment: text,
-      description: text,
-      required: names,
+      required: names(own),
       not: (value, at) => {
         if (
           !isNode(value) ||
@@ -443,10 +509,12 @@ export function checkSchemaPatterns(
           !isDistinctStrings(value.required)
         )
           report(at, "not holds only required, to forbid fields");
+        else names(own)(value.required, at + pointer("required"));
       },
       properties: (value, at) => {
         if (!isNode(value)) return report(at, "must map names to selectors");
-        for (const [name, selector] of Object.entries(value))
+        for (const [name, selector] of Object.entries(value)) {
+          declared(own, name, at + pointer(name));
           if (
             !isNode(selector) ||
             Object.keys(selector).length !== 1 ||
@@ -456,15 +524,12 @@ export function checkSchemaPatterns(
               at + pointer(name),
               "a rule selects a value with a string or boolean const, and nothing else; it never defines a property or changes a type"
             );
+        }
       },
-      oneOf: rule(branch),
-      anyOf: rule(branch),
+      oneOf: rule(branch, own),
+      anyOf: rule(branch, own),
     });
-    if (
-      Object.keys(branch).every((key) =>
-        ["$comment", "description"].includes(key)
-      )
-    )
+    if (Object.keys(branch).every((key) => key === "$comment"))
       report(at, "a rule branch must require, forbid or select something");
   }
 
@@ -488,8 +553,8 @@ export function checkSchemaPatterns(
       use("constant", at, node);
       return keywords(node, at, "a constant", {
         const: (value, at) => {
-          if (typeof value !== "string")
-            report(at, "a constant holds a string");
+          if (typeof value !== "string" || !value)
+            report(at, "a constant holds a string that is not empty");
         },
         ...NOTES,
       });
@@ -504,7 +569,7 @@ export function checkSchemaPatterns(
               "an enum in a property lists the names of a renamed schema, on object_type or file_type only; a list of allowed values is an enum schema of its own, referenced with $ref"
             );
           else if (!isDistinctStrings(value))
-            report(at, "enum must list distinct strings");
+            report(at, "enum must list distinct strings, none of them empty");
         },
         ...NOTES,
       });
@@ -528,19 +593,26 @@ export function checkSchemaPatterns(
       node.type === "boolean"
     ) {
       use("value", at, node);
-      return keywords(
-        node,
-        at,
-        `${node.type === "integer" ? "an" : "a"} ${node.type} value`,
-        {
-          type: any,
-          ...(node.type === "string" ? STRINGS : {}),
-          ...(node.type === "integer" ? { minimum: integer } : {}),
-          ...NOTES,
-          default: any,
-          deprecated: any,
-        }
-      );
+      const what = `${node.type === "integer" ? "an" : "a"} ${node.type} value`;
+      lengths(node, at);
+      const fits =
+        node.type === "integer"
+          ? Number.isInteger
+          : (value: unknown) => typeof value === node.type;
+      return keywords(node, at, what, {
+        type: any,
+        ...(node.type === "string" ? STRINGS : {}),
+        ...(node.type === "integer" ? { minimum: integer } : {}),
+        ...NOTES,
+        default: (value, at) => {
+          if (!fits(value))
+            report(
+              at,
+              `must be ${what.slice(0, -" value".length)}, as the property is`
+            );
+        },
+        deprecated: exactly(true),
+      });
     }
     if (misplaced(node, at)) return;
     report(
@@ -580,6 +652,13 @@ export function checkSchemaPatterns(
     use("union", at, node);
     if ("oneOf" in node && "anyOf" in node)
       return report(at, "a union uses one of oneOf or anyOf");
+    // A property holds one value, so it matches exactly one branch. The items
+    // of an array may use either keyword.
+    if (nullable && "anyOf" in node)
+      return report(
+        at + pointer("anyOf"),
+        "a union on a property uses oneOf: the value is exactly one of the schemas listed"
+      );
     const branches: Check = (value, at) => {
       const list = Array.isArray(value) ? value : [];
       const isNull = (branch: unknown) =>
@@ -597,6 +676,7 @@ export function checkSchemaPatterns(
           );
       });
       if (list.every(isNull)) report(at, "a union lists one or more $refs");
+      distinct(list, at);
     };
     keywords(node, at, "a union", {
       oneOf: branches,
@@ -606,5 +686,5 @@ export function checkSchemaPatterns(
   }
 
   schemaAt(schema, "");
-  return { violations, uses, refs };
+  return { violations, uses, refs, keywords: { approved, used } };
 }
