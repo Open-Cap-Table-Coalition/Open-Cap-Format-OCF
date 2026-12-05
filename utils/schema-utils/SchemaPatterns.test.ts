@@ -133,15 +133,25 @@ describe("checkSchemaPatterns", () => {
       uses.filter((use) => use.pattern === pattern).map((use) => use.at);
     expect(at("object")).toEqual([""]);
     expect(at("inheritance")).toEqual(["/allOf"]);
+    expect(at("inherited-property")).toEqual(["/properties/id"]);
+    expect(at("constant")).toEqual(["/properties/object_type"]);
+    expect(at("union")).toEqual([
+      "/properties/events/items",
+      "/properties/owner",
+    ]);
     expect(at("rule")).toEqual(["/oneOf", "/oneOf/1/anyOf"]);
   });
 
   it("lists every $ref", () => {
     expect(checkSchemaPatterns(object()).refs).toEqual(
-      [["/allOf/0", "primitives/Object"]].map(([at, name]) => ({
-        at,
-        ref: "https://example.test/" + name,
-      }))
+      [
+        ["/allOf/0", "primitives/Object"],
+        ["/properties/kind", "enums/Kind"],
+        ["/properties/parts/items", "types/Part"],
+        ["/properties/events/items/anyOf/0", "types/A"],
+        ["/properties/events/items/anyOf/1", "types/B"],
+        ["/properties/owner/oneOf/0", "types/A"],
+      ].map(([at, name]) => ({ at, ref: "https://example.test/" + name }))
     );
   });
 
@@ -289,6 +299,304 @@ describe("checkSchemaPatterns", () => {
       );
       broken(object, (s) => (s.allOf = []), "/allOf", "bare $ref");
     });
+
+    it("is only used at the root of a schema", () => {
+      broken(
+        object,
+        (s) => (s.properties.name = { allOf: [ref("types/A")] }),
+        "/properties/name/allOf",
+        "root"
+      );
+    });
+  });
+
+  describe("properties", () => {
+    const property = (value: unknown, at: string, ...parts: string[]) =>
+      broken(object, (s) => (s.properties.name = value), at, ...parts);
+
+    it("are one of the approved kinds", () => {
+      property({ description: "No type." }, "/properties/name", "$ref");
+      property(true, "/properties/name");
+    });
+
+    it("define an object as its own schema", () => {
+      property({ type: "object" }, "/properties/name", "own schema");
+      property(
+        { type: "object", properties: { a: { type: "string" } } },
+        "/properties/name",
+        "own schema"
+      );
+      property(
+        { properties: { a: { type: "string" } } },
+        "/properties/name",
+        "own schema"
+      );
+    });
+
+    it("use string, integer and boolean values only", () => {
+      property({ type: "number" }, "/properties/name", "Numeric");
+      property({ type: "null" }, "/properties/name");
+      property({ type: ["string", "null"] }, "/properties/name");
+    });
+
+    it("constrain a value only with the keywords of its type", () => {
+      property(
+        { type: "string", minimum: 1 },
+        "/properties/name/minimum",
+        "string"
+      );
+      property(
+        { type: "integer", pattern: "^1$" },
+        "/properties/name/pattern",
+        "integer"
+      );
+      property(
+        { type: "integer", maximum: 5 },
+        "/properties/name/maximum",
+        "integer"
+      );
+      property(
+        { type: "boolean", minLength: 1 },
+        "/properties/name/minLength",
+        "boolean"
+      );
+      property(
+        { type: "string", format: "uri" },
+        "/properties/name/format",
+        "date-time"
+      );
+      property(
+        { type: "string", enum: ["A"] },
+        "/properties/name/enum",
+        "enum"
+      );
+    });
+
+    it("give a value a default of its own type", () => {
+      const wrong = (name: string, value: unknown, type: string) =>
+        broken(
+          object,
+          (s) => (s.properties[name].default = value),
+          `/properties/${name}/default`,
+          `must be ${type}`
+        );
+      wrong("name", 1, "a string");
+      wrong("count", "1", "an integer");
+      wrong("count", 1.5, "an integer");
+      wrong("active", "false", "a boolean");
+      wrong("active", null, "a boolean");
+    });
+
+    it("mark a deprecated value with true", () => {
+      for (const flag of ["true", "false", false, 1])
+        broken(
+          object,
+          (s) => (s.properties.old_name.deprecated = flag),
+          "/properties/old_name/deprecated",
+          "must be true"
+        );
+    });
+
+    it("accept any integer as a minimum", () => {
+      const schema = object();
+      schema.properties.count.minimum = -5;
+      expect(check(schema)).toEqual([]);
+      property(
+        { type: "integer", minimum: 0.5 },
+        "/properties/name/minimum",
+        "integer"
+      );
+    });
+
+    it("do not use if, then, else or not", () => {
+      property(
+        { type: "string", else: { minLength: 1 } },
+        "/properties/name/else",
+        "if/then/else"
+      );
+      property(
+        { type: "string", not: { const: "" } },
+        "/properties/name/not",
+        "rule"
+      );
+    });
+
+    it("leave a reference bare apart from annotations", () => {
+      property(
+        { $ref: "https://example.test/types/A", minLength: 1 },
+        "/properties/name/minLength",
+        "reference"
+      );
+      property({ $ref: 5 }, "/properties/name/$ref");
+    });
+
+    it("are named in lower case, with underscores", () => {
+      for (const name of [
+        "stockClass",
+        "Name",
+        "stock-class",
+        "",
+        "2nd",
+        "__proto__",
+      ]) {
+        const schema = JSON.parse(
+          JSON.stringify(object()).replace(
+            '"path":{',
+            JSON.stringify(name) + ":{"
+          )
+        );
+        expect(check(schema)).toContainEqual(
+          expect.stringMatching(/: a property name is lower case words/)
+        );
+      }
+    });
+
+    it("hold a constant as a string", () => {
+      property({ const: 5 }, "/properties/name/const", "string");
+      property({ const: "" }, "/properties/name/const", "not empty");
+      property(
+        { const: "A", type: "string" },
+        "/properties/name/type",
+        "constant"
+      );
+    });
+
+    it("use an enum only for the names of a renamed schema", () => {
+      property({ enum: ["A", "B"] }, "/properties/name/enum", "object_type");
+      // Only an object is renamed, with a rename wrapper.
+      broken(
+        object,
+        (s) => (s.properties.file_type = { enum: ["OLD_FILE", "FILE"] }),
+        "/properties/file_type/enum",
+        "object_type only"
+      );
+      broken(
+        renamed,
+        (s) => (s.properties.object_type.enum = ["A", "A"]),
+        "/properties/object_type/enum",
+        "distinct"
+      );
+      broken(
+        renamed,
+        (s) => (s.properties.object_type.const = "THING"),
+        "/properties/object_type",
+        "exactly one of const or enum"
+      );
+    });
+  });
+
+  describe("arrays", () => {
+    const array = (value: Schema, at: string, ...parts: string[]) =>
+      broken(object, (s) => (s.properties.tags = value), at, ...parts);
+
+    it("declare their items", () => {
+      array({ type: "array" }, "/properties/tags", "items");
+    });
+
+    it("hold strings, a referenced schema, or a union of them", () => {
+      for (const items of [
+        {},
+        { type: "object" },
+        { type: "integer" },
+        { type: "object", properties: { id: { type: "string" } } },
+        { type: "array", items: { type: "string" } },
+      ])
+        array({ type: "array", items }, "/properties/tags/items", "$ref");
+      array(
+        { type: "array", items: { type: "string", minLength: 1 } },
+        "/properties/tags/items/minLength"
+      );
+      array(
+        { type: "array", items: [{ type: "string" }] },
+        "/properties/tags/items"
+      );
+      array(
+        { type: "array", items: { oneOf: [ref("types/A"), { type: "null" }] } },
+        "/properties/tags/items/oneOf/1",
+        "bare $ref"
+      );
+    });
+
+    it("use only minItems and uniqueItems as constraints", () => {
+      const items = { type: "string" };
+      array(
+        { type: "array", items, maxItems: 2 },
+        "/properties/tags/maxItems",
+        "array"
+      );
+      array({ type: "array", items, minItems: 0 }, "/properties/tags/minItems");
+      array(
+        { type: "array", items, uniqueItems: false },
+        "/properties/tags/uniqueItems"
+      );
+      array(
+        { type: "array", items, contains: { const: "A" } },
+        "/properties/tags/contains"
+      );
+    });
+  });
+
+  describe("unions", () => {
+    const union = (value: Schema, at: string, ...parts: string[]) =>
+      broken(object, (s) => (s.properties.owner = value), at, ...parts);
+
+    it("list bare $refs, and may accept null", () => {
+      union(
+        { oneOf: [ref("types/A"), { type: "string" }] },
+        "/properties/owner/oneOf/1",
+        "bare $ref"
+      );
+      union(
+        { oneOf: [{ ...ref("types/A"), description: "A." }] },
+        "/properties/owner/oneOf/0",
+        "bare $ref"
+      );
+      union({ oneOf: [] }, "/properties/owner/oneOf", "$ref");
+      union({ oneOf: [{ type: "null" }] }, "/properties/owner/oneOf", "$ref");
+    });
+
+    it("list each schema once", () => {
+      union(
+        { oneOf: [ref("types/A"), ref("types/B"), ref("types/A")] },
+        "/properties/owner/oneOf/2",
+        "types/A a second time"
+      );
+      broken(
+        object,
+        (s) => s.allOf.push(ref("primitives/Object")),
+        "/allOf/1",
+        "a second time"
+      );
+    });
+
+    it("rejects repeated null branches", () => {
+      union(
+        { oneOf: [ref("types/A"), { type: "null" }, { type: "null" }] },
+        "/properties/owner/oneOf/2",
+        "same branch a second time"
+      );
+    });
+
+    it("use oneOf on a property", () => {
+      union(
+        { anyOf: [ref("types/A"), ref("types/B")] },
+        "/properties/owner/anyOf",
+        "a union on a property uses oneOf"
+      );
+    });
+
+    it("use one of oneOf or anyOf, and nothing else", () => {
+      union(
+        { oneOf: [ref("types/A")], anyOf: [ref("types/B")] },
+        "/properties/owner",
+        "one of"
+      );
+      union(
+        { oneOf: [ref("types/A")], type: "object" },
+        "/properties/owner/type",
+        "union"
+      );
+    });
   });
 
   describe("rules", () => {
@@ -399,6 +707,15 @@ describe("checkSchemaPatterns", () => {
         "if/then/else"
       );
     });
+
+    it("sit at the root of an object schema", () => {
+      broken(
+        object,
+        (s) => (s.properties.name = { oneOf: [{ required: ["a"] }] }),
+        "/properties/name/oneOf/0",
+        "root"
+      );
+    });
   });
 
   describe("property dependencies", () => {
@@ -435,6 +752,13 @@ describe("checkSchemaPatterns", () => {
 
     it("leave room for a string between minLength and maxLength", () => {
       broken(stringType, (s) => (s.minLength = 3), "", "minLength is greater");
+      broken(
+        object,
+        (s) =>
+          (s.properties.name = { type: "string", minLength: 2, maxLength: 1 }),
+        "/properties/name",
+        "minLength is greater"
+      );
     });
 
     it("use only string constraints", () => {
