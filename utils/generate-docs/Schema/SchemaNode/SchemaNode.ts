@@ -162,15 +162,21 @@ export default abstract class SchemaNode {
 
   markdownTableDescription = () => this.description().replace(/\n/g, "</br>");
 
+  /**
+   * Escape a value that goes into one cell of a Markdown table row: an
+   * unescaped `|` would end the cell and add a column to the row (#641).
+   */
+  protected markdownTableCell = (cell: string) => cell.replace(/\|/g, "\\|");
+
   markdownPropertiesTable = (
     forOutputPath: string = this.outputFileAbsolutePath()
   ) =>
     markdownTable([
       ["Property", "Type", "Description", "Required"],
       ...this.properties().map((property) => [
-        property.id(),
-        property.markdownTableType(forOutputPath),
-        property.markdownTableDescription(),
+        this.markdownTableCell(property.id()),
+        this.markdownTableCell(property.markdownTableType(forOutputPath)),
+        this.markdownTableCell(property.markdownTableDescription()),
         this.required().includes(property.id()) ? "`REQUIRED`" : "-",
       ]),
     ]);
