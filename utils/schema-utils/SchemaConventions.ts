@@ -40,6 +40,10 @@ export interface SchemaDoc {
   node: Node;
   /** A primitive is open, and is the only thing an object schema inherits from. */
   primitive: boolean;
+  /** Set when the schema is the root of a bundle, or one of its definitions. */
+  bundle?: "root" | "definition";
+  /** Set when a dispatcher outside the set lists the schema as a version. */
+  version?: boolean;
 }
 export interface SchemaSet {
   /** The schemas to check. */
@@ -128,7 +132,10 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   // ---- Each schema by itself ----------------------------------------------
 
   for (const doc of set.docs) {
-    const found = checkSchemaPatterns(doc.node, { open: doc.primitive });
+    const found = checkSchemaPatterns(doc.node, {
+      open: doc.primitive,
+      bundle: doc.bundle,
+    });
     for (const { at, message } of found.violations) report(doc, at, message);
     for (const use of found.uses) uses.push({ ...use, doc });
     for (const { at, ref } of found.refs) {
@@ -295,7 +302,15 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   for (const { doc, at, target } of refs) {
     const lists = /^\/(anyOf|oneOf)\/\d+$/.test(at);
     const dispatchers = listedBy.get(target) ?? [];
-    if (dispatchers.length && !(lists && dispatchers.includes(doc)))
+    if (target.version)
+      report(
+        doc,
+        at,
+        `${locate(
+          target
+        )} is a version; reference its dispatcher, which stays in place as versions are added and withdrawn`
+      );
+    else if (dispatchers.length && !(lists && dispatchers.includes(doc)))
       report(
         doc,
         at,

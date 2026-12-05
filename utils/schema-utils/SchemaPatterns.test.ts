@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 
 import { getSchemaFilepaths } from "./Loaders.js";
 import {
+  BUNDLE_PATTERNS,
   checkSchemaPatterns,
   FORMATS,
   PATTERNS,
@@ -789,6 +790,192 @@ describe("checkSchemaPatterns", () => {
   });
 });
 
+// An extension keeps its schemas in one file. The same list applies, with two
+// patterns that only a bundled schema uses.
+describe("bundled schemas", () => {
+  const OBJECT_REFERENCE =
+    "https://example.test/types/ObjectReference.schema.json";
+  const narrowed = (name = "TX_STOCK_TRANSFER"): Schema => ({
+    allOf: [
+      { $ref: OBJECT_REFERENCE },
+      {
+        type: "object",
+        properties: { object_type: { const: name } },
+        required: ["object_type"],
+      },
+    ],
+  });
+  const bundle = (): Schema => ({
+    $schema: "http://json-schema.org/draft-07/schema",
+    $id: "https://example.test/profiles/ocf.example/1.0.0/schema.json",
+    title: "Example",
+    type: "object",
+    properties: {
+      reasons: { type: "array", items: { $ref: "#/definitions/Reason" } },
+      targets: { type: "array", items: narrowed() },
+    },
+    required: ["reasons"],
+    additionalProperties: false,
+    definitions: {
+      Reason: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          target: { ...narrowed(), description: "The transfer." },
+          reason: { $ref: "#/definitions/ReasonType" },
+        },
+        required: ["id", "target"],
+        additionalProperties: false,
+      },
+      ReasonType: { type: "string", enum: ["SALE", "GIFT"] },
+    },
+  });
+  const root = (schema: Schema) => check(schema, { bundle: "root" });
+  const definition = (schema: Schema) =>
+    check(schema, { bundle: "definition" });
+
+  it("accept the core patterns, definitions and narrowed references", () => {
+    const schema = bundle();
+    const { violations, uses, refs } = checkSchemaPatterns(schema, {
+      bundle: "root",
+    });
+    expect(violations).toEqual([]);
+    expect(uses.filter(({ pattern }) => pattern in BUNDLE_PATTERNS)).toEqual([
+      { pattern: "bundled-definitions", at: "/definitions", node: schema },
+      {
+        pattern: "narrowed-reference",
+        at: "/properties/targets/items",
+        node: schema.properties.targets.items,
+      },
+    ]);
+    expect(refs.map(({ ref }) => ref)).toEqual([
+      "#/definitions/Reason",
+      OBJECT_REFERENCE,
+    ]);
+    for (const entry of Object.values(schema.definitions))
+      expect(definition(entry as Schema)).toEqual([]);
+    expect(
+      checkSchemaPatterns(schema.definitions.Reason, { bundle: "definition" })
+        .uses
+    ).toContainEqual(
+      expect.objectContaining({
+        pattern: "narrowed-reference",
+        at: "/properties/target",
+      })
+    );
+  });
+
+  it("are the only schemas that use them", () => {
+    expect(check(bundle())).toEqual([
+      expect.stringMatching(/^\/properties\/targets\/items\/allOf: .*root/),
+      expect.stringMatching(/^\/definitions: /),
+    ]);
+  });
+
+  it("keep definitions at the root of the file, one schema each", () => {
+    const schema = bundle();
+    schema.definitions.Reason.definitions = { Inner: { type: "string" } };
+    expect(definition(schema.definitions.Reason)).toEqual([
+      expect.stringMatching(/^\/definitions: /),
+    ]);
+    expect(definition({ ...schema.definitions.ReasonType, $id: "x" })).toEqual([
+      expect.stringMatching(/^\/\$id: /),
+    ]);
+    schema.definitions = { Reason: [] };
+    expect(root(schema)).toEqual([
+      expect.stringMatching(/^\/definitions\/Reason: .*schema/),
+    ]);
+    schema.definitions = { "a/b": { type: "string", enum: ["A"] } };
+    expect(root(schema)).toEqual([
+      expect.stringMatching(/^\/definitions\/a~1b: .*name uses only/),
+    ]);
+    schema.$defs = schema.definitions;
+    delete schema.definitions;
+    expect(root(schema)).toEqual([expect.stringMatching(/^\/\$defs: /)]);
+  });
+
+  it("still define objects and enums as schemas of their own", () => {
+    const schema = bundle();
+    schema.properties.reasons.items = schema.definitions.Reason;
+    expect(root(schema)).toEqual([
+      expect.stringMatching(/^\/properties\/reasons\/items: .*own schema/),
+    ]);
+    const reason = bundle().definitions.Reason;
+    reason.properties.reason = { type: "string", enum: ["SALE"] };
+    expect(definition(reason)).toEqual([
+      expect.stringMatching(/^\/properties\/reason\/enum: .*enum schema/),
+    ]);
+  });
+
+  describe("narrowed references", () => {
+    const target = (change: (node: Schema) => void) => {
+      const reason = bundle().definitions.Reason;
+      change(reason.properties.target);
+      return definition(reason);
+    };
+    const at = (pointer: string, ...parts: string[]) =>
+      expect.stringMatching(
+        new RegExp("^/properties/target" + pointer + ": .*" + parts.join(".*"))
+      );
+
+    it("narrow an ObjectReference to one object type", () => {
+      expect(
+        target((node) => (node.allOf[0].$ref = "https://example.test/types/A"))
+      ).toEqual([at("/allOf/0", "ObjectReference")]);
+      expect(
+        target((node) => (node.allOf[1].properties.object_id = { const: "1" }))
+      ).toEqual([at("/allOf/1", "object_type")]);
+      expect(
+        target((node) => (node.allOf[1].properties.object_type = {}))
+      ).toEqual([at("/allOf/1", "const")]);
+      expect(
+        target(
+          (node) =>
+            (node.allOf[1].properties.object_type = { enum: ["A", "B"] })
+        )
+      ).toEqual([at("/allOf/1", "const")]);
+      expect(
+        target(
+          (node) =>
+            (node.allOf[1].properties.object_type = { anyOf: [{ const: "A" }] })
+        )
+      ).toEqual([at("/allOf/1", "const")]);
+      expect(target((node) => (node.allOf[1].required = ["id"]))).toEqual([
+        at("/allOf/1", "object_type"),
+      ]);
+      expect(target((node) => (node.allOf[1].anyOf = []))).toEqual([
+        at("/allOf/1", "object_type"),
+      ]);
+    });
+
+    it("have exactly the two entries", () => {
+      expect(target((node) => node.allOf.pop())).toEqual([
+        at("/allOf", "ObjectReference"),
+      ]);
+      expect(target((node) => node.allOf.push({ required: ["x"] }))).toEqual([
+        at("/allOf", "ObjectReference"),
+      ]);
+    });
+
+    it("add nothing but annotations", () => {
+      expect(target((node) => (node.properties = {}))).toEqual([
+        at("/properties", "narrowed reference"),
+      ]);
+      expect(target((node) => (node.anyOf = [{ required: ["a"] }]))).toEqual([
+        at("/anyOf", "narrowed reference"),
+      ]);
+    });
+
+    it("leave the fragment optional parts out or as written", () => {
+      expect(
+        target((node) => {
+          delete node.allOf[1].type;
+          delete node.allOf[1].required;
+        })
+      ).toEqual([]);
+    });
+  });
+});
 // Keywords the patterns approve that no schema in /schema uses yet. Each is
 // here on purpose: the test below fails for an approved keyword that is
 // neither used nor listed, so nothing is approved by accident.
@@ -868,7 +1055,10 @@ describe("DesignPatterns.md", () => {
     const headings = new Set(
       [...doc.matchAll(/^#### (.+)$/gm)].map(([, title]) => title)
     );
-    for (const title of Object.values(PATTERNS))
+    for (const title of [
+      ...Object.values(PATTERNS),
+      ...Object.values(BUNDLE_PATTERNS),
+    ])
       expect(headings).toContain(title);
   });
 

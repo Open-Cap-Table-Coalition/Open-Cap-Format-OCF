@@ -89,7 +89,8 @@ Two files enforce the list, and a schema that breaks it fails CI:
 
 Their tests run both against every file in `/schema`, and against what `--experimental none` and
 `--experimental unstable` build from it. They also check that `/schema` still uses every pattern and
-every keyword a pattern approves, and that every pattern has a section here.
+every keyword a pattern approves, and that every pattern has a section here. The `ocf` CLI applies
+the same list to the schemas of registered extensions; see [Extension Schemas](#extension-schemas).
 
 The list covers what OCF adds to JSON Schema. Whether a file is valid JSON Schema at all, such as a
 `title` that is a string or a keyword that exists, is checked when CI compiles the schemas with AJV.
@@ -153,7 +154,7 @@ These come up often. Each has an approved way to say the same thing.
 | `not` on a property                                                     | A [rule](#rule), where `not` forbids fields                                                   |
 | A `oneOf` or `anyOf` of whole shapes on a schema that has `properties`  | A [version dispatcher](#version-dispatcher) per record. A file is never versioned as a whole. |
 | A `oneOf` or `anyOf` branch that defines a property or its `items`      | Define the property once, in the schema's own `properties`                                    |
-| `definitions` or `$defs`                                                | One schema per file                                                                           |
+| `definitions` or `$defs` in `/schema`                                   | One schema per file. Only an extension [bundles its schemas](#bundled-definitions).           |
 | A `$ref` to a version file, such as `.../versions/Terms.v1.schema.json` | A [reference](#reference) to the dispatcher, whose `$id` stays when versions change           |
 | A `$ref` to a rename wrapper                                            | A [reference](#reference) to the schema it wraps                                              |
 | An object held inside another object, or inside a type                  | A string that holds the object's `id`. Only a file schema holds objects.                      |
@@ -544,6 +545,95 @@ schema:
 
 On an `ObjectReference`, `object_type` names the type of the object that `object_id` identifies.
 
+### Extension Schemas
+
+An extension's schema follows the same patterns as `/schema`, so a record means the same thing
+wherever it is defined and every tool reads it the same way. `ocf validate --include-extensions`
+checks each registered extension schema against this list before it reads any data.
+[OCIP-0001](https://github.com/Open-Cap-Table-Coalition/OCF-Extensions-DRAFT/blob/main/OCIP/proposals/0001-ocf-extension-architecture.md)
+governs extensions; this section covers only how their schemas are written.
+
+An extension differs from `/schema` in one way: it publishes a single file. Two patterns exist for
+that, and only an extension's schema uses them. The rules about `/schema`'s folders, file names and
+file headers do not apply to it. Every other rule does, including the ones about what a `$ref` may
+point to:
+
+-   An extension holds core types and enums, and inherits from core primitives. It points to a core
+    object with an `ObjectReference`, and never holds one.
+-   It references a versioned core schema by its dispatcher's `$id`, never by a version file.
+-   A record built on the core `Object` primitive declares its own `object_type` name. The CLI
+    validates extension payloads against an `ObjectType` enum that also lists the names the
+    package's extensions declare, so that name counts as a value of the enum.
+
+#### Bundled definitions
+
+An extension keeps all of its schemas in one file. The root schema describes the payload, and
+`definitions` at the root holds the rest, one schema per entry.
+
+```json
+{
+    "$id": ".../profiles/ocf.transfer-reason/1.0.0/schema.json",
+    "type": "object",
+    "properties": {
+        "transfer_reasons": { "type": "array", "items": { "$ref": "#/definitions/TransferReason" } }
+    },
+    "required": ["transfer_reasons"],
+    "additionalProperties": false,
+    "definitions": {
+        "TransferReason": {
+            "type": "object",
+            "properties": {
+                "id": { "type": "string" },
+                "reason": { "$ref": "#/definitions/Reason" }
+            },
+            "required": ["id", "reason"],
+            "additionalProperties": false
+        },
+        "Reason": { "type": "string", "enum": ["SALE", "GIFT"] }
+    }
+}
+```
+
+-   Each entry of `definitions` is what a file is in `/schema`: an [object schema](#object-schema),
+    an [enum](#enum), a [string type](#string-type), a [rename wrapper](#rename-wrapper) or a
+    [version dispatcher](#version-dispatcher). The same rules apply to it. An entry has no `$id` or
+    `$schema`, and no `definitions` of its own.
+-   A `$ref` names an entry as `#/definitions/<Name>`, or a schema of `/schema` by its `$id`. An
+    entry's name uses only letters, digits, underscores, hyphens and full stops, so it reads the
+    same in a JSON pointer and in a URL.
+-   Every object schema in an extension is closed. It may [inherit](#inheritance) from the
+    primitives of `/schema`, such as `Object`.
+-   The root schema is an object schema, or a version dispatcher over one record. Use `definitions`
+    wherever `/schema` would use another file: for each record, each enum, and each version of a
+    record.
+
+#### Narrowed reference
+
+A narrowed reference is an `ObjectReference` that says which type of object it points to.
+
+```json
+"target": {
+    "allOf": [
+        { "$ref": ".../types/ObjectReference.schema.json" },
+        {
+            "type": "object",
+            "properties": { "object_type": { "const": "TX_STOCK_TRANSFER" } },
+            "required": ["object_type"]
+        }
+    ]
+}
+```
+
+-   It is an `allOf` of exactly two entries: a `$ref` to `ObjectReference`, and a schema that fixes
+    `object_type` to one name with `const`. The second entry may also carry `"type": "object"` and
+    `"required": ["object_type"]`, and nothing else.
+-   It appears as a property or as an array's `items`.
+-   Use it when a field must point at one type of object. Naming the type this way is how a schema
+    declares that it depends on the extension that defines the type. Leave the reference as a plain
+    `$ref` to `ObjectReference` when it may point at any object.
+-   This is the only way to narrow a reference. `/schema` does not narrow references, so it does not
+    use this pattern.
+
 ### Adding a Pattern
 
 The list is meant to change rarely. A new pattern affects every tool that reads OCF schemas: the
@@ -554,6 +644,11 @@ validator, the documentation generator, the type generators and the CLI each hav
 3.  Once approved, add the pattern to `PATTERNS` in `utils/schema-utils/SchemaPatterns.ts`, teach
     the checker where it may appear, and add a section here with the same title. The tests fail
     until all three agree, and until a schema in `/schema` uses the pattern.
+
+A pattern that only an extension's schema may use goes in `BUNDLE_PATTERNS` instead, with its
+section under [Extension Schemas](#extension-schemas). No schema in `/schema` uses those, so add a
+test of the pattern to `SchemaPatterns.test.ts`, and of what the CLI reads from it to
+`packages/cli/test/extension-references.mjs`.
 
 ### Allowing Something New in an Existing Pattern
 
