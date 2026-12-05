@@ -44,6 +44,16 @@ const object = (): Schema => ({
     uri: { type: "string" },
   },
   required: ["id", "object_type"],
+  oneOf: [
+    { required: ["path"], not: { required: ["uri"] } },
+    {
+      $comment: "A named thing has a count.",
+      properties: { name: { const: "counted" }, active: { const: true } },
+      required: ["count"],
+      anyOf: [{ required: ["uri"] }, { not: { required: ["path", "uri"] } }],
+    },
+  ],
+  dependencies: { email: ["name"] },
   additionalProperties: false,
 });
 const enumeration = (): Schema => ({
@@ -57,6 +67,21 @@ const stringType = (): Schema => ({
   pattern: "^[A-Z]{2}$",
   minLength: 2,
   maxLength: 2,
+});
+const wrapper = (): Schema => ({
+  title: "Old thing",
+  allOf: [ref("objects/Thing")],
+  properties: {
+    object_type: { const: "OLD_THING", description: "The old name." },
+  },
+});
+const renamed = (): Schema => ({
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    object_type: { enum: ["OLD_THING", "THING"], description: "Both names." },
+  },
+  additionalProperties: false,
 });
 const dispatcher = (): Schema => ({
   title: "Terms",
@@ -91,6 +116,8 @@ describe("checkSchemaPatterns", () => {
       object(),
       enumeration(),
       stringType(),
+      wrapper(),
+      renamed(),
       dispatcher(),
     ]) {
       const { violations, uses } = checkSchemaPatterns(schema);
@@ -106,6 +133,7 @@ describe("checkSchemaPatterns", () => {
       uses.filter((use) => use.pattern === pattern).map((use) => use.at);
     expect(at("object")).toEqual([""]);
     expect(at("inheritance")).toEqual(["/allOf"]);
+    expect(at("rule")).toEqual(["/oneOf", "/oneOf/1/anyOf"]);
   });
 
   it("lists every $ref", () => {
@@ -147,6 +175,24 @@ describe("checkSchemaPatterns", () => {
       const unlisted = (change: (s: Schema) => void, at: string) =>
         broken(object, change, at, "nope is not one of this schema's");
       unlisted((s) => s.required.push("nope"), "/required/2");
+      unlisted((s) => (s.dependencies.nope = ["name"]), "/dependencies/nope");
+      unlisted(
+        (s) => s.dependencies.email.push("nope"),
+        "/dependencies/email/1"
+      );
+      unlisted((s) => s.oneOf[0].required.push("nope"), "/oneOf/0/required/1");
+      unlisted(
+        (s) => s.oneOf[0].not.required.push("nope"),
+        "/oneOf/0/not/required/1"
+      );
+      unlisted(
+        (s) => (s.oneOf[1].properties.nope = { const: "x" }),
+        "/oneOf/1/properties/nope"
+      );
+      unlisted(
+        (s) => s.oneOf[1].anyOf[0].required.push("nope"),
+        "/oneOf/1/anyOf/0/required/1"
+      );
       // A name that every JavaScript object has is still not a property.
       broken(
         object,
@@ -170,11 +216,28 @@ describe("checkSchemaPatterns", () => {
         "additionalProperties"
       );
       const primitive = object();
+      delete primitive.oneOf;
+      delete primitive.dependencies;
       expect(check(primitive, { open: true })).toEqual([
         expect.stringMatching(/^\/additionalProperties: .*primitive/),
       ]);
       delete primitive.additionalProperties;
       expect(check(primitive, { open: true })).toEqual([]);
+    });
+
+    // A tool that flattens a schema copies a primitive's properties and
+    // required fields into it, and would leave a rule behind.
+    it("hold no rule or dependency when they are primitives", () => {
+      const primitive = object();
+      delete primitive.additionalProperties;
+      primitive.anyOf = primitive.oneOf;
+      expect(check(primitive, { open: true })).toEqual(
+        ["/oneOf", "/anyOf", "/dependencies"].map((at) =>
+          expect.stringMatching(
+            new RegExp(`^${at}: a primitive holds properties and required`)
+          )
+        )
+      );
     });
 
     it("use no keyword outside the approved list", () => {
@@ -228,6 +291,127 @@ describe("checkSchemaPatterns", () => {
     });
   });
 
+  describe("rules", () => {
+    it("rejects duplicate oneOf branches regardless of object key order", () => {
+      broken(
+        object,
+        (s) =>
+          s.oneOf.push({
+            not: { required: ["uri"] },
+            required: ["path"],
+          }),
+        "/oneOf/2",
+        "same branch a second time"
+      );
+      broken(
+        object,
+        (s) =>
+          (s.oneOf[1].oneOf = [{ required: ["path"] }, { required: ["path"] }]),
+        "/oneOf/1/oneOf/1",
+        "same branch a second time"
+      );
+    });
+
+    // A branch requires or forbids a set of fields, so the order it names
+    // them in changes nothing.
+    it("rejects duplicate oneOf branches whatever order they name fields in", () => {
+      broken(
+        object,
+        (s) =>
+          (s.oneOf = [
+            { required: ["path", "uri"] },
+            { required: ["uri", "path"] },
+          ]),
+        "/oneOf/1",
+        "same branch a second time"
+      );
+      broken(
+        object,
+        (s) =>
+          (s.oneOf = [
+            { required: ["count"], not: { required: ["path", "uri"] } },
+            { not: { required: ["uri", "path"] }, required: ["count"] },
+          ]),
+        "/oneOf/1",
+        "same branch a second time"
+      );
+    });
+
+    // A branch that constrains nothing matches every record: in a oneOf it
+    // leaves no record a single match, and in an anyOf it makes the rule
+    // always pass.
+    it("constrain something in every branch", () => {
+      broken(
+        object,
+        (s) => (s.oneOf[0] = { required: [] }),
+        "/oneOf/0/required",
+        "one or more"
+      );
+      broken(
+        object,
+        (s) => (s.oneOf[0] = { $comment: "Anything.", properties: {} }),
+        "/oneOf/0/properties",
+        "one or more"
+      );
+      broken(
+        object,
+        (s) => (s.oneOf[1].anyOf[0] = { required: [] }),
+        "/oneOf/1/anyOf/0/required",
+        "one or more"
+      );
+    });
+
+    it("only require or forbid fields, selected by const", () => {
+      broken(
+        object,
+        (s) => (s.oneOf[1].properties.name = { type: "string" }),
+        "/oneOf/1/properties/name",
+        "const"
+      );
+      broken(
+        object,
+        (s) => (s.oneOf[1].properties.name = { const: "a", minLength: 1 }),
+        "/oneOf/1/properties/name",
+        "const"
+      );
+      broken(
+        object,
+        (s) => (s.oneOf[0].not = { properties: { name: { const: "a" } } }),
+        "/oneOf/0/not",
+        "required"
+      );
+      broken(
+        object,
+        (s) => (s.oneOf[0].type = "object"),
+        "/oneOf/0/type",
+        "rule"
+      );
+      broken(object, (s) => s.oneOf.push(ref("types/A")), "/oneOf/2/$ref");
+      broken(object, (s) => (s.oneOf[0] = {}), "/oneOf/0", "require");
+      broken(object, (s) => (s.oneOf = []), "/oneOf", "branch");
+    });
+
+    it("do not use if, then or else", () => {
+      broken(
+        object,
+        (s) => (s.oneOf[0].then = { required: ["uri"] }),
+        "/oneOf/0/then",
+        "if/then/else"
+      );
+    });
+  });
+
+  describe("property dependencies", () => {
+    it("list property names", () => {
+      broken(
+        object,
+        (s) => (s.dependencies.email = { required: ["name"] }),
+        "/dependencies/email",
+        "list of property names"
+      );
+    });
+  });
+
   describe("enums and string types", () => {
     it("list distinct strings", () => {
       broken(enumeration, (s) => (s.enum = ["A", 1]), "/enum", "distinct");
@@ -257,6 +441,49 @@ describe("checkSchemaPatterns", () => {
       broken(enumeration, (s) => (s.minLength = 1), "/minLength", "enum");
       broken(stringType, (s) => (s.minimum = 1), "/minimum", "string type");
       broken(stringType, (s) => (s.format = "uuid"), "/format", "date");
+    });
+  });
+
+  describe("rename wrappers", () => {
+    it("wrap exactly one schema", () => {
+      broken(
+        wrapper,
+        (s) => s.allOf.push(ref("objects/Other")),
+        "/allOf",
+        "one"
+      );
+    });
+
+    it("declare nothing but the old name", () => {
+      const titled = wrapper();
+      titled.properties.object_type.title = "Old name";
+      expect(check(titled)).toEqual([]);
+      broken(
+        wrapper,
+        (s) => (s.properties.name = { type: "string" }),
+        "/properties",
+        "object_type"
+      );
+      broken(
+        wrapper,
+        (s) => (s.properties.object_type = { enum: ["OLD_THING"] }),
+        "/properties",
+        "const"
+      );
+      // The tools read a wrapper by its object_type. No file has been renamed.
+      broken(
+        wrapper,
+        (s) => (s.properties = { file_type: { const: "OLD_FILE" } }),
+        "/properties",
+        "object_type"
+      );
+      broken(wrapper, (s) => delete s.properties, "", "object_type");
+      broken(
+        wrapper,
+        (s) => (s.additionalProperties = false),
+        "/additionalProperties",
+        "rename wrapper"
+      );
     });
   });
 
@@ -302,7 +529,19 @@ describe("checkSchemaPatterns", () => {
 
     // An object schema cannot also choose between whole shapes.
     it("have no properties of their own", () => {
+      for (const keyword of ["anyOf", "oneOf"])
+        broken(
+          object,
+          (s) => {
+            delete s.oneOf;
+            s[keyword] = [ref("types/A"), ref("types/B")];
+          },
+          "/" + keyword,
+          "whole shapes",
+          "version dispatcher"
+        );
       const marked = object();
+      delete marked.oneOf;
       marked.anyOf = [ref("types/A")];
       marked["x-ocf-version-dispatcher"] = true;
       expect(check(marked)).toContainEqual(
