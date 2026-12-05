@@ -1272,9 +1272,12 @@ describe("the /schema tree", () => {
           join(entry.parentPath, entry.name).split(sep).slice(1).join("/")
         );
     expect(files.filter((file) => !file.endsWith(".schema.json"))).toEqual([]);
-    expect(schemas.map((schema) => schema.$id).sort()).toEqual(
-      files.map(id).sort()
-    );
+    for (const file of files) {
+      const schema = JSON.parse(
+        (await readFile(join("schema", file))).toString()
+      );
+      expect(schema.$id).toBe(id(file));
+    }
   });
 
   it("is checked at every depth", () => {
