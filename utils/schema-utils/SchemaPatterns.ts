@@ -11,8 +11,6 @@
  * This file checks one schema at a time. SchemaConventions.ts checks the
  * rules that need more than one schema, such as what an allOf may reference.
  */
-import { isDeepStrictEqual } from "node:util";
-
 import {
   STABILITY_KEYWORD,
   STABILITY_LEVELS,
@@ -223,25 +221,30 @@ export function checkSchemaPatterns(
     refs.push({ at, ref: value.$ref });
     return true;
   };
-  // A branch listed twice in a oneOf can never be its only match. The fields
-  // a branch requires or forbids are a set, so their order is not compared.
-  const canonical = (value: unknown): unknown =>
+  // A branch listed twice in a oneOf can never be its only match. Branches
+  // are compared whatever order they list their keys in, and whatever order
+  // they name the fields they require or forbid, which are a set. (The CLI
+  // builds this file without Node's types, so it compares strings.)
+  const canonical = (value: unknown): string =>
     Array.isArray(value)
-      ? value.map(canonical)
+      ? `[${value.map(canonical).join(",")}]`
       : isNode(value)
-      ? Object.fromEntries(
-          Object.entries(value).map(([key, entry]) => [
-            key,
-            key === "required" && isStringList(entry)
-              ? [...entry].sort()
-              : canonical(entry),
-          ])
-        )
-      : value;
+      ? `{${Object.keys(value)
+          .sort()
+          .map(
+            (key) =>
+              JSON.stringify(key) +
+              ":" +
+              (key === "required" && isStringList(value[key])
+                ? JSON.stringify([...(value[key] as string[])].sort())
+                : canonical(value[key]))
+          )
+          .join(",")}}`
+      : JSON.stringify(value);
   const distinct = (list: unknown[], at: string) => {
     const forms = list.map(canonical);
     list.forEach((entry, i) => {
-      if (forms.findIndex((other) => isDeepStrictEqual(other, forms[i])) < i)
+      if (forms.indexOf(forms[i]) < i)
         report(
           at + pointer(i),
           isBareRef(entry)
