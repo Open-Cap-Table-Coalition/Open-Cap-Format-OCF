@@ -96,7 +96,8 @@ const isRefList = (value: unknown) =>
 /** The fields that name a schema's type, and so identify its records. */
 export const DISCRIMINATORS = ["object_type", "file_type"];
 const DRAFT = "http://json-schema.org/draft-07/schema";
-const FORMATS = ["date", "date-time", "email"];
+/** The values `format` may take. Both validators load them from ajv-formats. */
+export const FORMATS = ["date", "date-time", "email"];
 const CONDITIONALS = ["if", "then", "else"];
 const KINDS =
   "an object schema (type object), an enum or a string type (type string), a rename wrapper (allOf, without a type) or a version dispatcher (anyOf of $refs)";
@@ -373,7 +374,7 @@ export function checkSchemaPatterns(
           !isNode(rule) ||
           typeof rule.const !== "string" ||
           !Object.keys(rule).every((key) =>
-            ["const", "title", "description", "$comment"].includes(key)
+            ["const", ...Object.keys(NOTES)].includes(key)
           )
         )
           report(at, only);

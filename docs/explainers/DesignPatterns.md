@@ -91,7 +91,9 @@ Their tests run both against every file in `/schema`. They also check that `/sch
 every pattern, and that every pattern has a section here.
 
 A schema that needs something else needs a Technical Working Group decision first. See
-[Adding a Pattern](#adding-a-pattern).
+[Adding a Pattern](#adding-a-pattern), or
+[Allowing Something New in an Existing Pattern](#allowing-something-new-in-an-existing-pattern) for
+a smaller change such as another `format` or another keyword.
 
 ### The Patterns at a Glance
 
@@ -484,6 +486,45 @@ validator, the documentation generator, the type generators and the CLI each hav
 3.  Once approved, add the pattern to `PATTERNS` in `utils/schema-utils/SchemaPatterns.ts`, teach
     the checker where it may appear, and add a section here with the same title. The tests fail
     until all three agree, and until a schema in `/schema` uses the pattern.
+
+### Allowing Something New in an Existing Pattern
+
+Most changes are smaller than a new pattern: one more `format`, or one more keyword that a schema or
+a property may carry. The checker reports any keyword it does not know, so a schema that uses
+something new fails until the checker lists it. A message such as
+`a string type does not use contentEncoding; it uses …` means this section applies.
+
+Each pattern's keywords sit in one table in `utils/schema-utils/SchemaPatterns.ts`. Each entry of a
+table names a keyword and the check its value must pass.
+
+| To allow                                                                    | Add it to                                                                                                    | Then describe it under                                                          |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Another string `format`                                                     | `FORMATS`                                                                                                    | [String type](#string-type)                                                     |
+| Another constraint on a string, on a string type or a value                 | `STRINGS`                                                                                                    | [String type](#string-type) and [Value](#value)                                 |
+| Another keyword on one kind of property, such as a constraint on an integer | The table for that kind in `property()`                                                                      | That property's section                                                         |
+| Another annotation, on every property and at the root of every schema       | `NOTES`                                                                                                      | [Properties](#properties), and each section under [Schema Kinds](#schema-kinds) |
+| Another keyword at the root of every schema, and nowhere else               | `HEADER`                                                                                                     | Each section under [Schema Kinds](#schema-kinds)                                |
+| Another keyword at the root of one kind of schema                           | The table for that kind: `object()`, `wrapper()`, `dispatcher()`, or the enum or string type in `schemaAt()` | That kind's section                                                             |
+| Another keyword in a [rule](#rule) branch                                   | The table in `ruleBranch()`                                                                                  | [Rule](#rule)                                                                   |
+| Another kind of schema in a folder of `/schema`                             | `FOLDER_KINDS` in `utils/schema-utils/SchemaConventions.ts`                                                  | The folder table under [Schema Kinds](#schema-kinds)                            |
+
+For example, to approve `"format": "uri"`:
+
+1.  Raise it with the Technical Working Group, as for a new pattern. A keyword that changes which
+    data is valid changes the standard, however small the code change.
+2.  Add `"uri"` to `FORMATS`. Where the table needs a new entry instead, give the keyword the
+    narrowest check that fits, as `minItems: integerFrom(1)` does, rather than accepting any value.
+3.  Make sure the other tools understand it. Both validators (`utils/validate.mjs` and
+    `packages/cli`) load their formats from `ajv-formats`, so a format that package does not supply
+    must be registered in both, or it is not enforced. A keyword that changes a property's type
+    needs the documentation and type generators to read it too.
+4.  Add `uri` to the formats listed under [String type](#string-type), and use it in the schema that
+    needs it. The tests fail while a format in `FORMATS` is missing from that list or unused in
+    `/schema`. For any other keyword, add a test to `SchemaPatterns.test.ts` that the keyword is
+    accepted where you allowed it, alongside the tests that break each pattern one way at a time.
+
+Only add what a schema in `/schema` is about to use. The same test that requires every format to be
+in use is the reason to remove one when its last use goes.
 
 ## What's with the empty properties (e.g. `{}`) in your schemas?
 
