@@ -9,7 +9,11 @@ import {
   EXPERIMENTAL_MODES,
   type RawSchemaJson,
 } from "./SchemaComposer.js";
-import { checkSchemaConventions } from "./SchemaConventions.js";
+import {
+  checkSchemaConventions,
+  checkSchemaSet,
+  type SchemaDoc,
+} from "./SchemaConventions.js";
 
 // The rules are documented in docs/explainers/DesignPatterns.md, under
 // "Approved Patterns". SchemaPatterns.test.ts covers what one schema may
@@ -714,6 +718,14 @@ describe("checkSchemaConventions", () => {
       );
     });
 
+    // Listing a version twice is one mistake, in one dispatcher.
+    it("list each version once", () => {
+      one(
+        check(TERMS, (s) => s.anyOf.push(ref(TERMS_V1))),
+        `${TERMS}#/anyOf/2: lists ${id(TERMS_V1)} a second time`
+      );
+    });
+
     // A schema with properties of its own cannot also choose between whole
     // shapes, marked or not. A file's records are versioned in its items.
     it("are the only root union of $refs", () => {
@@ -971,6 +983,23 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
         FILE + "#/properties/items: a file's items is an array of objects"
       );
     });
+
+    it("has its items checked whatever another property holds", () => {
+      const violations = check(FILE, (s) => {
+        s.properties.items_count = { type: "number" };
+        s.properties.items = ref(PLACE);
+      });
+      expect(violations).toHaveLength(2);
+      expect(violations).toContainEqual(
+        expect.stringMatching(
+          new RegExp("^" + FILE + "#/properties/items_count: ")
+        )
+      );
+      expect(violations).toContainEqual(
+        FILE +
+          "#/properties/items: a file's items is an array of objects, each a $ref"
+      );
+    });
   });
 
   describe("an inherited property", () => {
@@ -1031,6 +1060,21 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       ).toEqual([]);
     });
 
+    // A default and a deprecation are annotations: they allow nothing new.
+    it("may gain a default or a deprecation", () => {
+      expect(overriding(ref(KIND), { ...ref(KIND), default: "EMAIL" })).toEqual(
+        []
+      );
+      expect(
+        overriding({ type: "string" }, { type: "string", deprecated: true })
+      ).toEqual([]);
+      // The default is still checked against the enum.
+      one(
+        overriding(ref(KIND), { ...ref(KIND), default: "FAX" }),
+        `${STAKEHOLDER}#/properties/kind/default: "FAX" is not a value of ${KIND}`
+      );
+    });
+
     it("has one definition, whichever primitive it comes from", () => {
       const SECOND = "primitives/Second.schema.json";
       const two = (other: Schema) =>
@@ -1048,6 +1092,11 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       expect(two({ type: "string", description: "The same." })).toEqual([]);
       one(
         two({ type: "integer" }),
+        `${STAKEHOLDER}#/allOf: ${OBJECT} and ${SECOND} define kind differently`
+      );
+      // The tools that flatten the schema would pick one of the two defaults.
+      one(
+        two({ type: "string", default: "A" }),
         `${STAKEHOLDER}#/allOf: ${OBJECT} and ${SECOND} define kind differently`
       );
     });
@@ -1148,6 +1197,78 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
         ]);
       }
     });
+  });
+});
+
+// checkSchemaSet checks some schemas among others it reads but does not check,
+// as the CLI checks an extension among the core schemas.
+describe("checkSchemaSet", () => {
+  const EXTENSION = "https://extension.test/Thing.schema.json";
+  const thing = (properties: Schema): Schema => ({
+    $id: EXTENSION,
+    type: "object",
+    properties,
+    additionalProperties: false,
+  });
+  // The extension's schemas, checked among `core`. A $ref names a schema of
+  // either by its $id.
+  function extension(
+    schemas: Schema[],
+    core = baseline() as Schema[]
+  ): string[] {
+    const doc = (node: Schema): SchemaDoc => ({
+      name: node.$id,
+      at: "",
+      node,
+      primitive: node.$id.startsWith(id("primitives/")),
+    });
+    const context = core.map(headed).map(doc);
+    const docs = schemas.map(headed).map(doc);
+    const byId = new Map(
+      [...context, ...docs].map((each) => [each.name, each])
+    );
+    return checkSchemaSet({
+      docs,
+      context,
+      resolve: (ref) => byId.get(ref),
+    }).violations;
+  }
+
+  it("reaches a version only through its dispatcher, wherever that is", () => {
+    one(
+      extension([thing({ terms: ref(TERMS_V1) })]),
+      `${EXTENSION}#/properties/terms: ${id(TERMS_V1)} is a version of ${id(
+        TERMS
+      )}; reference the dispatcher`
+    );
+  });
+
+  it("gives each object_type one owner, among the schemas around it too", () => {
+    one(
+      extension([thing({ object_type: { const: "STAKEHOLDER" } })]),
+      "STAKEHOLDER is declared by ",
+      id(STAKEHOLDER),
+      EXTENSION
+    );
+  });
+
+  // The schemas around the set are checked on their own.
+  it("reports nothing that involves only the schemas around it", () => {
+    const core: Schema[] = [
+      ...(baseline() as Schema[]),
+      {
+        $id: id("objects/Other.schema.json"),
+        "x-ocf-version-dispatcher": true,
+        anyOf: [ref(TERMS_V1)],
+      },
+      {
+        $id: id("objects/Twin.schema.json"),
+        type: "object",
+        properties: { object_type: { const: "STAKEHOLDER" } },
+        additionalProperties: false,
+      },
+    ];
+    expect(extension([thing({ name: { type: "string" } })], core)).toEqual([]);
   });
 });
 

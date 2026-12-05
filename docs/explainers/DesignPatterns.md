@@ -132,7 +132,7 @@ Each property of an object schema is one of seven kinds:
 | [Reference](#reference)                   | A `$ref`                                   | A value defined by another schema                  | `Stakeholder.name`               |
 | [Value](#value)                           | `type` of `string`, `integer` or `boolean` | Free text, IDs, counts and flags                   | `Document.path`                  |
 | [Constant](#constant)                     | A `const`                                  | The fixed name of a schema's type                  | `object_type` on any object      |
-| [Rename enum](#rename-enum)               | An `enum` on `object_type` or `file_type`  | Accepting a renamed schema's old and new names     | `EquityCompensationIssuance`     |
+| [Rename enum](#rename-enum)               | An `enum` on `object_type`                 | Accepting a renamed schema's old and new names     | `EquityCompensationIssuance`     |
 | [Array](#array)                           | `type: "array"` with `items`               | A list of strings or of one schema's values        | `StockIssuance.stock_legend_ids` |
 | [Union](#union)                           | A `oneOf` or `anyOf` of `$ref`s            | A value that takes one of several schemas, or null | `ConversionRight`                |
 
@@ -259,7 +259,7 @@ a length.
 
 #### Rename wrapper
 
-A rename wrapper keeps an old `object_type` (or `file_type`) name valid after a schema is renamed.
+A rename wrapper keeps an old `object_type` name valid after an object's schema is renamed.
 
 ```json
 {
@@ -272,6 +272,9 @@ A rename wrapper keeps an old `object_type` (or `file_type`) name valid after a 
 -   It has one `allOf` entry, a bare `$ref` to the renamed schema, which is an object schema or a
     version dispatcher. It has no `type`.
 -   Its only property is the old name, as a `const`. It adds nothing else besides annotations.
+-   Only an object is renamed this way: the tools recognize a wrapper by its `object_type`. No file
+    has been renamed, and renaming one needs the tools to recognize a `file_type` wrapper first; see
+    [Adding a Pattern](#adding-a-pattern).
 -   One wrapper keeps each old name. Nothing references a wrapper: a file lists the renamed schema,
     which accepts both names.
 -   The renamed schema accepts both names with a [rename enum](#rename-enum). When the renamed
@@ -300,7 +303,7 @@ explains how it works and how tooling treats it.
     `properties`, `type` or `additionalProperties` of its own.
 -   Each `anyOf` entry is a bare `$ref` to `versions/<Name>.vN.schema.json` in the dispatcher's own
     folder, where `<Name>` is the dispatcher's file name. Exactly one dispatcher lists each version
-    file.
+    file, once.
 -   The versions of an object dispatcher declare the same `object_type` names.
 -   Only the dispatcher references its version files. Every other schema references the dispatcher.
     `--experimental none` and `unstable` each keep one version under the dispatcher's `$id` and
@@ -339,8 +342,11 @@ An object schema inherits the properties and `required` fields of primitives thr
     [rename enum](#rename-enum) that names values of the enum the primitive references, or a
     [union](#union) of some of the schemas the primitive's union lists. It never widens or replaces
     one. `allOf` applies the primitive's definition as well, so a wider one accepts nothing more,
-    and the tools that flatten a schema would each settle the clash differently.
--   Two primitives never define the same property differently, for the same reason.
+    and the tools that flatten a schema would each settle the clash differently. Adding a `default`,
+    or `"deprecated": true`, where the [property](#properties) may carry one is not a change:
+    neither allows anything new.
+-   Two primitives never define the same property differently, not even with different defaults, for
+    the same reason.
 -   A primitive holds properties and `required` fields only. A [rule](#rule) or a
     [property dependency](#property-dependency) goes on each schema built on it: the tools that
     flatten a schema copy a primitive's properties and required fields, and nothing else.
@@ -350,7 +356,8 @@ An object schema inherits the properties and `required` fields of primitives thr
 
 A rule says which fields an instance must or must not have, sometimes depending on another field's
 value. It is a `oneOf` or `anyOf` at the root of an object schema. Branches of a `oneOf` must be
-distinct: a value matching a repeated branch would match more than one.
+distinct, whatever order they name fields in: a value matching a repeated branch would match more
+than one.
 
 ```json
 "oneOf": [
@@ -369,6 +376,10 @@ branches use only:
     branch applies to;
 -   a nested `oneOf` or `anyOf` of such branches;
 -   `$comment`.
+
+Every branch requires, forbids or selects something. A branch with an empty `required` list, an
+empty `properties`, or only a `$comment` matches every record: in a `oneOf` it leaves no record a
+single match, and in an `anyOf` it makes the rule always hold.
 
 A branch selects on a boolean property, or on a property that [references](#reference) an enum, and
 names one of that enum's values. A value the enum lacks would make a branch no record can take.
@@ -478,8 +489,8 @@ A constant fixes a property to one string.
 
 #### Rename enum
 
-A rename enum is an `enum` on `object_type` or `file_type` that accepts a renamed schema's current
-name and its old ones.
+A rename enum is an `enum` on `object_type` that accepts a renamed schema's current name and its old
+ones.
 
 ```json
 "object_type": { "enum": ["TX_PLAN_SECURITY_ISSUANCE", "TX_EQUITY_COMPENSATION_ISSUANCE"] }
