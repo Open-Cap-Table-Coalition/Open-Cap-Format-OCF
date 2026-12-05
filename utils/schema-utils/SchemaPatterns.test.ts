@@ -565,6 +565,14 @@ describe("checkSchemaPatterns", () => {
       );
     });
 
+    it("rejects repeated null branches", () => {
+      union(
+        { oneOf: [ref("types/A"), { type: "null" }, { type: "null" }] },
+        "/properties/owner/oneOf/2",
+        "same branch a second time"
+      );
+    });
+
     it("use oneOf on a property", () => {
       union(
         { anyOf: [ref("types/A"), ref("types/B")] },
@@ -588,6 +596,26 @@ describe("checkSchemaPatterns", () => {
   });
 
   describe("rules", () => {
+    it("rejects duplicate oneOf branches regardless of object key order", () => {
+      broken(
+        object,
+        (s) =>
+          s.oneOf.push({
+            not: { required: ["uri"] },
+            required: ["path"],
+          }),
+        "/oneOf/2",
+        "same branch a second time"
+      );
+      broken(
+        object,
+        (s) =>
+          (s.oneOf[1].oneOf = [{ required: ["path"] }, { required: ["path"] }]),
+        "/oneOf/1/oneOf/1",
+        "same branch a second time"
+      );
+    });
+
     it("only require or forbid fields, selected by const", () => {
       broken(
         object,

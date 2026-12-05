@@ -349,7 +349,8 @@ An object schema inherits the properties and `required` fields of primitives thr
 #### Rule
 
 A rule says which fields an instance must or must not have, sometimes depending on another field's
-value. It is a `oneOf` or `anyOf` at the root of an object schema.
+value. It is a `oneOf` or `anyOf` at the root of an object schema. Branches of a `oneOf` must be
+distinct: a value matching a repeated branch would match more than one.
 
 ```json
 "oneOf": [
@@ -519,7 +520,7 @@ A union is a value that matches one of several schemas.
 -   A property uses `oneOf`: it holds one value, which is exactly one of the schemas. An array's
     `items` may use either.
 -   In a property, a branch `{ "type": "null" }` makes the union nullable, as in
-    `EquityCompensationIssuance`'s `expiration_date`.
+    `EquityCompensationIssuance`'s `expiration_date`. List it at most once.
 -   Use it when a field takes one of several shapes, such as `ConversionRight`'s
     `conversion_mechanism`, or when an array mixes records, as `TransactionsFile`'s `items` does.
 -   Most unions use `oneOf`. In an array's `items`, use `anyOf` when an item may match more than one

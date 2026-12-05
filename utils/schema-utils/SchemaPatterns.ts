@@ -11,6 +11,8 @@
  * This file checks one schema at a time. SchemaConventions.ts checks the
  * rules that need more than one schema, such as what an allOf may reference.
  */
+import { isDeepStrictEqual } from "node:util";
+
 import {
   STABILITY_KEYWORD,
   STABILITY_LEVELS,
@@ -215,15 +217,16 @@ export function checkSchemaPatterns(
     refs.push({ at, ref: value.$ref });
     return true;
   };
-  // A list of $refs names each schema once. A schema listed twice in a oneOf
-  // can never match it.
+  // A branch listed twice in a oneOf can never be its only match.
   const distinct = (list: unknown[], at: string) =>
     list.forEach((entry, i) => {
-      if (
-        isBareRef(entry) &&
-        list.findIndex((e) => isBareRef(e) && e.$ref === entry.$ref) < i
-      )
-        report(at + pointer(i), `lists ${entry.$ref} a second time`);
+      if (list.findIndex((other) => isDeepStrictEqual(other, entry)) < i)
+        report(
+          at + pointer(i),
+          isBareRef(entry)
+            ? `lists ${entry.$ref} a second time`
+            : "lists the same branch a second time"
+        );
     });
   // A minLength above the maxLength leaves no string that fits.
   const lengths = (node: Node, at: string) => {
@@ -496,6 +499,7 @@ export function checkSchemaPatterns(
       if (!Array.isArray(value) || value.length === 0)
         return report(at, "a rule has one or more branches");
       value.forEach((branch, i) => ruleBranch(branch, at + pointer(i), own));
+      if (at.endsWith("/oneOf")) distinct(value, at);
     };
   function ruleBranch(branch: unknown, at: string, own: Node) {
     if (!isNode(branch)) return report(at, "a rule branch is an object");
