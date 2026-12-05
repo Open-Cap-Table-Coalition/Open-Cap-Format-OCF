@@ -3,8 +3,9 @@
  * docs/explainers/DesignPatterns.md ("Approved Patterns").
  *
  * SchemaPatterns.ts checks what each schema may contain. This file adds the
- * rules that need more than one schema: that every $ref resolves, and that a
- * primitive is reached only through allOf.
+ * rules that need more than one schema: what an allOf may reference, which
+ * inherited properties a closed schema lists, and what a version dispatcher
+ * lists.
  * checkSchemaSet applies them to any set of schemas. checkSchemaConventions
  * applies them to /schema, with the rules that depend on its folders.
  *
@@ -17,6 +18,9 @@ import { main_schema_base } from "./RefRebase.js";
 import type { RawSchemaJson } from "./SchemaComposer.js";
 import {
   checkSchemaPatterns,
+  discriminatorNames,
+  DISCRIMINATORS,
+  isBareRef,
   isNode,
   PATTERNS,
   pointer,
@@ -40,6 +44,15 @@ export interface SchemaSet {
   /** The schemas to check. */
   docs: SchemaDoc[];
   /**
+   * The schemas `docs` sit among, such as the core schemas an extension
+   * builds on: read, but not checked. A version in `docs` may be listed by a
+   * dispatcher here, and a schema here may already declare an object_type
+   * one in `docs` declares. Each is the object `resolve` returns for it.
+   * Without them, a schema outside `docs` is known only by the `$ref`s that
+   * reach it.
+   */
+  context?: SchemaDoc[];
+  /**
    * The schema a `$ref` in `from` points to. It may lie outside `docs`, as a
    * core schema does for an extension. The same schema is always returned as
    * the same object.
@@ -60,6 +73,7 @@ export interface SchemaRef {
   target: SchemaDoc;
 }
 
+const VERSION_FILE = /\.v\d+\.schema\.json$/;
 // What the root of every schema file states. ($comment holds the copyright
 // notice, which has a check of its own.)
 const HEADER = ["$schema", "$id", "title", "description"];
@@ -95,6 +109,20 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   const refs: SchemaRef[] = [];
   const report = (doc: SchemaDoc, at: string, message: string) =>
     violations.push(`${locate(doc, at)}: ${message}`);
+  const kindOf = (doc: SchemaDoc) => schemaKind(doc.node);
+  // The bare $refs a keyword lists, each with its place in the list.
+  const entriesIn = (doc: SchemaDoc, keyword: string) => {
+    const list = doc.node[keyword];
+    return (Array.isArray(list) ? list : []).flatMap((entry, i) =>
+      isBareRef(entry) ? [{ ref: entry.$ref, i }] : []
+    );
+  };
+  const refsIn = (doc: SchemaDoc, keyword: string): string[] =>
+    entriesIn(doc, keyword).map(({ ref }) => ref);
+  const resolved = (doc: SchemaDoc, refs: string[]): SchemaDoc[] =>
+    refs
+      .map((ref) => set.resolve(ref, doc))
+      .filter((target): target is SchemaDoc => target !== undefined);
 
   // ---- Each schema by itself ----------------------------------------------
 
@@ -116,6 +144,180 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
         );
     }
   }
+  // A schema that is not an object has been reported, and has nothing to read.
+  const docs = set.docs.filter((doc) => isNode(doc.node));
+  // The rules that relate schemas read the ones around the set too, and
+  // report what involves a schema of the set.
+  const checked = new Set(docs);
+  const known = [
+    ...new Set([
+      ...docs,
+      ...(set.context ?? []),
+      ...refs.map(({ target }) => target),
+    ]),
+  ].filter((doc) => isNode(doc.node));
+  const involves = (...each: SchemaDoc[]) =>
+    each.some((doc) => checked.has(doc));
+
+  // ---- Inheritance and closed schemas -------------------------------------
+
+  const parentsOf = (doc: SchemaDoc) => resolved(doc, refsIn(doc, "allOf"));
+  // No schema contains itself, whether it inherits from, holds, lists or wraps
+  // the schemas that lead back to it. Composing or inlining such a schema
+  // never ends. Each schema on the loop is reported.
+  const referencedBy = new Map<SchemaDoc, SchemaDoc[]>();
+  for (const { doc, target } of refs)
+    referencedBy.set(doc, [...(referencedBy.get(doc) ?? []), target]);
+  for (const doc of docs) {
+    // The shortest way back to `doc`, breadth first.
+    const from = new Map<SchemaDoc, SchemaDoc>();
+    const queue = [doc];
+    let last: SchemaDoc | undefined;
+    while (queue.length && !last) {
+      const at = queue.shift()!;
+      for (const next of referencedBy.get(at) ?? []) {
+        if (next === doc) last = at;
+        else if (!from.has(next)) {
+          from.set(next, at);
+          queue.push(next);
+        }
+      }
+    }
+    if (!last) continue;
+    const path = [doc];
+    for (let at = last; at !== doc; at = from.get(at)!) path.unshift(at);
+    report(
+      doc,
+      "",
+      `refers back to itself: ${[doc, ...path]
+        .map((each) => locate(each))
+        .join(" → ")}`
+    );
+  }
+
+  // The properties a schema inherits, each with the schema that defines it.
+  // `seen` stops at a schema already visited, which a diamond reaches twice.
+  function inherited(
+    doc: SchemaDoc,
+    found = new Map<string, SchemaDoc>(),
+    seen = new Set<SchemaDoc>()
+  ): Map<string, SchemaDoc> {
+    if (seen.has(doc)) return found;
+    seen.add(doc);
+    for (const parent of parentsOf(doc)) {
+      for (const name of Object.keys((parent.node.properties as Node) ?? {}))
+        if (!found.has(name)) found.set(name, parent);
+      inherited(parent, found, seen);
+    }
+    return found;
+  }
+
+  for (const doc of docs) {
+    if (kindOf(doc) !== "object") continue;
+    entriesIn(doc, "allOf").forEach(({ ref, i }) => {
+      const parent = set.resolve(ref, doc);
+      if (parent && !parent.primitive)
+        report(
+          doc,
+          pointer("allOf", i),
+          `${locate(
+            parent
+          )} is not a primitive; an object schema inherits from primitives only, and a rename wrapper (allOf without a type) keeps an old name valid`
+        );
+    });
+    const own = isNode(doc.node.properties) ? doc.node.properties : {};
+    const parents = inherited(doc);
+    if (!doc.primitive)
+      for (const [name, source] of parents)
+        if (!Object.hasOwn(own, name))
+          report(
+            doc,
+            pointer("properties"),
+            `lists no "${name}", which ${locate(
+              source
+            )} defines; list each inherited property, as {} if unchanged`
+          );
+    for (const [name, value] of Object.entries(own))
+      if (isNode(value) && !Object.keys(value).length && !parents.has(name))
+        report(
+          doc,
+          pointer("properties", name),
+          "{} keeps an inherited property unchanged, and this schema inherits no such property; say what it holds"
+        );
+  }
+
+  // ---- Version dispatchers ------------------------------------------------
+
+  const versionsOf = (doc: SchemaDoc): SchemaDoc[] =>
+    resolved(doc, [...refsIn(doc, "anyOf"), ...refsIn(doc, "oneOf")]);
+  // Which dispatchers list each version. (A dispatcher that lists a version
+  // twice is reported where it does.)
+  const listedBy = new Map<SchemaDoc, SchemaDoc[]>();
+  for (const doc of known)
+    if (kindOf(doc) === "version-dispatcher")
+      for (const version of new Set(versionsOf(doc)))
+        listedBy.set(version, [...(listedBy.get(version) ?? []), doc]);
+  for (const doc of docs) {
+    if (kindOf(doc) !== "version-dispatcher") continue;
+    const versions = versionsOf(doc);
+    for (const key of ["anyOf", "oneOf"])
+      entriesIn(doc, key).forEach(({ ref, i }) => {
+        const version = set.resolve(ref, doc);
+        const kind = version && kindOf(version);
+        if (kind === "version-dispatcher" || kind === "rename-wrapper")
+          report(
+            doc,
+            pointer(key, i),
+            `${locate(version!)} is another ${PATTERNS[
+              kind
+            ].toLowerCase()}; a version is an object schema, an enum or a string type`
+          );
+      });
+    for (const field of DISCRIMINATORS) {
+      const names = versions.map((version) => ({
+        version,
+        names: discriminatorNames(version.node, field).sort(),
+      }));
+      if (new Set(names.map(({ names }) => JSON.stringify(names))).size > 1)
+        report(
+          doc,
+          "",
+          `its versions declare different ${field} names (${names
+            .map(
+              ({ version, names }) =>
+                `${locate(version)}: ${names.join(", ") || "none"}`
+            )
+            .join("; ")})`
+        );
+    }
+  }
+  for (const [version, dispatchers] of listedBy)
+    if (dispatchers.length > 1 && involves(version, ...dispatchers))
+      report(
+        version,
+        "",
+        `listed by more than one dispatcher: ${dispatchers
+          .map((dispatcher) => locate(dispatcher))
+          .join(", ")}`
+      );
+
+  // ---- What a reference may point to --------------------------------------
+
+  // A version is reached through its dispatcher, whose $id is the public one:
+  // versions are added and withdrawn, and a build can leave one out.
+  for (const { doc, at, target } of refs) {
+    const lists = /^\/(anyOf|oneOf)\/\d+$/.test(at);
+    const dispatchers = listedBy.get(target) ?? [];
+    if (dispatchers.length && !(lists && dispatchers.includes(doc)))
+      report(
+        doc,
+        at,
+        `${locate(target)} is a version of ${locate(
+          dispatchers[0]
+        )}; reference the dispatcher, which stays in place as versions are added and withdrawn`
+      );
+  }
+
   return { violations, uses, refs };
 }
 
@@ -152,6 +354,10 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
   const docs = [...byPath.values()];
   const report = (path: string, at: string, message: string) =>
     violations.push(`${at ? `${path}#${at}` : path}: ${message}`);
+  const isDispatcher = (doc: SchemaDoc) =>
+    schemaKind(doc.node) === "version-dispatcher";
+  const listed = (doc: SchemaDoc): unknown[] =>
+    [doc.node.anyOf, doc.node.oneOf].find(Array.isArray) ?? [];
 
   // ---- Which folders hold which kinds of schema ---------------------------
 
@@ -184,6 +390,97 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
     for (const keyword of HEADER)
       if (!(keyword in doc.node))
         report(doc.name, "", `a schema file states its ${keyword}`);
+
+  // ---- Which folders a reference may reach into ---------------------------
+
+  // An object stands alone in its file: other objects point to it by id, and
+  // only a file schema holds objects. Nothing holds a file.
+  // (A reference already reported, as one to a version is, is left at that.)
+  for (const { doc, at, target } of refs) {
+    if (/^\/(allOf|anyOf|oneOf)\/\d+$/.test(at)) continue;
+    if (violations.some((found) => found.startsWith(`${doc.name}#${at}: `)))
+      continue;
+    if (target.name.startsWith("files/"))
+      report(
+        doc.name,
+        at,
+        `${target.name} is a file schema, which nothing references`
+      );
+    else if (
+      target.name.startsWith("objects/") &&
+      !doc.name.startsWith("files/")
+    )
+      report(
+        doc.name,
+        at,
+        `${target.name} is an object, which only a file schema holds; hold its id in a string, or reference a type`
+      );
+  }
+
+  // A file's items are its objects.
+  for (const doc of docs) {
+    const items =
+      doc.name.startsWith("files/") && isNode(doc.node.properties)
+        ? doc.node.properties.items
+        : undefined;
+    const at = pointer("properties", "items");
+    if (
+      !isNode(items) ||
+      violations.some(
+        (found) =>
+          found.startsWith(`${doc.name}#${at}: `) ||
+          found.startsWith(`${doc.name}#${at}/`)
+      )
+    )
+      continue;
+    const held = refs.filter(
+      (ref) => ref.doc === doc && ref.at.startsWith(at + "/items")
+    );
+    if (items.type !== "array" || !held.length)
+      report(
+        doc.name,
+        at,
+        "a file's items is an array of objects, each a $ref"
+      );
+    for (const { at, target } of held)
+      if (!target.name.startsWith("objects/"))
+        report(
+          doc.name,
+          at,
+          `${target.name} is not an object; a file's items are schemas in objects/`
+        );
+  }
+
+  // ---- Where version files live -------------------------------------------
+
+  const versions = new Set<string>();
+  for (const doc of docs) {
+    if (!isDispatcher(doc)) continue;
+    const path = doc.name;
+    const folder = path.slice(0, path.lastIndexOf("/") + 1) + "versions/";
+    const name = path.slice(path.lastIndexOf("/") + 1, -".schema.json".length);
+    const expected = new RegExp(
+      `^${(folder + name).replace(
+        /[.*+?^${}()|[\]\\]/g,
+        "\\$&"
+      )}\\.v\\d+\\.schema\\.json$`
+    );
+    listed(doc).forEach((entry, i) => {
+      if (!isBareRef(entry)) return;
+      versions.add(pathOf(entry.$ref));
+      if (!expected.test(pathOf(entry.$ref)))
+        report(
+          path,
+          pointer(Array.isArray(doc.node.anyOf) ? "anyOf" : "oneOf", i),
+          `lists ${pathOf(
+            entry.$ref
+          )}; its versions are files at ${folder}${name}.vN.schema.json`
+        );
+    });
+  }
+  for (const path of byPath.keys())
+    if (VERSION_FILE.test(path) && !versions.has(path))
+      report(path, "", "no version dispatcher lists this version file");
 
   return violations;
 }
