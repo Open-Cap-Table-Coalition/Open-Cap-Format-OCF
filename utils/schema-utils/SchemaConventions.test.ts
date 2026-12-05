@@ -7,9 +7,9 @@ import type { RawSchemaJson } from "./SchemaComposer.js";
 import { checkSchemaConventions } from "./SchemaConventions.js";
 
 // The rules are documented in docs/explainers/DesignPatterns.md, under
-// "Composition Rules". A schema that needs a pattern not listed there needs a
-// Technical Working Group decision and an update to that section and to
-// SchemaConventions.ts.
+// "Approved Patterns". SchemaPatterns.test.ts covers what one schema may
+// contain. These tests cover the rules that need more than one schema, and
+// the /schema tree as a whole.
 
 const id = (path: string) => main_schema_base + path;
 const ref = (path: string) => ({ $ref: id(path) });
@@ -225,11 +225,10 @@ describe("checkSchemaConventions", () => {
         check(CONTACT, (s) => {
           for (const name of ["if", "then", "else", "not", "allOf"])
             s.properties[name] = {
-              type: "object",
+              type: "string",
               default: { if: {}, not: {} },
-              examples: [{ then: 1 }],
             };
-          s.properties.kind.enum = ["if", "then"];
+          s.anyOf[0].properties.kind.const = "if";
         })
       ).toEqual([]);
     });
@@ -242,7 +241,7 @@ describe("checkSchemaConventions", () => {
           s.properties.email = { allOf: [{ type: "string" }] };
         }),
         CONTACT + "#/properties/email/allOf",
-        "schema root"
+        "root of a schema"
       );
     });
 
@@ -253,6 +252,38 @@ describe("checkSchemaConventions", () => {
         }),
         STAKEHOLDER + "#/allOf/1",
         "bare $ref"
+      );
+    });
+
+    it("references primitives only", () => {
+      one(
+        check(STAKEHOLDER, (s) => {
+          s.allOf.push(ref(PLACE));
+          s.properties.code = {};
+          s.properties.name = {};
+        }),
+        STAKEHOLDER + "#/allOf/1",
+        PLACE,
+        "primitive"
+      );
+    });
+
+    it("keeps {} for inherited properties", () => {
+      one(
+        check(CONTACT, (s) => {
+          s.properties.email = {};
+        }),
+        CONTACT + "#/properties/email",
+        "inherit"
+      );
+    });
+
+    it("lists inherited properties whatever they are called", () => {
+      const violations = check(OBJECT, (s) => {
+        s.properties.toString = { type: "string" };
+      });
+      expect(violations).toContainEqual(
+        expect.stringContaining('lists no "toString"')
       );
     });
 
@@ -360,6 +391,16 @@ describe("checkSchemaConventions", () => {
       one(violations, "STAKEHOLDER", STAKEHOLDER, "objects/Other.schema.json");
     });
 
+    it("uses a const for a schema with one name", () => {
+      one(
+        check(STAKEHOLDER, (s) => {
+          s.properties.object_type = { enum: ["STAKEHOLDER"] };
+        }),
+        STAKEHOLDER + "#/properties/object_type",
+        "use a const"
+      );
+    });
+
     it("uses an enum only to accept a renamed schema's old name", () => {
       const violations = check(STAKEHOLDER, (s) => {
         s.properties.object_type = { enum: ["STAKEHOLDER", "TX_NEW"] };
@@ -371,7 +412,119 @@ describe("checkSchemaConventions", () => {
     });
   });
 
+  describe("$ref", () => {
+    it("resolves to a schema of the set", () => {
+      one(
+        check(STAKEHOLDER, (s) => {
+          s.properties.contact.oneOf[0] = ref("types/Missing.schema.json");
+        }),
+        STAKEHOLDER + "#/properties/contact/oneOf/0",
+        "types/Missing.schema.json",
+        "does not resolve"
+      );
+    });
+  });
+
+  describe("$ref (continued)", () => {
+    it("names a schema by its full $id", () => {
+      one(
+        check(STAKEHOLDER, (s) => {
+          s.properties.contact.oneOf[0] = { $ref: CONTACT };
+        }),
+        STAKEHOLDER + "#/properties/contact/oneOf/0",
+        "does not resolve"
+      );
+    });
+
+    it("reaches a primitive only through allOf", () => {
+      one(
+        check(CONTACT, (s) => {
+          s.properties.owner = ref(OBJECT);
+        }),
+        CONTACT + "#/properties/owner",
+        "primitive",
+        "allOf"
+      );
+    });
+
+    it("is located by its place in the list it sits in", () => {
+      const violations = check(STAKEHOLDER, (s) => {
+        s.allOf = [{ ...ref(OBJECT), description: "Not bare." }, ref(PLACE)];
+      });
+      expect(violations).toContainEqual(
+        expect.stringMatching(
+          /^objects\/Stakeholder\.schema\.json#\/allOf\/1: .*not a primitive/
+        )
+      );
+    });
+  });
+
+  describe("$id", () => {
+    const contact = () =>
+      (baseline() as Schema[]).find((schema) => schema.$id === id(CONTACT))!;
+
+    it("names one schema", () => {
+      expect(
+        checkSchemaConventions([...baseline(), contact() as RawSchemaJson])
+      ).toEqual([
+        expect.stringMatching(/^types\/Contact\.schema\.json: .*same \$id/),
+      ]);
+    });
+
+    it("is set on every schema", () => {
+      const { $id, ...anonymous } = contact();
+      const schemas = (baseline() as Schema[]).filter(
+        (schema) => schema.$id !== $id
+      );
+      expect(
+        checkSchemaConventions([...schemas, anonymous] as RawSchemaJson[])
+      ).toContainEqual("(schema without $id): a schema has an $id");
+    });
+  });
+
+  describe("folders", () => {
+    it("hold the kinds of schema they are named for", () => {
+      const closed = {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      };
+      for (const [path, schema] of [
+        ["enums/Thing.schema.json", closed],
+        ["types/Kind.schema.json", { type: "string", enum: ["A"] }],
+        ["primitives/Kind.schema.json", { type: "string", enum: ["A"] }],
+        ["files/Code.schema.json", { type: "string", pattern: "^A$" }],
+      ] as [string, Schema][])
+        expect(check(path, schema)).toContainEqual(
+          expect.stringMatching(
+            new RegExp(
+              "^" + path.replace(/\./g, "\\.") + ": .*" + path.split("/")[0]
+            )
+          )
+        );
+      expect(check("other/Thing.schema.json", closed)).toEqual([
+        expect.stringMatching(/^other\/Thing\.schema\.json: .*lives in one of/),
+      ]);
+    });
+  });
+
   describe("rename wrappers", () => {
+    it("wrap an object schema or a version dispatcher", () => {
+      for (const [target, reason] of [
+        [OBJECT, "not a primitive"],
+        ["enums/ObjectType.schema.json", "object schema"],
+      ])
+        expect(
+          check(OLD, (s) => {
+            s.allOf = [ref(target)];
+          })
+        ).toContainEqual(
+          expect.stringMatching(
+            new RegExp("^" + OLD + "#/allOf/0: .*" + reason)
+          )
+        );
+    });
+
     it("wrap a schema that accepts the old name", () => {
       const violations = check(NEW, (s) => {
         s.properties.object_type = { const: "TX_NEW" };
@@ -463,6 +616,85 @@ describe("checkSchemaConventions", () => {
       );
     });
 
+    it("list shapes, not other dispatchers or rename wrappers", () => {
+      for (const [target, kind] of [
+        [TERMS, "version dispatcher"],
+        [OLD, "rename wrapper"],
+      ])
+        expect(
+          check("objects/Other.schema.json", {
+            "x-ocf-version-dispatcher": true,
+            anyOf: [ref(target)],
+          })
+        ).toContainEqual(
+          expect.stringMatching(
+            new RegExp(
+              "^objects/Other\\.schema\\.json#/anyOf/0: " +
+                target +
+                " is another " +
+                kind
+            )
+          )
+        );
+    });
+
+    it("list each version once across dispatchers", () => {
+      const violations = check("objects/Other.schema.json", {
+        "x-ocf-version-dispatcher": true,
+        anyOf: [ref(TERMS_V1)],
+      });
+      expect(violations).toContainEqual(
+        expect.stringMatching(
+          /^objects\/versions\/Terms\.v1\.schema\.json: listed by more than one/
+        )
+      );
+    });
+
+    // A schema with properties of its own cannot also choose between whole
+    // shapes, marked or not. A file's records are versioned in its items.
+    it("are the only root union of $refs", () => {
+      const payload = (name: string) => "types/" + name + ".schema.json";
+      const hidden = (marked: boolean) => {
+        const schemas = baseline() as Schema[];
+        const file = schemas.find((schema) => schema.$id === id(FILE))!;
+        if (marked) file["x-ocf-version-dispatcher"] = true;
+        file.anyOf = [ref(payload("ThingsA")), ref(payload("ThingsB"))];
+        for (const name of ["ThingsA", "ThingsB"])
+          schemas.push({
+            $id: id(payload(name)),
+            type: "object",
+            properties: {
+              items: { type: "array", items: ref(STAKEHOLDER) },
+            },
+            additionalProperties: false,
+          });
+        return checkSchemaConventions(schemas as RawSchemaJson[]);
+      };
+      expect(hidden(false)).toEqual([
+        expect.stringMatching(
+          /^files\/ThingsFile\.schema\.json#\/anyOf: an object schema does not choose between whole shapes/
+        ),
+      ]);
+      expect(hidden(true)).toContainEqual(
+        expect.stringMatching(
+          /^files\/ThingsFile\.schema\.json#\/properties: a version dispatcher does not use properties/
+        )
+      );
+    });
+
+    it("compare the names of their versions one by one", () => {
+      const schemas = baseline() as Schema[];
+      const version = (path: string) =>
+        schemas.find((schema) => schema.$id === id(path))!;
+      version(TERMS_V1).properties.object_type = { enum: ["TERMS", "X"] };
+      version(TERMS_V2).properties.object_type = { const: "TERMS, X" };
+      expect(checkSchemaConventions(schemas as RawSchemaJson[])).toContainEqual(
+        expect.stringMatching(
+          /^objects\/Terms\.schema\.json: its versions declare different object_type names/
+        )
+      );
+    });
+
     it("keep the object_type of their versions", () => {
       const violations = check(TERMS_V2, (s) => {
         s.properties.object_type.const = "STAKEHOLDER";
@@ -486,13 +718,26 @@ describe("checkSchemaConventions", () => {
     it("rejects a rule below the schema root", () => {
       one(
         check(STAKEHOLDER, (s) => {
-          s.properties.contact = {
-            type: "object",
-            oneOf: [{ required: ["a"] }, { required: ["b"] }],
-          };
+          s.properties.contact = { oneOf: [{ required: ["a"] }] };
         }),
-        STAKEHOLDER + "#/properties/contact/oneOf"
+        STAKEHOLDER + "#/properties/contact/oneOf/0",
+        "root"
       );
+    });
+
+    // A branch that says what an array holds would hide its records from
+    // anything that reads the array from the schema's own properties.
+    it("rejects a rule branch that says what an array holds", () => {
+      for (const items of [{}, { type: "object" }]) {
+        const violations = check(FILE, (s) => {
+          s.properties.items = { type: "array", items };
+          s.anyOf = [{ properties: { items: { items: ref(STAKEHOLDER) } } }];
+        });
+        expect(violations).toEqual([
+          expect.stringContaining(FILE + "#/properties/items/items: "),
+          expect.stringContaining(FILE + "#/anyOf/0/properties/items: "),
+        ]);
+      }
     });
 
     it("rejects a rule branch that defines a property", () => {
@@ -512,6 +757,36 @@ describe("checkSchemaConventions", () => {
         STAKEHOLDER + "#/properties/path/not"
       );
     });
+  });
+});
+
+describe("a schema that is not an object", () => {
+  it("is reported, not read", () => {
+    for (const schema of [[], "schema", null])
+      expect(
+        checkSchemaConventions([
+          ...baseline(),
+          schema as unknown as RawSchemaJson,
+        ])
+      ).toEqual(["(schema without $id): a schema is an object"]);
+  });
+
+  it("is not something a $ref can reach", () => {
+    expect(
+      checkSchemaConventions([
+        ...baseline(),
+        null as unknown as RawSchemaJson,
+        {
+          $id: id("types/Other.schema.json"),
+          type: "object",
+          allOf: [{ $ref: "(schema without $id)" }],
+          properties: {},
+          additionalProperties: false,
+        } as RawSchemaJson,
+      ])
+    ).toContainEqual(
+      "types/Other.schema.json#/allOf/0: (schema without $id) does not resolve"
+    );
   });
 });
 
