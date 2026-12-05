@@ -1,10 +1,12 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { extensionRecords } from "./extension-records.mjs";
 import { remoteSchemas } from "./remote.mjs";
 import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import {
   buildSchemaRegistry,
+  isBackwardsCompatibleWrapper,
   STABILITY_KEYWORD,
   STABILITY_LEVELS,
   VERSION_DISPATCHER_KEYWORD,
@@ -110,11 +112,8 @@ export function catalog(schemas) {
     ])
   );
   const routes = new Map();
-  const rebaseExtension = (schema) =>
-    rebaseRefs(
-      schema,
-      files.get("OCF_MANIFEST_FILE").$id.replace(/files\/[^/]+$/, "")
-    );
+  const base = files.get("OCF_MANIFEST_FILE").$id.replace(/files\/[^/]+$/, "");
+  const rebaseExtension = (schema) => rebaseRefs(schema, base);
   for (const [fileType, schema] of files) {
     const items = schema.properties.items?.items;
     if (!items) continue;
@@ -143,10 +142,59 @@ export function catalog(schemas) {
         throw new Error(source + " unknown file type " + expectedType);
       check(ajv.getSchema(schema.$id), data, source);
     },
-    // Use a fresh compiler because different registries may reuse a profile $id.
-    compileExtension(schema) {
-      const validate = schemaCompiler(schemas).compile(rebaseExtension(schema));
-      return (data, source) => check(validate, data, source);
+    objectTypes: types,
+    // Identifies an object for reference lookups. A compatibility wrapper
+    // stands for the schema it wraps, so a record stored under the older or
+    // newer name of its type is found by a reference that uses the other.
+    referenceKey(type, id) {
+      const schema = Object.hasOwn(ids, type) ? registry[ids[type]] : undefined;
+      const kind = isBackwardsCompatibleWrapper(schema)
+        ? schema.allOf[0].$ref
+        : schema?.$id ?? type;
+      return JSON.stringify([schema ? "core" : "extension", kind, id]);
+    },
+    extensionRecords(schema) {
+      return extensionRecords(rebaseExtension(schema), registry, base);
+    },
+    // Only the compiler for extension payloads sees the package's extension names.
+    compileExtension(schema, extensionTypes = [], records) {
+      const objectType = "enums/ObjectType.schema.json";
+      const compiler = schemaCompiler({
+        ...schemas,
+        [objectType]: {
+          ...schemas[objectType],
+          enum: [...types, ...extensionTypes],
+        },
+      });
+      const rebased = rebaseExtension(schema);
+      if (!records) {
+        const validate = compiler.compile(rebased);
+        return (data, source) => check(validate, data, source);
+      }
+      compiler.addSchema(rebased, records.root);
+      const validate = compiler.getSchema(records.root);
+      const locations = records.locations.map((location) => ({
+        ...location,
+        matches: compiler.getSchema(location.uri),
+      }));
+      return (data, source, index) => {
+        check(validate, data, source);
+        const indexed = new Set();
+        for (const { field, types, matches } of locations) {
+          const rows = field === null ? [data] : data?.[field];
+          if (!Array.isArray(rows)) continue;
+          for (const row of rows)
+            if (
+              !indexed.has(row) &&
+              types.has(row?.object_type) &&
+              typeof row.id === "string" &&
+              matches(row)
+            ) {
+              index(row.object_type, row.id);
+              indexed.add(row);
+            }
+        }
+      };
     },
     // Checks data against a schema that stands alone, such as the extension
     // registry's schema for its own index.

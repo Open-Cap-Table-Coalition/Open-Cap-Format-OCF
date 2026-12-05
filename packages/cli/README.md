@@ -83,6 +83,77 @@ option requires `--include-extensions`. The package's `ocf_version` must satisfy
 Each listed extension file must satisfy its registered schema. Rules defined only in a profile's
 specification, such as lifecycle rules, require separate validation.
 
+With registry checks enabled, the CLI checks object references: any object with a string
+`object_type` and a string `object_id`.
+
+Requires:
+
+-   Each reference in an extension file matches a record in the package by type and ID: the issuer,
+    a core object, or a record of an included extension. Either name of a renamed core type matches,
+    so `TX_PLAN_SECURITY_ISSUANCE` finds a record stored as `TX_EQUITY_COMPENSATION_ISSUANCE`.
+-   An extension schema that narrows a reference to another extension’s type lists that extension in
+    its registry entry’s `requires_profiles`.
+
+Prohibits:
+
+-   In an extension, a reference to a type that is neither core nor declared by an included
+    extension.
+-   In a core file, a reference to an extension type.
+
+Does not require or check:
+
+-   That an extension contains references, or that its references point to core objects.
+-   Plain ID fields, such as `"stakeholder_id": "s1"`.
+-   Whether references in core files point to existing records.
+
+### Extension schemas
+
+An extension's schema follows OCF's
+[approved patterns](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/docs/explainers/DesignPatterns.md#approved-patterns),
+the same closed list that core schemas follow. Before it reads any data, the CLI checks each
+registered schema against that list. It reports every violation with the schema location and what to
+write instead:
+
+```text
+https://example.org/profiles/ocf.example/1.0.0/schema.json#/definitions/Hold/if: OCF schemas do not use if/then/else; state a conditional requirement as a rule (DesignPatterns.md, Approved Patterns)
+https://example.org/profiles/ocf.example/1.0.0/schema.json#/properties/holds/items: array items are a $ref, a union of $refs, or { "type": "string" }; define an object as its own schema and reference it with $ref
+```
+
+An extension schema is one file. Its root describes the payload, and `definitions` at the root holds
+every other schema:
+
+-   **One schema per definition.** Define each record, each other object and each enum as an entry
+    of `definitions`, and use it with `{ "$ref": "#/definitions/<Name>" }`. A property or an array's
+    `items` never defines an object or lists allowed values itself. A `$ref` names a definition or a
+    core schema's URL.
+-   **Records.** A record is an object schema that declares `object_type`. It requires `id` and
+    `object_type`, and its `id` is a string, declared directly or inherited from the core `Object`
+    primitive. Declare the type with a string `const`. A record has no `object_id` property: that
+    belongs to a reference.
+-   **Where records sit.** A referenceable record is the payload root, or an item of an array in the
+    payload's own `properties`. The array's `items` is a `$ref` to the record, or a `oneOf` or
+    `anyOf` of `$ref`s. A record nested anywhere else is not found by references.
+-   **Renames.** To rename a record type, list the old and new names in the record's `enum` and add
+    a rename wrapper: an `allOf` with one `$ref` to the record, and the old name as a `const`.
+    Either name then identifies the same records. An `enum` is only for this.
+-   **Versions.** To change a record's shape, define each version, list them in a version
+    dispatcher, and reference the dispatcher from the array's `items`. A payload that is one record
+    can be a dispatcher over that record. A payload that holds arrays of records is never versioned
+    as a whole; register a new extension version instead.
+-   **References.** A reference is a `$ref` to the core `ObjectReference`. To require one target
+    type, narrow it:
+    `{ "allOf": [{ "$ref": ".../types/ObjectReference.schema.json" }, { "properties": { "object_type": { "const": "TX_STOCK_TRANSFER" } } }] }`.
+    This is the only way to narrow a reference. When the type belongs to another extension, list
+    that extension in `requires_profiles`.
+-   **Requirements.** Extension schemas do not use `if`, `then` or `else`. To require a field only
+    for some values, write a rule: a `oneOf` or `anyOf` at the root of the record whose branches
+    select a value with `const` and list what it requires. A `dependencies` entry lists property
+    names.
+
+Every type name a schema declares is reserved, even if no record uses it. Type names must be
+distinct across included extensions and core, except when a profile has graduated to the selected
+core release under OCIP-0001 §5.
+
 ## Select schemas
 
 ```sh

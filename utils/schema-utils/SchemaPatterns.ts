@@ -40,7 +40,15 @@ export const PATTERNS = {
   array: "Array",
   union: "Union",
 } as const;
-export type Pattern = keyof typeof PATTERNS;
+/**
+ * The patterns only a bundled schema uses. An extension keeps its schemas in
+ * one file, and is otherwise held to PATTERNS.
+ */
+export const BUNDLE_PATTERNS = {
+  "bundled-definitions": "Bundled definitions",
+  "narrowed-reference": "Narrowed reference",
+} as const;
+export type Pattern = keyof typeof PATTERNS | keyof typeof BUNDLE_PATTERNS;
 export type SchemaKind =
   | "object"
   | "enum"
@@ -54,6 +62,11 @@ export interface PatternOptions {
    * it can add theirs. Every other object schema is closed.
    */
   open?: boolean;
+  /**
+   * The schema is part of a bundle: the root of the file, which holds the
+   * others in `definitions`, or one of those definitions.
+   */
+  bundle?: "root" | "definition";
 }
 export interface Violation {
   /** JSON pointer of the offending keyword within the schema. */
@@ -105,6 +118,9 @@ const PROPERTIES =
 const ITEMS = 'a $ref, a union of $refs, or { "type": "string" }';
 const OWN_SCHEMA =
   "; define an object as its own schema and reference it with $ref";
+const OBJECT_REFERENCE = "/types/ObjectReference.schema.json";
+const NARROWED =
+  'a narrowed reference is an allOf of a $ref to ObjectReference and { "properties": { "object_type": { "const": "..." } } }';
 
 /**
  * Which kind of schema a node is, read from the keywords that set the kinds
@@ -194,13 +210,34 @@ export function checkSchemaPatterns(
   };
 
   const NOTES = { title: text, description: text, $comment: text };
-  const HEADER = {
-    $schema: (value: unknown, at: string) => {
-      if (value !== DRAFT) report(at, `OCF schemas use draft-07: ${DRAFT}`);
-    },
-    $id: text,
-    ...NOTES,
-  };
+  // A bundled definition is named by its key, and takes its draft from the
+  // file's root.
+  const HEADER: { [keyword: string]: Check } =
+    options.bundle === "definition"
+      ? NOTES
+      : {
+          $schema: (value, at) => {
+            if (value !== DRAFT)
+              report(at, `OCF schemas use draft-07: ${DRAFT}`);
+          },
+          $id: text,
+          ...NOTES,
+        };
+  if (options.bundle === "root")
+    HEADER.definitions = (value, at) => {
+      if (!isNode(value)) return report(at, "must map names to schemas");
+      for (const [name, entry] of Object.entries(value)) {
+        // A name a JSON pointer or a URL would escape could be read as
+        // another definition's.
+        if (!/^[A-Za-z0-9_.-]+$/.test(name))
+          report(
+            at + pointer(name),
+            "a definition's name uses only letters, digits, underscores, hyphens and full stops"
+          );
+        if (!isNode(entry))
+          report(at + pointer(name), "a definition is a schema object");
+      }
+    };
   const STABILITY = { [STABILITY_KEYWORD]: oneOfThese(STABILITY_LEVELS) };
   const STRINGS = {
     pattern: regularExpression,
@@ -253,6 +290,8 @@ export function checkSchemaPatterns(
 
   function schemaAt(node: unknown, at: string) {
     if (!isNode(node)) return report(at, "a schema is an object");
+    if (options.bundle === "root" && "definitions" in node)
+      use("bundled-definitions", at + pointer("definitions"), node);
     switch (schemaKind(node)) {
       case "version-dispatcher":
         return dispatcher(node, at);
@@ -508,6 +547,7 @@ export function checkSchemaPatterns(
         ...NOTES,
       });
     }
+    if (options.bundle && "allOf" in node) return narrowed(node, at, NOTES);
     if ("oneOf" in node || "anyOf" in node) return union(node, at, true, NOTES);
     if (node.type === "array") {
       use("array", at, node);
@@ -556,6 +596,7 @@ export function checkSchemaPatterns(
   const items: Check = (node, at) => {
     if (isNode(node)) {
       if (bareRef(node, at)) return;
+      if (options.bundle && "allOf" in node) return narrowed(node, at, {});
       if ("oneOf" in node || "anyOf" in node) return union(node, at, false, {});
       if (node.type === "string")
         return keywords(node, at, "a list of strings", { type: any });
@@ -569,6 +610,48 @@ export function checkSchemaPatterns(
           : "")
     );
   };
+
+  // A reference that names its target's type. Only a bundled schema narrows
+  // one: /schema leaves every ObjectReference open.
+  function narrowed(
+    node: Node,
+    at: string,
+    notes: { [keyword: string]: Check }
+  ) {
+    use("narrowed-reference", at, node);
+    keywords(node, at, "a narrowed reference", {
+      allOf: (value, at) => {
+        if (!Array.isArray(value) || value.length !== 2)
+          return report(at, NARROWED);
+        const [target, fragment] = value;
+        if (
+          !bareRef(target, at + pointer(0)) ||
+          !target.$ref.endsWith(OBJECT_REFERENCE)
+        )
+          report(at + pointer(0), NARROWED);
+        const {
+          type = "object",
+          properties,
+          required,
+          ...rest
+        } = isNode(fragment) ? fragment : { type: null };
+        const names = isNode(properties) ? Object.keys(properties) : [];
+        const rule = isNode(properties) ? properties.object_type : undefined;
+        if (
+          type !== "object" ||
+          Object.keys(rest).length ||
+          names.length !== 1 ||
+          !isNode(rule) ||
+          Object.keys(rule).length !== 1 ||
+          typeof rule.const !== "string" ||
+          (required !== undefined &&
+            !(isStringList(required) && required.join() === "object_type"))
+        )
+          report(at + pointer(1), NARROWED);
+      },
+      ...notes,
+    });
+  }
 
   function union(
     node: Node,
