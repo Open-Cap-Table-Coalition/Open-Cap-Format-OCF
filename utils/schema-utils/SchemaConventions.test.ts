@@ -496,11 +496,7 @@ describe("checkSchemaConventions", () => {
         ["files/Code.schema.json", { type: "string", pattern: "^A$" }],
       ] as [string, Schema][])
         expect(check(path, schema)).toContainEqual(
-          expect.stringMatching(
-            new RegExp(
-              "^" + path.replace(/\./g, "\\.") + ": .*" + path.split("/")[0]
-            )
-          )
+          expect.stringContaining(`${path}: ${path.split("/")[0]}/ holds `)
         );
       expect(check("other/Thing.schema.json", closed)).toEqual([
         expect.stringMatching(/^other\/Thing\.schema\.json: .*lives in one of/),
