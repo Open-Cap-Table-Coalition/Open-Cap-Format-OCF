@@ -343,6 +343,27 @@ describe("checkSchemaConventions", () => {
   });
 
   describe("object_type and file_type", () => {
+    it("is declared by every object", () => {
+      const violations = check(STAKEHOLDER, (s) => {
+        s.properties.object_type = {};
+      });
+      expect(violations).toContainEqual(
+        expect.stringMatching(
+          /^objects\/Stakeholder\.schema\.json.*object_type/
+        )
+      );
+    });
+
+    it("is declared by every file", () => {
+      const violations = check(FILE, (s) => {
+        delete s.properties.file_type;
+        s.required = ["items"];
+      });
+      expect(violations).toContainEqual(
+        expect.stringMatching(/^files\/ThingsFile\.schema\.json.*file_type/)
+      );
+    });
+
     it("uses exactly one of const or enum", () => {
       one(
         check(STAKEHOLDER, (s) => {
@@ -351,6 +372,65 @@ describe("checkSchemaConventions", () => {
         STAKEHOLDER + "#/properties/object_type",
         "exactly one of const or enum"
       );
+    });
+
+    it("uses names from ObjectType.schema.json", () => {
+      const violations = check(STAKEHOLDER, (s) => {
+        s.properties.object_type.const = "STAKEHOLDR";
+      });
+      expect(violations).toEqual([
+        `${STAKEHOLDER}#/properties/object_type: STAKEHOLDR is not in enums/ObjectType.schema.json, which ${OBJECT} references`,
+        "enums/ObjectType.schema.json: no schema declares STAKEHOLDER",
+      ]);
+    });
+
+    it("declares every name in ObjectType.schema.json", () => {
+      one(
+        check("enums/ObjectType.schema.json", (s) => {
+          s.enum.push("UNUSED");
+        }),
+        "enums/ObjectType.schema.json",
+        "UNUSED"
+      );
+    });
+
+    it("is not declared outside objects and files", () => {
+      const violations = check(CONTACT, (s) => {
+        s.properties.object_type = { const: "STAKEHOLDER" };
+      });
+      expect(violations).toContainEqual(
+        expect.stringContaining(CONTACT + "#/properties/object_type")
+      );
+    });
+
+    it("gives each name one owner", () => {
+      const violations = check("objects/Other.schema.json", {
+        type: "object",
+        allOf: [ref(OBJECT)],
+        properties: { id: {}, object_type: { const: "STAKEHOLDER" } },
+        additionalProperties: false,
+      });
+      one(violations, "STAKEHOLDER", STAKEHOLDER, "objects/Other.schema.json");
+    });
+
+    it("uses a const for a schema with one name", () => {
+      one(
+        check(STAKEHOLDER, (s) => {
+          s.properties.object_type = { enum: ["STAKEHOLDER"] };
+        }),
+        STAKEHOLDER + "#/properties/object_type",
+        "use a const"
+      );
+    });
+
+    it("uses an enum only to accept a renamed schema's old name", () => {
+      const violations = check(STAKEHOLDER, (s) => {
+        s.properties.object_type = { enum: ["STAKEHOLDER", "TX_NEW"] };
+      });
+      expect(violations).toContainEqual(
+        expect.stringContaining(STAKEHOLDER + "#/properties/object_type")
+      );
+      expect(violations.join("\n")).toContain("rename");
     });
   });
 
@@ -485,6 +565,43 @@ describe("checkSchemaConventions", () => {
   });
 
   describe("rename wrappers", () => {
+    it("wrap an object schema or a version dispatcher", () => {
+      for (const [target, reason] of [
+        [OBJECT, "not a primitive"],
+        ["enums/ObjectType.schema.json", "object schema"],
+      ])
+        expect(
+          check(OLD, (s) => {
+            s.allOf = [ref(target)];
+          })
+        ).toContainEqual(
+          expect.stringMatching(
+            new RegExp("^" + OLD + "#/allOf/0: .*" + reason)
+          )
+        );
+    });
+
+    it("wrap a schema that accepts the old name", () => {
+      const violations = check(NEW, (s) => {
+        s.properties.object_type = { const: "TX_NEW" };
+      });
+      expect(violations).toContainEqual(
+        expect.stringMatching(/Old\.schema\.json.*TX_OLD/)
+      );
+    });
+
+    // Each old name routes to one schema, so one wrapper keeps it.
+    it("keep each old name once", () => {
+      const AGAIN = "objects/OldAgain.schema.json";
+      expect(
+        checkAll((find, schemas) =>
+          schemas.push({ ...find(OLD), $id: id(AGAIN) })
+        )
+      ).toEqual([
+        `TX_OLD is the old name in more than one rename wrapper: ${OLD}, ${AGAIN}`,
+      ]);
+    });
+
     it("declare nothing but the old name", () => {
       one(
         check(OLD, (s) => {
@@ -813,6 +930,15 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       );
     });
 
+    it("never points to a rename wrapper", () => {
+      one(
+        check(FILE, (s) => s.properties.items.items.oneOf.push(ref(OLD))),
+        FILE + "#/properties/items/items/oneOf/3: " + OLD,
+        "is a rename wrapper",
+        "reference the schema it wraps"
+      );
+    });
+
     // Objects point to each other by id. Only a file holds objects.
     it("reaches an object only from a file schema", () => {
       for (const from of [STAKEHOLDER, CONTACT])
@@ -876,6 +1002,191 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
     });
   });
 
+  describe("an inherited property", () => {
+    // allOf applies the inherited definition too, so a schema that widens or
+    // replaces it describes records nothing accepts, and the tools that
+    // flatten schemas each resolve the clash their own way.
+    const overriding = (inherited: Schema, own: Schema) =>
+      checkAll((find) => {
+        find(OBJECT).properties.kind = inherited;
+        for (const path of [NEW, TERMS_V1]) find(path).properties.kind = {};
+        find(STAKEHOLDER).properties.kind = own;
+      });
+    const changes = STAKEHOLDER + "#/properties/kind: changes what " + OBJECT;
+
+    it("is narrowed to a const or names of the enum it references", () => {
+      expect(overriding(ref(KIND), { const: "EMAIL" })).toEqual([]);
+      expect(overriding(ref(KIND), { enum: ["EMAIL", "PHONE"] })).toEqual(
+        // An enum in a property is only for the names of a renamed schema.
+        [
+          expect.stringContaining(
+            "#/properties/kind/enum: an enum in a property"
+          ),
+        ]
+      );
+      one(
+        overriding(ref(KIND), { const: "FAX" }),
+        `${STAKEHOLDER}#/properties/kind: FAX is not in ${KIND}, which ${OBJECT} references`
+      );
+      one(overriding({ type: "string" }, { const: "EMAIL" }), changes);
+    });
+
+    it("is narrowed to some of the schemas of its union", () => {
+      const all = { oneOf: [ref(CONTACT), ref(PLACE), { type: "null" }] };
+      expect(overriding(all, { oneOf: [ref(PLACE)] })).toEqual([]);
+      expect(
+        overriding(all, { oneOf: [ref(PLACE), { type: "null" }] })
+      ).toEqual([]);
+      one(overriding(all, { oneOf: [ref(PLACE), ref(KIND)] }), changes);
+      one(
+        overriding(
+          { oneOf: [ref(PLACE)] },
+          { oneOf: [ref(PLACE), { type: "null" }] }
+        ),
+        changes
+      );
+    });
+
+    it("is never replaced or widened", () => {
+      one(overriding({ type: "string" }, { type: "integer" }), changes);
+      one(
+        overriding(ref(PLACE), { oneOf: [ref(PLACE), { type: "null" }] }),
+        changes
+      );
+      one(overriding(ref(KIND), ref(PLACE)), changes);
+      // Saying the same again, with another description, changes nothing.
+      expect(
+        overriding({ type: "string" }, { type: "string", description: "Kind." })
+      ).toEqual([]);
+    });
+
+    // A default and a deprecation are annotations: they allow nothing new.
+    it("may gain a default or a deprecation", () => {
+      expect(overriding(ref(KIND), { ...ref(KIND), default: "EMAIL" })).toEqual(
+        []
+      );
+      expect(
+        overriding({ type: "string" }, { type: "string", deprecated: true })
+      ).toEqual([]);
+      // The default is still checked against the enum.
+      one(
+        overriding(ref(KIND), { ...ref(KIND), default: "FAX" }),
+        `${STAKEHOLDER}#/properties/kind/default: "FAX" is not a value of ${KIND}`
+      );
+    });
+
+    it("has one definition, whichever primitive it comes from", () => {
+      const SECOND = "primitives/Second.schema.json";
+      const two = (other: Schema) =>
+        checkAll((find, schemas) => {
+          find(OBJECT).properties.kind = { type: "string" };
+          for (const path of [NEW, TERMS_V1]) find(path).properties.kind = {};
+          schemas.push({
+            $id: id(SECOND),
+            type: "object",
+            properties: { kind: other },
+          });
+          find(STAKEHOLDER).allOf.push(ref(SECOND));
+          find(STAKEHOLDER).properties.kind = {};
+        });
+      expect(two({ type: "string", description: "The same." })).toEqual([]);
+      one(
+        two({ type: "integer" }),
+        `${STAKEHOLDER}#/allOf: ${OBJECT} and ${SECOND} define kind differently`
+      );
+      // The tools that flatten the schema would pick one of the two defaults.
+      one(
+        two({ type: "string", default: "A" }),
+        `${STAKEHOLDER}#/allOf: ${OBJECT} and ${SECOND} define kind differently`
+      );
+    });
+  });
+
+  describe("a default on a reference", () => {
+    const withDefault = (path: string, value: unknown) =>
+      check(CONTACT, (s) => {
+        s.properties.kind = { ...ref(path), default: value };
+      });
+
+    it("is a value of the enum it references", () => {
+      expect(withDefault(KIND, "EMAIL")).toEqual([]);
+      one(
+        withDefault(KIND, "FAX"),
+        CONTACT + '#/properties/kind/default: "FAX" is not a value of ' + KIND
+      );
+      one(withDefault(KIND, 1), "1 is not a value of");
+    });
+
+    it("is not set on a reference to anything else", () => {
+      expect(
+        check(CONTACT, (s) => {
+          s.properties.place = { ...ref(PLACE), default: {} };
+        })
+      ).toEqual([
+        CONTACT +
+          "#/properties/place/default: a default on a reference names a value of the enum it references",
+      ]);
+    });
+  });
+
+  describe("a rule", () => {
+    it("selects one of the values the property can hold", () => {
+      one(
+        check(CONTACT, (s) => (s.anyOf[0].properties.kind.const = "FAX")),
+        CONTACT + '#/anyOf/0/properties/kind: "FAX" is not a value of ' + KIND
+      );
+      one(
+        check(CONTACT, (s) => (s.anyOf[0].properties.kind.const = true)),
+        "true is not a value of"
+      );
+    });
+
+    it("selects on a boolean or on a reference to an enum", () => {
+      const neither =
+        "a rule selects on a boolean or on a reference to an enum";
+      one(
+        check(CONTACT, (s) => {
+          s.anyOf[0].properties.email = { const: "a@example.com" };
+        }),
+        CONTACT + "#/anyOf/0/properties/email: " + neither,
+        "email is neither"
+      );
+      const flagged = (value: unknown) =>
+        check(CONTACT, (s) => {
+          s.properties.active = { type: "boolean" };
+          s.anyOf[0].properties.active = { const: value };
+        });
+      expect(flagged(true)).toEqual([]);
+      one(flagged("true"), CONTACT + "#/anyOf/0/properties/active: " + neither);
+    });
+
+    it("is checked in a nested rule too", () => {
+      one(
+        check(CONTACT, (s) => {
+          s.anyOf[0].oneOf = [{ properties: { kind: { const: "FAX" } } }];
+        }),
+        CONTACT + "#/anyOf/0/oneOf/0/properties/kind: "
+      );
+    });
+
+    it("reads an inherited property from the primitive that defines it", () => {
+      const selecting = (value: string) =>
+        checkAll((find) => {
+          find(OBJECT).properties.kind = ref(KIND);
+          for (const path of [STAKEHOLDER, NEW, TERMS_V1])
+            find(path).properties.kind = {};
+          find(STAKEHOLDER).oneOf[0].properties = { kind: { const: value } };
+        });
+      expect(selecting("PHONE")).toEqual([]);
+      one(
+        selecting("FAX"),
+        STAKEHOLDER +
+          '#/oneOf/0/properties/kind: "FAX" is not a value of ' +
+          KIND
+      );
+    });
+  });
+
   describe("a schema file", () => {
     it("states its $schema, title and description", () => {
       for (const keyword of ["$schema", "title", "description"]) {
@@ -929,6 +1240,15 @@ describe("checkSchemaSet", () => {
       `${EXTENSION}#/properties/terms: ${id(TERMS_V1)} is a version of ${id(
         TERMS
       )}; reference the dispatcher`
+    );
+  });
+
+  it("gives each object_type one owner, among the schemas around it too", () => {
+    one(
+      extension([thing({ object_type: { const: "STAKEHOLDER" } })]),
+      "STAKEHOLDER is declared by ",
+      id(STAKEHOLDER),
+      EXTENSION
     );
   });
 
