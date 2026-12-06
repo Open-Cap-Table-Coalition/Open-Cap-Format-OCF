@@ -862,6 +862,41 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       );
     });
 
+    it("inherits the file primitive through another primitive", () => {
+      const special = "primitives/files/SpecialFile.schema.json";
+      const withParent = (parent: string) =>
+        checkAll((find, schemas) => {
+          find(FILE).allOf = [ref(special)];
+          schemas.push({
+            $id: id(special),
+            type: "object",
+            allOf: [ref(parent)],
+            properties: {},
+          });
+        });
+      expect(withParent(FILE_PRIMITIVE)).toEqual([]);
+      expect(withParent(special)).toContain(
+        FILE + "#/allOf: a file schema inherits " + FILE_PRIMITIVE
+      );
+    });
+
+    it("requires items except in the manifest", () => {
+      const withoutItems = (s: Schema) => {
+        delete s.properties.items;
+        s.required = ["file_type"];
+      };
+      one(
+        check(FILE, withoutItems),
+        FILE + "#/properties/items: a file's items is an array of objects"
+      );
+      expect(
+        check(FILE, (s) => {
+          withoutItems(s);
+          s.properties.file_type.const = "OCF_MANIFEST_FILE";
+        })
+      ).toEqual([]);
+    });
+
     it("holds objects in its items", () => {
       one(
         check(FILE, (s) => s.properties.items.items.oneOf.push(ref(PLACE))),
