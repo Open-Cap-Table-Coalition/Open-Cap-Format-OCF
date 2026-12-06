@@ -439,12 +439,21 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
   // placing an otherwise valid object schema in files/ does not make it one.
   for (const doc of docs) {
     if (!doc.name.startsWith("files/")) continue;
-    const inheritsFile = refs.some(
-      ({ doc: from, at, target }) =>
-        from === doc &&
-        /^\/allOf\/\d+$/.test(at) &&
-        target.name === FILE_PRIMITIVE
-    );
+    const seen = new Set<SchemaDoc>();
+    const inherits = (from: SchemaDoc): boolean => {
+      if (seen.has(from)) return false;
+      seen.add(from);
+      return (
+        from.name === FILE_PRIMITIVE ||
+        refs.some(
+          ({ doc: owner, at, target }) =>
+            owner === from &&
+            /^\/allOf\/\d+$/.test(at) &&
+            inherits(target)
+        )
+      );
+    };
+    const inheritsFile = inherits(doc);
     if (!inheritsFile)
       report(
         doc.name,
