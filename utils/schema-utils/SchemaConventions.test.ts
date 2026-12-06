@@ -34,6 +34,7 @@ const OLD = "objects/Old.schema.json";
 const TERMS = "objects/Terms.schema.json";
 const TERMS_V1 = "objects/versions/Terms.v1.schema.json";
 const TERMS_V2 = "objects/versions/Terms.v2.schema.json";
+const FILE_PRIMITIVE = "primitives/files/File.schema.json";
 const FILE = "files/ThingsFile.schema.json";
 const KIND = "enums/ContactKind.schema.json";
 
@@ -61,6 +62,14 @@ function bare(): Schema[] {
       $id: id("enums/FileType.schema.json"),
       type: "string",
       enum: ["OCF_THINGS_FILE"],
+    },
+    {
+      $id: id(FILE_PRIMITIVE),
+      type: "object",
+      properties: {
+        file_type: ref("enums/FileType.schema.json"),
+      },
+      required: ["file_type"],
     },
     {
       $id: id(OBJECT),
@@ -164,6 +173,7 @@ function bare(): Schema[] {
     {
       $id: id(FILE),
       type: "object",
+      allOf: [ref(FILE_PRIMITIVE)],
       properties: {
         file_type: { const: "OCF_THINGS_FILE" },
         items: {
@@ -836,10 +846,22 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
         PLACE + "#/properties/file: " + FILE,
         "which nothing references"
       );
+      one(
+        check(OLD, (s) => (s.allOf = [ref(FILE)])),
+        OLD + "#/allOf/0: " + FILE,
+        "which nothing references"
+      );
     });
   });
 
   describe("a file", () => {
+    it("inherits the file primitive", () => {
+      one(
+        check(FILE, (s) => delete s.allOf),
+        FILE + "#/allOf: a file schema inherits " + FILE_PRIMITIVE
+      );
+    });
+
     it("holds objects in its items", () => {
       one(
         check(FILE, (s) => s.properties.items.items.oneOf.push(ref(PLACE))),

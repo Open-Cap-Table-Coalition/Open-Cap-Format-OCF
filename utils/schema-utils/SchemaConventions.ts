@@ -74,6 +74,7 @@ export interface SchemaRef {
 }
 
 const VERSION_FILE = /\.v\d+\.schema\.json$/;
+const FILE_PRIMITIVE = "primitives/files/File.schema.json";
 // What the root of every schema file states. ($comment holds the copyright
 // notice, which has a check of its own.)
 const HEADER = ["$schema", "$id", "title", "description"];
@@ -413,7 +414,8 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
   // only a file schema holds objects. Nothing holds a file.
   // (A reference already reported, as one to a version is, is left at that.)
   for (const { doc, at, target } of refs) {
-    if (/^\/(allOf|anyOf|oneOf)\/\d+$/.test(at)) continue;
+    const composition = /^\/(allOf|anyOf|oneOf)\/\d+$/.test(at);
+    if (composition && !target.name.startsWith("files/")) continue;
     if (violations.some((found) => found.startsWith(`${doc.name}#${at}: `)))
       continue;
     if (target.name.startsWith("files/"))
@@ -430,6 +432,24 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
         doc.name,
         at,
         `${target.name} is an object, which only a file schema holds; hold its id in a string, or reference a type`
+      );
+  }
+
+  // A file schema is a schema built on the common file primitive. Merely
+  // placing an otherwise valid object schema in files/ does not make it one.
+  for (const doc of docs) {
+    if (!doc.name.startsWith("files/")) continue;
+    const inheritsFile = refs.some(
+      ({ doc: from, at, target }) =>
+        from === doc &&
+        /^\/allOf\/\d+$/.test(at) &&
+        target.name === FILE_PRIMITIVE
+    );
+    if (!inheritsFile)
+      report(
+        doc.name,
+        pointer("allOf"),
+        `a file schema inherits ${FILE_PRIMITIVE}`
       );
   }
 
