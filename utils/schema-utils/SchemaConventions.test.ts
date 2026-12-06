@@ -558,12 +558,24 @@ describe("checkSchemaConventions", () => {
     });
 
     it("list versions from their own versions folder", () => {
-      const violations = check(TERMS, (s) => {
-        s.anyOf[1] = ref("objects/Terms.v2.schema.json");
+      const misplaced = "objects/Terms.v2.schema.json";
+      const schemas = baseline() as Schema[];
+      schemas.push({
+        ...schemas.find((s) => s.$id === id(TERMS_V2)),
+        $id: id(misplaced),
       });
-      expect(violations).toContainEqual(
-        expect.stringContaining(TERMS + "#/anyOf/1")
+      schemas.find((s) => s.$id === id(TERMS))!.anyOf[1] = ref(misplaced);
+      const violations = checkSchemaConventions(
+        schemas.map(headed) as RawSchemaJson[]
       );
+      expect(violations).toContainEqual(
+        expect.stringMatching(
+          new RegExp(
+            `^${TERMS}#/anyOf/1: .*${misplaced}.*versions are files at`
+          )
+        )
+      );
+      expect(violations.join("\n")).not.toContain("does not resolve");
     });
 
     it("list every version file", () => {
