@@ -24,9 +24,12 @@ export const PATTERNS = {
   object: "Object schema",
   enum: "Enum",
   "string-type": "String type",
+  "rename-wrapper": "Rename wrapper",
   "version-dispatcher": "Version dispatcher",
   // What an object schema is composed with.
   inheritance: "Inheritance",
+  rule: "Rule",
+  "property-dependency": "Property dependency",
 } as const;
 export type Pattern = keyof typeof PATTERNS;
 export type SchemaKind =
@@ -89,13 +92,19 @@ const isRefList = (value: unknown) =>
 
 /** The fields that name a schema's type, and so identify its records. */
 export const DISCRIMINATORS = ["object_type", "file_type"];
+/**
+ * The field a rename keeps the old name of. The tools recognize a rename
+ * wrapper by its object_type (isBackwardsCompatibleWrapper); no file has been
+ * renamed.
+ */
+export const RENAMED = "object_type";
 const DRAFT = "http://json-schema.org/draft-07/schema";
 /** The values `format` may take. Both validators load them from ajv-formats. */
 export const FORMATS = ["date", "date-time", "email"];
 const CONDITIONALS = ["if", "then", "else"];
 const PROPERTY_NAME = /^[a-z][a-z0-9_]*$/;
 const KINDS =
-  "an object schema (type object), an enum or a string type (type string), or a version dispatcher (anyOf of $refs)";
+  "an object schema (type object), an enum or a string type (type string), a rename wrapper (allOf, without a type) or a version dispatcher (anyOf of $refs)";
 
 /**
  * Which kind of schema a node is, read from the keywords that set the kinds
@@ -268,7 +277,7 @@ export function checkSchemaPatterns(
     if (key === "not")
       return "not is only used inside a rule, a oneOf or anyOf at the root of an object schema";
     if (key === "allOf")
-      return "allOf is only used at the root of a schema, to inherit from primitives";
+      return "allOf is only used at the root of a schema, to inherit from primitives or to wrap a renamed schema";
     return `${what} does not use ${key}; it uses ${Object.keys(allowed)
       .filter((keyword) => !keyword.startsWith("$") || keyword === "$ref")
       .join(", ")}`;
@@ -311,6 +320,8 @@ export function checkSchemaPatterns(
           type: any,
           ...STRINGS,
         });
+      case "rename-wrapper":
+        return wrapper(node, at);
       default:
         report(at, `not an approved kind of schema: ${KINDS}`);
     }
@@ -344,6 +355,21 @@ export function checkSchemaPatterns(
       },
       required: names(own),
       additionalProperties: any,
+      oneOf: ruleOf(node, own),
+      anyOf: ruleOf(node, own),
+      dependencies: (value, at) => {
+        use("property-dependency", at, node);
+        if (!isNode(value)) return report(at, "must map names to name lists");
+        for (const [name, entry] of Object.entries(value)) {
+          declared(own, name, at + pointer(name));
+          if (!isDistinctStrings(entry))
+            report(
+              at + pointer(name),
+              "a dependency must be a list of property names; a schema here is a conditional"
+            );
+          else names(own)(entry, at + pointer(name));
+        }
+      },
     });
     if (!("properties" in node))
       report(at, "an object schema declares its properties");
@@ -353,8 +379,61 @@ export function checkSchemaPatterns(
           at + pointer("additionalProperties"),
           "a primitive allows additional properties, so the schemas built from it can add theirs"
         );
+      // Tools that flatten a schema take a primitive's properties and its
+      // required list, and nothing else.
+      for (const key of ["oneOf", "anyOf", "dependencies"])
+        if (key in node)
+          report(
+            at + pointer(key),
+            "a primitive holds properties and required fields only; state a rule or a dependency in each schema built on it"
+          );
     } else if (node.additionalProperties !== false)
       report(at, "set additionalProperties to false");
+  }
+
+  // A root oneOf or anyOf is a rule. One that lists only $refs chooses between
+  // whole shapes, which is what a version dispatcher does, and a dispatcher
+  // has no properties of its own.
+  const ruleOf =
+    (node: Node, own: Node): Check =>
+    (value, at) => {
+      if (!isRefList(value)) return rule(node, own)(value, at);
+      (value as unknown[]).forEach((entry, i) =>
+        bareRef(entry, at + pointer(i))
+      );
+      report(
+        at,
+        "an object schema does not choose between whole shapes: a root oneOf or anyOf of $refs is a version dispatcher, which has no properties of its own. Version each record rather than the schema that holds it, and state a requirement as a rule"
+      );
+    };
+
+  function wrapper(node: Node, at: string) {
+    use("rename-wrapper", at, node);
+    const only = `a rename wrapper declares only ${RENAMED}, as a const holding the old name`;
+    keywords(node, at, "a rename wrapper", {
+      ...HEADER,
+      allOf: (value, at) => {
+        if (!Array.isArray(value) || value.length !== 1)
+          return report(at, "a rename wrapper wraps exactly one schema");
+        if (!bareRef(value[0], at + pointer(0)))
+          report(at + pointer(0), "an allOf entry must be a bare $ref");
+      },
+      properties: (value, at) => {
+        const entries = isNode(value) ? Object.entries(value) : [];
+        const [name, rule] = entries[0] ?? [];
+        if (
+          entries.length !== 1 ||
+          name !== RENAMED ||
+          !isNode(rule) ||
+          typeof rule.const !== "string" ||
+          !Object.keys(rule).every((key) =>
+            ["const", ...Object.keys(NOTES)].includes(key)
+          )
+        )
+          report(at, only);
+      },
+    });
+    if (!("properties" in node)) report(at, only);
   }
 
   function dispatcher(node: Node, at: string) {
@@ -393,6 +472,82 @@ export function checkSchemaPatterns(
       );
     if (!("anyOf" in node) && !("oneOf" in node))
       report(at, "a version dispatcher lists its versions in anyOf");
+  }
+
+  // ---- Rules ---------------------------------------------------------------
+
+  // `own` holds the properties of the schema the rule belongs to.
+  const rule =
+    (node: Node, own: Node): Check =>
+    (value, at) => {
+      use("rule", at, node);
+      if (!Array.isArray(value) || value.length === 0)
+        return report(at, "a rule has one or more branches");
+      value.forEach((branch, i) => ruleBranch(branch, at + pointer(i), own));
+      if (at.endsWith("/oneOf")) {
+        const withoutComments = (entry: unknown): unknown =>
+          Array.isArray(entry)
+            ? entry.map(withoutComments).sort((a, b) => {
+                const left = canonical(a);
+                const right = canonical(b);
+                return left < right ? -1 : left > right ? 1 : 0;
+              })
+            : isNode(entry)
+            ? Object.fromEntries(
+                Object.entries(entry)
+                  .filter(([key]) => key !== "$comment")
+                  .map(([key, value]) => [key, withoutComments(value)])
+              )
+            : entry;
+        distinct(value.map(withoutComments), at);
+      }
+    };
+  function ruleBranch(branch: unknown, at: string, own: Node) {
+    if (!isNode(branch)) return report(at, "a rule branch is an object");
+    keywords(branch, at, "a rule branch", {
+      $comment: text,
+      required: (value, at) => {
+        if (Array.isArray(value) && value.length === 0)
+          return report(
+            at,
+            "a rule branch requires one or more fields; a branch that requires none matches every record"
+          );
+        names(own)(value, at);
+      },
+      not: (value, at) => {
+        if (
+          !isNode(value) ||
+          Object.keys(value).length !== 1 ||
+          !isDistinctStrings(value.required)
+        )
+          report(at, "not holds only required, to forbid fields");
+        else names(own)(value.required, at + pointer("required"));
+      },
+      properties: (value, at) => {
+        if (!isNode(value)) return report(at, "must map names to selectors");
+        if (Object.keys(value).length === 0)
+          return report(
+            at,
+            "a rule branch selects one or more values; a branch that selects none matches every record"
+          );
+        for (const [name, selector] of Object.entries(value)) {
+          declared(own, name, at + pointer(name));
+          if (
+            !isNode(selector) ||
+            Object.keys(selector).length !== 1 ||
+            !["string", "boolean"].includes(typeof selector.const)
+          )
+            report(
+              at + pointer(name),
+              "a rule selects a value with a string or boolean const, and nothing else; it never defines a property or changes a type"
+            );
+        }
+      },
+      oneOf: rule(branch, own),
+      anyOf: rule(branch, own),
+    });
+    if (Object.keys(branch).every((key) => key === "$comment"))
+      report(at, "a rule branch must require, forbid or select something");
   }
 
   schemaAt(schema, "");
