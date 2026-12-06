@@ -484,7 +484,19 @@ export function checkSchemaPatterns(
       if (!Array.isArray(value) || value.length === 0)
         return report(at, "a rule has one or more branches");
       value.forEach((branch, i) => ruleBranch(branch, at + pointer(i), own));
-      if (at.endsWith("/oneOf")) distinct(value, at);
+      if (at.endsWith("/oneOf")) {
+        const withoutComments = (entry: unknown): unknown =>
+          Array.isArray(entry)
+            ? entry.map(withoutComments)
+            : isNode(entry)
+            ? Object.fromEntries(
+                Object.entries(entry)
+                  .filter(([key]) => key !== "$comment")
+                  .map(([key, value]) => [key, withoutComments(value)])
+              )
+            : entry;
+        distinct(value.map(withoutComments), at);
+      }
     };
   function ruleBranch(branch: unknown, at: string, own: Node) {
     if (!isNode(branch)) return report(at, "a rule branch is an object");
