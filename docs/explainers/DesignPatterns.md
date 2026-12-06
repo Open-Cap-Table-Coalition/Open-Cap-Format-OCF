@@ -80,10 +80,16 @@ OCF schemas are written from a fixed list of patterns. The list is closed: a sch
 patterns in this section and nothing else. A JSON Schema keyword that no pattern here uses is not
 part of OCF, even though JSON Schema allows it.
 
-`utils/schema-utils/SchemaPatterns.ts` enforces the list, and a schema that breaks it fails CI. It
-checks what one schema may contain, and its `PATTERNS` list has one entry per pattern below. Its
-tests run it against every file in `/schema`. They also check that `/schema` still uses every
-pattern and every keyword a pattern approves, and that every pattern has a section here.
+Two files enforce the list, and a schema that breaks it fails CI:
+
+-   `utils/schema-utils/SchemaPatterns.ts` checks what one schema may contain. Its `PATTERNS` list
+    has one entry per pattern below.
+-   `utils/schema-utils/SchemaConventions.ts` checks the rules that need more than one schema, such
+    as what an `allOf` may reference.
+
+Their tests run both against every file in `/schema`, and against what `--experimental none` and
+`--experimental unstable` build from it. They also check that `/schema` still uses every pattern and
+every keyword a pattern approves, and that every pattern has a section here.
 
 The list covers what OCF adds to JSON Schema. Whether a file is valid JSON Schema at all, such as a
 `title` that is a string or a keyword that exists, is checked when CI compiles the schemas with AJV.

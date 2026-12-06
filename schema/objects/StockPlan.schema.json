@@ -36,7 +36,7 @@
     "stock_class_id": {
       "description": "[DEPRECATED in favor of stock_class_ids] Identifier of the StockClass object this plan is composed of.",
       "type": "string",
-      "deprecated": "true"
+      "deprecated": true
     },
     "stock_class_ids": {
       "description": "Identifiers of StockClass objects this plan is composed of",
