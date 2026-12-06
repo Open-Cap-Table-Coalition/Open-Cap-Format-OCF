@@ -268,18 +268,23 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     if (kindOf(doc) === "version-dispatcher")
       for (const version of new Set(versionsOf(doc)))
         listedBy.set(version, [...(listedBy.get(version) ?? []), doc]);
-  for (const doc of docs) {
+  for (const doc of known) {
     if (kindOf(doc) !== "version-dispatcher") continue;
     const versions = versionsOf(doc);
+    if (!involves(doc, ...versions)) continue;
     for (const key of ["anyOf", "oneOf"])
       entriesIn(doc, key).forEach(({ ref, i }) => {
         const version = set.resolve(ref, doc);
         const kind = version && kindOf(version);
-        if (kind === "version-dispatcher" || kind === "rename-wrapper")
+        if (
+          version &&
+          involves(doc, version) &&
+          (kind === "version-dispatcher" || kind === "rename-wrapper")
+        )
           report(
             doc,
             pointer(key, i),
-            `${locate(version!)} is another ${PATTERNS[
+            `${locate(version)} is another ${PATTERNS[
               kind
             ].toLowerCase()}; a version is an object schema, an enum or a string type`
           );
