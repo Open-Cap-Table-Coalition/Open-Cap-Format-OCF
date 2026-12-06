@@ -600,10 +600,14 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     if (!target || seen.has(target)) return undefined;
     seen.add(target);
     if (kindOf(target) === "version-dispatcher") {
+      const entries = [target.node.anyOf, target.node.oneOf].flatMap((list) =>
+        Array.isArray(list) ? list : []
+      );
       const versions = versionsOf(target);
-      if (!versions.length) return undefined;
+      if (!entries.length || versions.length !== entries.length)
+        return undefined;
       const values = versions.map((version) =>
-        finiteValues(version.node, version, seen)
+        finiteValues(version.node, version, new Set(seen))
       );
       return values.every((each) => each !== undefined)
         ? values.flatMap((each) => each!)
@@ -631,13 +635,28 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     if (!isNode(node)) return undefined;
     if (typeof node.type === "string") return [node.type];
     if (isStringList(node.type)) return node.type;
+    if (typeof node.$ref === "string") {
+      const target = set.resolve(node.$ref, from);
+      if (!target || seen.has(target)) return undefined;
+      seen.add(target);
+      if (kindOf(target) === "version-dispatcher") {
+        const entries = [target.node.anyOf, target.node.oneOf].flatMap((list) =>
+          Array.isArray(list) ? list : []
+        );
+        const versions = versionsOf(target);
+        if (!entries.length || versions.length !== entries.length)
+          return undefined;
+        const types = versions.map((version) =>
+          typesOf(version.node, version, new Set(seen))
+        );
+        return types.every((each) => each !== undefined)
+          ? [...new Set(types.flatMap((each) => each!))]
+          : undefined;
+      }
+      return typesOf(target.node, target, seen);
+    }
     const values = finiteValues(node, from);
-    if (values) return [...new Set(values.map(jsonType))];
-    if (typeof node.$ref !== "string") return undefined;
-    const target = set.resolve(node.$ref, from);
-    if (!target || seen.has(target)) return undefined;
-    seen.add(target);
-    return typesOf(target.node, target, seen);
+    return values ? [...new Set(values.map(jsonType))] : undefined;
   };
   const requiredAlternatives = (
     node: unknown,
@@ -833,7 +852,13 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     )) {
       const from = given.get(name);
       if (!isNode(node) || !Object.keys(node).length || !from) continue;
-      const problem = widening(node, doc, from);
+      const problem = doc.primitive
+        ? defines(node, doc) === defines(from.node, from.doc)
+          ? undefined
+          : `${locate(doc)} and ${locate(
+              from.doc
+            )} define ${name} differently; a property has one definition`
+        : widening(node, doc, from);
       if (problem) report(doc, pointer("properties", name), problem);
     }
     // A default on a reference is one of the values of the enum it references.

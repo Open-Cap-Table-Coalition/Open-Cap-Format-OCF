@@ -1047,6 +1047,91 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       );
     });
 
+    it("narrows a nullable union of a versioned string type", () => {
+      const DATE = "types/Date.schema.json";
+      const V1 = "types/versions/Date.v1.schema.json";
+      const V2 = "types/versions/Date.v2.schema.json";
+      expect(
+        checkAll((find, schemas) => {
+          schemas.push(
+            {
+              $id: id(DATE),
+              "x-ocf-version-dispatcher": true,
+              anyOf: [ref(V1), ref(V2)],
+            },
+            { $id: id(V1), type: "string", format: "date" },
+            { $id: id(V2), type: "string", pattern: "^date" }
+          );
+          find(OBJECT).properties.kind = {
+            oneOf: [ref(DATE), { type: "null" }],
+          };
+          for (const path of [NEW, TERMS_V1]) find(path).properties.kind = {};
+          find(STAKEHOLDER).properties.kind = { oneOf: [ref(DATE)] };
+        })
+      ).toEqual([]);
+    });
+
+    it("does not assume unknown dispatcher versions exclude null", () => {
+      const parent: SchemaDoc = {
+        name: "parent",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: { oneOf: [{ $ref: "dispatch" }, { type: "null" }] },
+          },
+        },
+      };
+      const child: SchemaDoc = {
+        name: "child",
+        at: "",
+        primitive: false,
+        node: {
+          type: "object",
+          allOf: [{ $ref: "parent" }],
+          properties: { kind: { oneOf: [{ $ref: "dispatch" }] } },
+          additionalProperties: false,
+        },
+      };
+      const dispatch: SchemaDoc = {
+        name: "dispatch",
+        at: "",
+        primitive: false,
+        node: {
+          "x-ocf-version-dispatcher": true,
+          anyOf: [{ $ref: "string" }, { $ref: "unknown" }],
+        },
+      };
+      const string: SchemaDoc = {
+        name: "string",
+        at: "",
+        primitive: false,
+        node: { type: "string", enum: ["A"] },
+      };
+      const docs = [parent, child, dispatch, string];
+      const targets = new Map(docs.map((doc) => [doc.name, doc]));
+      const violations = () =>
+        checkSchemaSet({
+          docs: [child],
+          context: [parent, dispatch, string],
+          resolve: (ref) => targets.get(ref),
+        }).violations;
+      const rejected = expect.stringContaining(
+        "child#/properties/kind: changes what parent"
+      );
+      expect(violations()).toContainEqual(rejected);
+      targets.set("unknown", {
+        name: "unknown",
+        at: "",
+        primitive: false,
+        node: { type: "null" },
+      });
+      expect(violations()).toContainEqual(rejected);
+      targets.get("unknown")!.node = { $ref: "dispatch" };
+      expect(violations()).toContainEqual(rejected);
+    });
+
     it("canonicalizes nested schemas and unordered union branches", () => {
       const BASE = "https://extension.test/";
       const left: SchemaDoc = {
@@ -1124,6 +1209,12 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       expect(
         overriding({ type: "string" }, { type: "string", deprecated: true })
       ).toEqual([]);
+      expect(
+        overriding(
+          { type: "string", default: "A" },
+          { type: "string", default: "B" }
+        )
+      ).toEqual([]);
       // The default is still checked against the enum.
       one(
         overriding(ref(KIND), { ...ref(KIND), default: "FAX" }),
@@ -1155,6 +1246,36 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
         two({ type: "string", default: "A" }),
         `${STAKEHOLDER}#/allOf: ${OBJECT} and ${SECOND} define kind differently`
       );
+    });
+
+    it("requires a primitive override to preserve its inherited definition", () => {
+      const SECOND = "primitives/Second.schema.json";
+      const override = (own: Schema) =>
+        checkAll((find, schemas) => {
+          find(OBJECT).properties.kind = { type: "string", default: "A" };
+          for (const path of [NEW, TERMS_V1, STAKEHOLDER])
+            find(path).properties.kind = {};
+          schemas.push({
+            $id: id(SECOND),
+            type: "object",
+            allOf: [ref(OBJECT)],
+            properties: { kind: own },
+          });
+        });
+      expect(override({})).toEqual([]);
+      expect(
+        override({ type: "string", default: "A", description: "Kind." })
+      ).toEqual([]);
+      for (const own of [
+        { type: "string", default: "B" },
+        { type: "string" },
+        { type: "integer", default: 1 },
+      ])
+        one(
+          override(own),
+          `${SECOND}#/properties/kind`,
+          `define kind differently`
+        );
     });
 
     it("compares references by their resolved target in each source context", () => {
