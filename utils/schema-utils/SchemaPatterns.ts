@@ -30,6 +30,14 @@ export const PATTERNS = {
   inheritance: "Inheritance",
   rule: "Rule",
   "property-dependency": "Property dependency",
+  // What a property of an object schema is.
+  "inherited-property": "Inherited property",
+  reference: "Reference",
+  value: "Value",
+  constant: "Constant",
+  "rename-enum": "Rename enum",
+  array: "Array",
+  union: "Union",
 } as const;
 export type Pattern = keyof typeof PATTERNS;
 export type SchemaKind =
@@ -105,6 +113,11 @@ const CONDITIONALS = ["if", "then", "else"];
 const PROPERTY_NAME = /^[a-z][a-z0-9_]*$/;
 const KINDS =
   "an object schema (type object), an enum or a string type (type string), a rename wrapper (allOf, without a type) or a version dispatcher (anyOf of $refs)";
+const PROPERTIES =
+  "{} (an inherited property), a $ref, a const, a string, integer or boolean value, an array, or a union of $refs";
+const ITEMS = 'a $ref, a union of $refs, or { "type": "string" }';
+const OWN_SCHEMA =
+  "; define an object as its own schema and reference it with $ref";
 
 /**
  * Which kind of schema a node is, read from the keywords that set the kinds
@@ -153,6 +166,11 @@ export function checkSchemaPatterns(
   const text: Check = (value, at) => {
     if (typeof value !== "string") report(at, "must be a string");
   };
+  const exactly =
+    (expected: unknown): Check =>
+    (value, at) => {
+      if (value !== expected) report(at, `must be ${JSON.stringify(expected)}`);
+    };
   const oneOfThese =
     (allowed: readonly string[]): Check =>
     (value, at) => {
@@ -165,6 +183,9 @@ export function checkSchemaPatterns(
       if (!Number.isInteger(value) || (value as number) < least)
         report(at, `must be an integer of ${least} or more`);
     };
+  const integer: Check = (value, at) => {
+    if (!Number.isInteger(value)) report(at, "must be an integer");
+  };
   const regularExpression: Check = (value, at) => {
     try {
       if (typeof value !== "string") throw new Error();
@@ -189,6 +210,10 @@ export function checkSchemaPatterns(
         at,
         `${name} is not one of this schema's properties; a schema requires, forbids and selects only properties it lists`
       );
+  };
+  const reference: Check = (value, at) => {
+    if (typeof value !== "string") report(at, "must be a string");
+    else refs.push({ at: at.slice(0, -"/$ref".length), ref: value });
   };
   const bareRef = (value: unknown, at: string): boolean => {
     if (!isBareRef(value)) return false;
@@ -278,9 +303,21 @@ export function checkSchemaPatterns(
       return "not is only used inside a rule, a oneOf or anyOf at the root of an object schema";
     if (key === "allOf")
       return "allOf is only used at the root of a schema, to inherit from primitives or to wrap a renamed schema";
+    if (key === "enum" && what.endsWith("value"))
+      return "a list of allowed values is an enum schema of its own, referenced with $ref";
     return `${what} does not use ${key}; it uses ${Object.keys(allowed)
       .filter((keyword) => !keyword.startsWith("$") || keyword === "$ref")
       .join(", ")}`;
+  }
+  // Keywords that are never part of a property or of array items get their
+  // own message, in place of a list of what is approved there.
+  function misplaced(node: Node, at: string): boolean {
+    const found = Object.keys(node).filter(
+      (key) => CONDITIONALS.includes(key) || key === "not" || key === "allOf"
+    );
+    for (const key of found)
+      report(at + pointer(key), unapproved(key, "a property", {}));
+    return found.length > 0;
   }
 
   // ---- Schemas -------------------------------------------------------------
@@ -346,12 +383,14 @@ export function checkSchemaPatterns(
       },
       properties: (value, at) => {
         if (!isNode(value)) return report(at, "must map names to properties");
-        for (const name of Object.keys(value))
+        for (const [name, entry] of Object.entries(value)) {
           if (!PROPERTY_NAME.test(name))
             report(
               at + pointer(name),
               "a property name is lower case words joined by underscores, such as stock_class_id"
             );
+          property(entry, at + pointer(name), name);
+        }
       },
       required: names(own),
       additionalProperties: any,
@@ -548,6 +587,158 @@ export function checkSchemaPatterns(
     });
     if (Object.keys(branch).every((key) => key === "$comment"))
       report(at, "a rule branch must require, forbid or select something");
+  }
+
+  // ---- Properties ----------------------------------------------------------
+
+  function property(node: unknown, at: string, name: string) {
+    if (!isNode(node)) return report(at, "a property is a schema object");
+    if (Object.keys(node).length === 0)
+      return use("inherited-property", at, node);
+    if ("$ref" in node) {
+      use("reference", at, node);
+      return keywords(node, at, "a reference", {
+        $ref: reference,
+        ...NOTES,
+        default: any,
+      });
+    }
+    if ("const" in node && "enum" in node)
+      return report(at, "use exactly one of const or enum");
+    if ("const" in node) {
+      use("constant", at, node);
+      return keywords(node, at, "a constant", {
+        const: (value, at) => {
+          if (typeof value !== "string" || !value)
+            report(at, "a constant holds a string that is not empty");
+        },
+        ...NOTES,
+      });
+    }
+    if ("enum" in node && !("type" in node)) {
+      use("rename-enum", at, node);
+      return keywords(node, at, "a rename enum", {
+        enum: (value, at) => {
+          if (name !== RENAMED)
+            report(
+              at,
+              `an enum in a property lists the names of a renamed schema, on ${RENAMED} only; a list of allowed values is an enum schema of its own, referenced with $ref`
+            );
+          else if (!isDistinctStrings(value))
+            report(at, "enum must list distinct strings, none of them empty");
+        },
+        ...NOTES,
+      });
+    }
+    if ("oneOf" in node || "anyOf" in node) return union(node, at, true, NOTES);
+    if (node.type === "array") {
+      use("array", at, node);
+      keywords(node, at, "an array", {
+        type: any,
+        items,
+        minItems: integerFrom(1),
+        uniqueItems: exactly(true),
+        ...NOTES,
+      });
+      if (!("items" in node)) report(at, "an array declares its items");
+      return;
+    }
+    if (
+      node.type === "string" ||
+      node.type === "integer" ||
+      node.type === "boolean"
+    ) {
+      use("value", at, node);
+      const what = `${node.type === "integer" ? "an" : "a"} ${node.type} value`;
+      lengths(node, at);
+      const fits =
+        node.type === "integer"
+          ? Number.isInteger
+          : (value: unknown) => typeof value === node.type;
+      return keywords(node, at, what, {
+        type: any,
+        ...(node.type === "string" ? STRINGS : {}),
+        ...(node.type === "integer" ? { minimum: integer } : {}),
+        ...NOTES,
+        default: (value, at) => {
+          if (!fits(value))
+            report(
+              at,
+              `must be ${what.slice(0, -" value".length)}, as the property is`
+            );
+        },
+        deprecated: exactly(true),
+      });
+    }
+    if (misplaced(node, at)) return;
+    report(
+      at,
+      `not an approved property: ${PROPERTIES}` +
+        (node.type === "object" || "properties" in node
+          ? OWN_SCHEMA
+          : node.type === "number"
+          ? "; a decimal is a $ref to types/Numeric.schema.json"
+          : "")
+    );
+  }
+
+  const items: Check = (node, at) => {
+    if (isNode(node)) {
+      if (bareRef(node, at)) return;
+      if ("oneOf" in node || "anyOf" in node) return union(node, at, false, {});
+      if (node.type === "string")
+        return keywords(node, at, "a list of strings", { type: any });
+      if (misplaced(node, at)) return;
+    }
+    report(
+      at,
+      `array items are ${ITEMS}` +
+        (isNode(node) && (node.type === "object" || "properties" in node)
+          ? OWN_SCHEMA
+          : "")
+    );
+  };
+
+  function union(
+    node: Node,
+    at: string,
+    nullable: boolean,
+    notes: { [keyword: string]: Check }
+  ) {
+    use("union", at, node);
+    if ("oneOf" in node && "anyOf" in node)
+      return report(at, "a union uses one of oneOf or anyOf");
+    // A property holds one value, so it matches exactly one branch. The items
+    // of an array may use either keyword.
+    if (nullable && "anyOf" in node)
+      return report(
+        at + pointer("anyOf"),
+        "a union on a property uses oneOf: the value is exactly one of the schemas listed"
+      );
+    const branches: Check = (value, at) => {
+      const list = Array.isArray(value) ? value : [];
+      const isNull = (branch: unknown) =>
+        nullable &&
+        isNode(branch) &&
+        Object.keys(branch).length === 1 &&
+        branch.type === "null";
+      list.forEach((branch, i) => {
+        if (!bareRef(branch, at + pointer(i)) && !isNull(branch))
+          report(
+            at + pointer(i),
+            `a union lists bare $refs${
+              nullable ? ', and may accept { "type": "null" }' : ""
+            }; a rule belongs at the root of an object schema`
+          );
+      });
+      if (list.every(isNull)) report(at, "a union lists one or more $refs");
+      distinct(list, at);
+    };
+    keywords(node, at, "a union", {
+      oneOf: branches,
+      anyOf: branches,
+      ...notes,
+    });
   }
 
   schemaAt(schema, "");
