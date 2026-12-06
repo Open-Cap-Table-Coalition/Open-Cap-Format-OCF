@@ -517,28 +517,243 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   // and what it allows, which its default and deprecation do not change.
   const NOTES = ["title", "description", "$comment"];
   const ANNOTATIONS = [...NOTES, "default", "deprecated"];
-  const keeping =
-    (ignored: string[]) =>
-    (node: Node): string =>
-      JSON.stringify(
-        Object.keys(node)
-          .filter((key) => !ignored.includes(key))
-          .sort()
-          .map((key) => [key, node[key]])
-      );
-  const defines = keeping(NOTES);
-  const allows = keeping(ANNOTATIONS);
+  const identities = new WeakMap<SchemaDoc, number>();
+  let nextIdentity = 0;
+  const identity = (doc: SchemaDoc): number => {
+    let value = identities.get(doc);
+    if (value === undefined) {
+      value = nextIdentity++;
+      identities.set(doc, value);
+    }
+    return value;
+  };
+  const normalizeData = (current: unknown): unknown => {
+    if (Array.isArray(current))
+      return current.map((item) => normalizeData(item));
+    if (!isNode(current)) return current;
+    return Object.fromEntries(
+      Object.keys(current)
+        .sort()
+        .map((key) => [key, normalizeData(current[key])])
+    );
+  };
+  const canonicalData = (value: unknown) =>
+    JSON.stringify(normalizeData(value)) ?? "undefined";
+  const canonical = (
+    value: unknown,
+    from: SchemaDoc,
+    ignored: string[] = []
+  ): string => {
+    const normalize = (current: unknown, root = false): unknown => {
+      if (Array.isArray(current)) return current.map((item) => normalize(item));
+      if (!isNode(current)) return current;
+      const entries = Object.keys(current)
+        .filter((key) => !(root && ignored.includes(key)))
+        .sort()
+        .map((key) => {
+          const value = current[key];
+          if (key === "$ref" && typeof value === "string") {
+            const target = set.resolve(value, from);
+            return [
+              key,
+              target ? { target: identity(target) } : { unresolved: value },
+            ];
+          }
+          const normalized = ["const", "default", "enum", "examples"].includes(
+            key
+          )
+            ? normalizeData(value)
+            : normalize(value);
+          if (
+            ["allOf", "anyOf", "enum", "oneOf", "required", "type"].includes(
+              key
+            ) &&
+            Array.isArray(normalized)
+          )
+            normalized.sort((left, right) =>
+              JSON.stringify(left).localeCompare(JSON.stringify(right))
+            );
+          return [key, normalized];
+        });
+      return Object.fromEntries(entries);
+    };
+    return JSON.stringify(normalize(value, true)) ?? "undefined";
+  };
+  const defines = (node: Node, doc: SchemaDoc) => canonical(node, doc, NOTES);
+  const allows = (node: Node, doc: SchemaDoc) =>
+    canonical(node, doc, ANNOTATIONS);
   const branches = (node: Node): unknown[] | undefined =>
     [node.oneOf, node.anyOf].find(Array.isArray);
+  const branchKeyword = (node: Node) =>
+    Array.isArray(node.oneOf) ? "oneOf" : "anyOf";
+
+  const finiteValues = (
+    node: unknown,
+    from: SchemaDoc,
+    seen = new Set<SchemaDoc>()
+  ): unknown[] | undefined => {
+    if (!isNode(node)) return undefined;
+    if (Object.hasOwn(node, "const")) return [node.const];
+    if (Array.isArray(node.enum)) return node.enum;
+    if (typeof node.$ref !== "string") return undefined;
+    const target = set.resolve(node.$ref, from);
+    if (!target || seen.has(target)) return undefined;
+    seen.add(target);
+    if (kindOf(target) === "version-dispatcher") {
+      const versions = versionsOf(target);
+      if (!versions.length) return undefined;
+      const values = versions.map((version) =>
+        finiteValues(version.node, version, seen)
+      );
+      return values.every((each) => each !== undefined)
+        ? values.flatMap((each) => each!)
+        : undefined;
+    }
+    return finiteValues(target.node, target, seen);
+  };
+  const jsonType = (value: unknown): string =>
+    value === null
+      ? "null"
+      : Array.isArray(value)
+      ? "array"
+      : typeof value === "object"
+      ? "object"
+      : typeof value === "number"
+      ? Number.isInteger(value)
+        ? "integer"
+        : "number"
+      : typeof value;
+  const typesOf = (
+    node: unknown,
+    from: SchemaDoc,
+    seen = new Set<SchemaDoc>()
+  ): string[] | undefined => {
+    if (!isNode(node)) return undefined;
+    if (typeof node.type === "string") return [node.type];
+    if (isStringList(node.type)) return node.type;
+    const values = finiteValues(node, from);
+    if (values) return [...new Set(values.map(jsonType))];
+    if (typeof node.$ref !== "string") return undefined;
+    const target = set.resolve(node.$ref, from);
+    if (!target || seen.has(target)) return undefined;
+    seen.add(target);
+    return typesOf(target.node, target, seen);
+  };
+  const requiredAlternatives = (
+    node: unknown,
+    from: SchemaDoc,
+    seen = new Set<SchemaDoc>()
+  ): Set<string>[] | undefined => {
+    if (!isNode(node)) return undefined;
+    if (typeof node.$ref === "string" && Object.keys(node).length === 1) {
+      const target = set.resolve(node.$ref, from);
+      if (!target || seen.has(target)) return undefined;
+      seen.add(target);
+      return requiredAlternatives(target.node, target, seen);
+    }
+    let alternatives = [
+      new Set(isStringList(node.required) ? node.required : []),
+    ];
+    for (const key of ["allOf", "anyOf", "oneOf"]) {
+      if (!Array.isArray(node[key])) continue;
+      const listed = node[key] as unknown[];
+      if (!listed.length) return undefined;
+      const branchAlternatives = listed.map((branch) =>
+        requiredAlternatives(branch, from, new Set(seen))
+      );
+      if (branchAlternatives.some((each) => !each)) return undefined;
+      const choices =
+        key === "allOf"
+          ? (branchAlternatives as Set<string>[][]).reduce<Set<string>[]>(
+              (combined, next) => {
+                const result = combined.flatMap((left) =>
+                  next.map((right) => new Set([...left, ...right]))
+                );
+                return result.length <= 64 ? result : [];
+              },
+              [new Set()]
+            )
+          : (branchAlternatives as Set<string>[][]).flat();
+      if (!choices.length) return undefined;
+      alternatives = alternatives.flatMap((left) =>
+        choices.map((right) => new Set([...left, ...right]))
+      );
+      if (alternatives.length > 64) return undefined;
+    }
+    return alternatives;
+  };
+  const closedObjectProperties = (
+    node: unknown,
+    from: SchemaDoc
+  ): Set<string> | undefined => {
+    if (!isNode(node)) return undefined;
+    if (typeof node.$ref === "string" && Object.keys(node).length === 1) {
+      const target = set.resolve(node.$ref, from);
+      return target ? closedObjectProperties(target.node, target) : undefined;
+    }
+    if (
+      node.type !== "object" ||
+      node.additionalProperties !== false ||
+      isNode(node.patternProperties)
+    )
+      return undefined;
+    return new Set(isNode(node.properties) ? Object.keys(node.properties) : []);
+  };
+  const disjoint = (
+    left: unknown,
+    leftDoc: SchemaDoc,
+    right: unknown,
+    rightDoc: SchemaDoc
+  ): boolean => {
+    const leftValues = finiteValues(left, leftDoc);
+    const rightValues = finiteValues(right, rightDoc);
+    if (leftValues && rightValues)
+      return leftValues.every(
+        (value) =>
+          !rightValues.some(
+            (other) => canonicalData(value) === canonicalData(other)
+          )
+      );
+    const leftTypes = leftValues
+      ? [...new Set(leftValues.map(jsonType))]
+      : typesOf(left, leftDoc);
+    const rightTypes = rightValues
+      ? [...new Set(rightValues.map(jsonType))]
+      : typesOf(right, rightDoc);
+    const typesOverlap = (a: string, b: string) =>
+      a === b ||
+      (a === "integer" && b === "number") ||
+      (a === "number" && b === "integer");
+    if (
+      leftTypes &&
+      rightTypes &&
+      !leftTypes.some((a) => rightTypes.some((b) => typesOverlap(a, b)))
+    )
+      return true;
+    const leftProperties = closedObjectProperties(left, leftDoc);
+    const rightProperties = closedObjectProperties(right, rightDoc);
+    if (!leftProperties || !rightProperties) return false;
+    const excludesRequired = (required: Set<string>[], allowed: Set<string>) =>
+      required.every((branch) =>
+        [...branch].some((name) => !allowed.has(name))
+      );
+    const leftRequired = requiredAlternatives(left, leftDoc);
+    const rightRequired = requiredAlternatives(right, rightDoc);
+    return (
+      (!!leftRequired && excludesRequired(leftRequired, rightProperties)) ||
+      (!!rightRequired && excludesRequired(rightRequired, leftProperties))
+    );
+  };
   // What is wrong with `own` as an override of `from`, if anything. Three
   // overrides allow only what `from` allows: a const or a rename enum that
   // names values of the enum `from` references, and a union of some of the
   // schemas `from` lists.
   const widening = (
     own: Node,
+    ownDoc: SchemaDoc,
     from: { doc: SchemaDoc; node: Node }
   ): string | undefined => {
-    if (allows(own) === allows(from.node)) return undefined;
+    if (allows(own, ownDoc) === allows(from.node, from.doc)) return undefined;
     const names =
       typeof own.const === "string"
         ? [own.const]
@@ -548,8 +763,8 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     const target = referenced(from);
     const values = target && valuesOf(target);
     const [fewer, all] = [branches(own), branches(from.node)];
-    const listed = (branch: unknown) =>
-      all?.some((other) => JSON.stringify(other) === JSON.stringify(branch));
+    const listed = (branch: unknown, other: unknown) =>
+      canonical(branch, ownDoc) === canonical(other, from.doc);
     if (names && values) {
       const missing = names.filter((name) => !values.includes(name));
       return missing.length
@@ -558,7 +773,25 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
           )} references`
         : undefined;
     }
-    return fewer && all && fewer.every(listed)
+    const remaining = fewer && all ? [...all] : undefined;
+    let matched = Boolean(remaining);
+    if (remaining && fewer)
+      for (const branch of fewer) {
+        const index = remaining.findIndex((other) => listed(branch, other));
+        if (index < 0) {
+          matched = false;
+          break;
+        }
+        remaining.splice(index, 1);
+      }
+    const safelyNarrowed =
+      matched &&
+      remaining &&
+      (branchKeyword(from.node) !== "oneOf" ||
+        fewer!.every((branch) =>
+          remaining.every((other) => disjoint(branch, ownDoc, other, from.doc))
+        ));
+    return safelyNarrowed
       ? undefined
       : `changes what ${locate(
           from.doc
@@ -583,7 +816,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
         if (!other) given.set(name, from);
         else if (
           other.doc !== from.doc &&
-          defines(other.node) !== defines(from.node)
+          defines(other.node, other.doc) !== defines(from.node, from.doc)
         )
           report(
             doc,
@@ -600,7 +833,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     )) {
       const from = given.get(name);
       if (!isNode(node) || !Object.keys(node).length || !from) continue;
-      const problem = widening(node, from);
+      const problem = widening(node, doc, from);
       if (problem) report(doc, pointer("properties", name), problem);
     }
     // A default on a reference is one of the values of the enum it references.

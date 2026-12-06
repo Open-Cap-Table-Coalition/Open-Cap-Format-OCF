@@ -1047,6 +1047,62 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       );
     });
 
+    it("canonicalizes nested schemas and unordered union branches", () => {
+      const BASE = "https://extension.test/";
+      const left: SchemaDoc = {
+        name: BASE + "Left.schema.json",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: {
+              type: "array",
+              items: { oneOf: [ref(CONTACT), ref(PLACE)] },
+            },
+          },
+        },
+      };
+      const right: SchemaDoc = {
+        name: BASE + "Right.schema.json",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: {
+              type: "array",
+              items: { oneOf: [ref(PLACE), ref(CONTACT)] },
+            },
+          },
+        },
+      };
+      const root: SchemaDoc = {
+        name: BASE + "Thing.schema.json",
+        at: "",
+        primitive: false,
+        node: {
+          type: "object",
+          allOf: [{ $ref: left.name }, { $ref: right.name }],
+          properties: { kind: {} },
+          additionalProperties: false,
+        },
+      };
+      const targets = new Map([
+        [left.name, left],
+        [right.name, right],
+        [id(CONTACT), left],
+        [id(PLACE), right],
+      ]);
+      expect(
+        checkSchemaSet({
+          docs: [root],
+          context: [left, right],
+          resolve: (ref) => targets.get(ref),
+        }).violations
+      ).toEqual([]);
+    });
+
     it("is never replaced or widened", () => {
       one(overriding({ type: "string" }, { type: "integer" }), changes);
       one(
@@ -1098,6 +1154,135 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       one(
         two({ type: "string", default: "A" }),
         `${STAKEHOLDER}#/allOf: ${OBJECT} and ${SECOND} define kind differently`
+      );
+    });
+
+    it("compares references by their resolved target in each source context", () => {
+      const BASE = "https://extension.test/";
+      const kindRef = { $ref: BASE + "Kind.schema.json" };
+      const left: SchemaDoc = {
+        name: BASE + "Left.schema.json",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: {
+              type: "array",
+              items: { oneOf: [kindRef, { type: "null" }] },
+            },
+          },
+        },
+      };
+      const right: SchemaDoc = {
+        name: BASE + "Right.schema.json",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: {
+              type: "array",
+              items: { oneOf: [kindRef, { type: "null" }] },
+            },
+          },
+        },
+      };
+      const leftKind: SchemaDoc = {
+        name: BASE + "LeftKind.schema.json",
+        at: "",
+        primitive: false,
+        node: { type: "string", enum: ["A"] },
+      };
+      const rightKind: SchemaDoc = {
+        name: BASE + "RightKind.schema.json",
+        at: "",
+        primitive: false,
+        node: { type: "string", enum: ["B"] },
+      };
+      const root: SchemaDoc = {
+        name: BASE + "Thing.schema.json",
+        at: "",
+        primitive: false,
+        node: {
+          type: "object",
+          allOf: [{ $ref: left.name }, { $ref: right.name }],
+          properties: { kind: {} },
+          additionalProperties: false,
+        },
+      };
+      const violations = checkSchemaSet({
+        docs: [root],
+        context: [left, right, leftKind, rightKind],
+        resolve: (ref, from) => {
+          if (ref === left.name) return left;
+          if (ref === right.name) return right;
+          if (ref === BASE + "Kind.schema.json")
+            return from === left ? leftKind : rightKind;
+          return undefined;
+        },
+      }).violations;
+      expect(violations).toContainEqual(
+        expect.stringContaining(
+          `${root.name}#/allOf: ${left.name} and ${right.name} define kind differently`
+        )
+      );
+    });
+
+    it("rejects a narrowed oneOf whose retained branch overlaps a removed branch", () => {
+      const BASE = "https://extension.test/";
+      const parent: SchemaDoc = {
+        name: BASE + "Parent.schema.json",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: {
+              oneOf: [
+                { $ref: BASE + "KindA.schema.json" },
+                { $ref: BASE + "KindB.schema.json" },
+              ],
+            },
+          },
+        },
+      };
+      const child: SchemaDoc = {
+        name: BASE + "Child.schema.json",
+        at: "",
+        primitive: false,
+        node: {
+          type: "object",
+          allOf: [{ $ref: parent.name }],
+          properties: {
+            kind: { oneOf: [{ $ref: BASE + "KindA.schema.json" }] },
+          },
+          additionalProperties: false,
+        },
+      };
+      const kindA: SchemaDoc = {
+        name: BASE + "KindA.schema.json",
+        at: "",
+        primitive: false,
+        node: { type: "string", enum: ["A", "B"] },
+      };
+      const kindB: SchemaDoc = {
+        name: BASE + "KindB.schema.json",
+        at: "",
+        primitive: false,
+        node: { type: "string", enum: ["A", "C"] },
+      };
+      const schemas = [parent, child, kindA, kindB];
+      const byId = new Map(schemas.map((schema) => [schema.name, schema]));
+      const violations = checkSchemaSet({
+        docs: [child],
+        context: [parent, kindA, kindB],
+        resolve: (ref) => byId.get(ref),
+      }).violations;
+      expect(violations).toContainEqual(
+        expect.stringContaining(
+          `${child.name}#/properties/kind: changes what ${parent.name}`
+        )
       );
     });
   });
