@@ -166,8 +166,19 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   // the schemas that lead back to it. Composing or inlining such a schema
   // never ends. Each schema on the loop is reported.
   const referencedBy = new Map<SchemaDoc, SchemaDoc[]>();
-  for (const { doc, target } of refs)
-    referencedBy.set(doc, [...(referencedBy.get(doc) ?? []), target]);
+  const pending = [...docs];
+  while (pending.length) {
+    const doc = pending.pop()!;
+    if (referencedBy.has(doc) || !isNode(doc.node)) continue;
+    const targets = resolved(
+      doc,
+      checkSchemaPatterns(doc.node, { open: doc.primitive }).refs.map(
+        ({ ref }) => ref
+      )
+    );
+    referencedBy.set(doc, targets);
+    pending.push(...targets);
+  }
   for (const doc of docs) {
     // The shortest way back to `doc`, breadth first.
     const from = new Map<SchemaDoc, SchemaDoc>();
