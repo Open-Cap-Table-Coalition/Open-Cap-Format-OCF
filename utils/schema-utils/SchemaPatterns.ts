@@ -487,7 +487,11 @@ export function checkSchemaPatterns(
       if (at.endsWith("/oneOf")) {
         const withoutComments = (entry: unknown): unknown =>
           Array.isArray(entry)
-            ? entry.map(withoutComments)
+            ? entry.map(withoutComments).sort((a, b) => {
+                const left = canonical(a);
+                const right = canonical(b);
+                return left < right ? -1 : left > right ? 1 : 0;
+              })
             : isNode(entry)
             ? Object.fromEntries(
                 Object.entries(entry)
