@@ -588,6 +588,7 @@ table names a keyword and the check its value must pass.
 | Another keyword at the root of every schema, and nowhere else               | `HEADER`                                                                                                     | Each section under [Schema Kinds](#schema-kinds)                                |
 | Another keyword at the root of one kind of schema                           | The table for that kind: `object()`, `wrapper()`, `dispatcher()`, or the enum or string type in `schemaAt()` | That kind's section                                                             |
 | Another keyword in a [rule](#rule) branch                                   | The table in `ruleBranch()`                                                                                  | [Rule](#rule)                                                                   |
+| Another kind of schema in a folder of `/schema`                             | `FOLDER_KINDS` in `utils/schema-utils/SchemaConventions.ts`                                                  | The folder table under [Schema Kinds](#schema-kinds)                            |
 
 For example, to approve `"format": "uri"`:
 

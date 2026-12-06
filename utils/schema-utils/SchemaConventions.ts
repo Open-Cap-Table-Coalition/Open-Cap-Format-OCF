@@ -18,8 +18,11 @@ import type { RawSchemaJson } from "./SchemaComposer.js";
 import {
   checkSchemaPatterns,
   isNode,
+  PATTERNS,
   pointer,
+  schemaKind,
   type Node,
+  type SchemaKind,
   type PatternUse,
 } from "./SchemaPatterns.js";
 
@@ -56,6 +59,19 @@ export interface SchemaRef {
   at: string;
   target: SchemaDoc;
 }
+
+// What the root of every schema file states. ($comment holds the copyright
+// notice, which has a check of its own.)
+const HEADER = ["$schema", "$id", "title", "description"];
+
+// The kinds of schema each folder of /schema holds.
+const FOLDER_KINDS: { [folder: string]: SchemaKind[] } = {
+  "enums/": ["enum", "version-dispatcher"],
+  "files/": ["object"],
+  "objects/": ["object", "rename-wrapper", "version-dispatcher"],
+  "primitives/": ["object"],
+  "types/": ["object", "string-type", "version-dispatcher"],
+};
 
 // A schema's path under /schema: lower case folders, then a file named for the
 // schema, with its version if it is one.
@@ -111,6 +127,7 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
   });
   // A $ref names a schema by its full $id.
   const byId = new Map<string, SchemaDoc>();
+  const byPath = new Map<string, SchemaDoc>();
   const unnamed: string[] = [];
   for (const doc of all) {
     if (!isNode(doc.node)) continue;
@@ -124,6 +141,7 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
       unnamed.push(`${doc.name}: another schema has the same $id`);
     else {
       byId.set(doc.node.$id, doc);
+      byPath.set(doc.name, doc);
     }
   }
   const { violations, refs } = checkSchemaSet({
@@ -131,6 +149,41 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
     resolve: (ref) => byId.get(ref),
   });
   violations.push(...unnamed);
+  const docs = [...byPath.values()];
+  const report = (path: string, at: string, message: string) =>
+    violations.push(`${at ? `${path}#${at}` : path}: ${message}`);
+
+  // ---- Which folders hold which kinds of schema ---------------------------
+
+  for (const doc of docs) {
+    const kind = schemaKind(doc.node);
+    const folder = Object.keys(FOLDER_KINDS).find((name) =>
+      doc.name.startsWith(name)
+    );
+    if (!folder)
+      report(
+        doc.name,
+        "",
+        `a schema lives in one of ${Object.keys(FOLDER_KINDS).join(", ")}`
+      );
+    else if (kind && !FOLDER_KINDS[folder].includes(kind))
+      report(
+        doc.name,
+        "",
+        `${folder} holds ${FOLDER_KINDS[folder]
+          .map((kind) => PATTERNS[kind].toLowerCase() + "s")
+          .join(", ")}; this is ${
+          kind === "object" || kind === "enum" ? "an" : "a"
+        } ${PATTERNS[kind].toLowerCase()}`
+      );
+  }
+
+  // ---- What every schema file states --------------------------------------
+
+  for (const doc of docs)
+    for (const keyword of HEADER)
+      if (!(keyword in doc.node))
+        report(doc.name, "", `a schema file states its ${keyword}`);
 
   return violations;
 }
