@@ -67,6 +67,29 @@ export const OBJECT_SCHEMA_NODE_FIXTURE: ObjectSchemaNodeJson = {
   required: ["refProperty1"],
 };
 
+export const PIPE_IN_DESCRIPTION_SCHEMA_NODE_FIXTURE: ObjectSchemaNodeJson = {
+  $id: "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/PipeTest",
+  title: "Object - Pipe Test",
+  description: "Object with a pipe in a property description",
+  type: "object",
+  allOf: [
+    {
+      $ref: "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/primitives/objects/Object.schema.json",
+    },
+  ],
+  properties: {
+    object_type: {
+      const: "PIPE_TEST",
+    },
+    amount: {
+      description: "Amount | in the currency",
+      type: "string",
+    },
+  },
+  required: ["amount"],
+  additionalProperties: false,
+};
+
 describe("Object", () => {
   describe("#markdownOutput", () => {
     it("returns a string representing the node as Markdown", () => {
@@ -107,6 +130,30 @@ describe("Object", () => {
 
 Copyright © ${copyright_year} Open Cap Table Coalition.
 `);
+    });
+
+    it("escapes a `|` in a cell so the row keeps four columns (#641)", () => {
+      const schema = new Schema([
+        ENUM_OBJECT_TYPE_SCHEMA_NODE_FIXTURE,
+        BASE_OBJECT_SCHEMA_NODE_FIXTURE,
+        PIPE_IN_DESCRIPTION_SCHEMA_NODE_FIXTURE,
+      ]);
+      const table = schema
+        .findSchemaNodeById(PIPE_IN_DESCRIPTION_SCHEMA_NODE_FIXTURE.$id)
+        .markdownPropertiesTable();
+
+      expect(table).toContain("Amount \\| in the currency");
+
+      // Every row — headers and data — has exactly four cells: five
+      // unescaped pipes, with any content pipe escaped. The six rows are
+      // the header and separator plus id, comments and object_type
+      // inherited from the Object primitive, then amount.
+      const rows = table.split("\n");
+      expect(rows.length).toBe(6);
+      for (const row of rows) {
+        const unescapedPipes = row.match(/(?<!\\)\|/g) ?? [];
+        expect(unescapedPipes.length).toBe(5);
+      }
     });
   });
 });
