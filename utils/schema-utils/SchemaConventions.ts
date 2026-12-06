@@ -77,6 +77,7 @@ export interface SchemaRef {
 }
 
 const VERSION_FILE = /\.v\d+\.schema\.json$/;
+const FILE_PRIMITIVE = "primitives/files/File.schema.json";
 // Where a schema lists a record: the items of one of its array properties,
 // alone or as one of a union. (A property named `items` is not that.)
 const LISTED_RECORD = /^\/properties\/[^/]+\/items(\/(anyOf|oneOf)\/\d+)?$/;
@@ -181,8 +182,19 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   // the schemas that lead back to it. Composing or inlining such a schema
   // never ends. Each schema on the loop is reported.
   const referencedBy = new Map<SchemaDoc, SchemaDoc[]>();
-  for (const { doc, target } of refs)
-    referencedBy.set(doc, [...(referencedBy.get(doc) ?? []), target]);
+  const pending = [...docs];
+  while (pending.length) {
+    const doc = pending.pop()!;
+    if (referencedBy.has(doc) || !isNode(doc.node)) continue;
+    const targets = resolved(
+      doc,
+      checkSchemaPatterns(doc.node, { open: doc.primitive }).refs.map(
+        ({ ref }) => ref
+      )
+    );
+    referencedBy.set(doc, targets);
+    pending.push(...targets);
+  }
   for (const doc of docs) {
     // The shortest way back to `doc`, breadth first.
     const from = new Map<SchemaDoc, SchemaDoc>();
@@ -272,15 +284,17 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     if (kindOf(doc) === "version-dispatcher")
       for (const version of new Set(versionsOf(doc)))
         listedBy.set(version, [...(listedBy.get(version) ?? []), doc]);
-  for (const doc of docs) {
+  for (const doc of known) {
     if (kindOf(doc) !== "version-dispatcher") continue;
     const versions = versionsOf(doc);
+    if (!involves(doc, ...versions)) continue;
     for (const key of ["anyOf", "oneOf"])
       entriesIn(doc, key).forEach(({ ref, i }) => {
         const version = set.resolve(ref, doc);
         const kind = version && kindOf(version);
         if (
           version &&
+          involves(doc, version) &&
           (kind !== "object" ||
             !discriminatorNames(version.node, RENAMED).length)
         )
@@ -990,7 +1004,8 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
   // only a file schema holds objects. Nothing holds a file.
   // (A reference already reported, as one to a version is, is left at that.)
   for (const { doc, at, target } of refs) {
-    if (/^\/(allOf|anyOf|oneOf)\/\d+$/.test(at)) continue;
+    const composition = /^\/(allOf|anyOf|oneOf)\/\d+$/.test(at);
+    if (composition && !target.name.startsWith("files/")) continue;
     if (violations.some((found) => found.startsWith(`${doc.name}#${at}: `)))
       continue;
     if (target.name.startsWith("files/"))
@@ -1010,6 +1025,31 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
       );
   }
 
+  // A file schema is a schema built on the common file primitive. Merely
+  // placing an otherwise valid object schema in files/ does not make it one.
+  for (const doc of docs) {
+    if (!doc.name.startsWith("files/")) continue;
+    const seen = new Set<SchemaDoc>();
+    const inherits = (from: SchemaDoc): boolean => {
+      if (seen.has(from)) return false;
+      seen.add(from);
+      return (
+        from.name === FILE_PRIMITIVE ||
+        refs.some(
+          ({ doc: owner, at, target }) =>
+            owner === from && /^\/allOf\/\d+$/.test(at) && inherits(target)
+        )
+      );
+    };
+    const inheritsFile = inherits(doc);
+    if (!inheritsFile)
+      report(
+        doc.name,
+        pointer("allOf"),
+        `a file schema inherits ${FILE_PRIMITIVE}`
+      );
+  }
+
   // A file's items are its objects.
   for (const doc of docs) {
     const items =
@@ -1017,8 +1057,8 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
         ? doc.node.properties.items
         : undefined;
     const at = pointer("properties", "items");
+    if (!doc.name.startsWith("files/")) continue;
     if (
-      !isNode(items) ||
       violations.some(
         (found) =>
           found.startsWith(`${doc.name}#${at}: `) ||
@@ -1026,6 +1066,17 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
       )
     )
       continue;
+    if (!isNode(items)) {
+      if (
+        !discriminatorNames(doc.node, "file_type").includes("OCF_MANIFEST_FILE")
+      )
+        report(
+          doc.name,
+          at,
+          "a file's items is an array of objects, each a $ref"
+        );
+      continue;
+    }
     const held = refs.filter(
       (ref) => ref.doc === doc && ref.at.startsWith(at + "/items")
     );

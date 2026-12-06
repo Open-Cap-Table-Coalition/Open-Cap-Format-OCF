@@ -34,6 +34,7 @@ const OLD = "objects/Old.schema.json";
 const TERMS = "objects/Terms.schema.json";
 const TERMS_V1 = "objects/versions/Terms.v1.schema.json";
 const TERMS_V2 = "objects/versions/Terms.v2.schema.json";
+const FILE_PRIMITIVE = "primitives/files/File.schema.json";
 const FILE = "files/ThingsFile.schema.json";
 const KIND = "enums/ContactKind.schema.json";
 
@@ -61,6 +62,14 @@ function bare(): Schema[] {
       $id: id("enums/FileType.schema.json"),
       type: "string",
       enum: ["OCF_THINGS_FILE"],
+    },
+    {
+      $id: id(FILE_PRIMITIVE),
+      type: "object",
+      properties: {
+        file_type: ref("enums/FileType.schema.json"),
+      },
+      required: ["file_type"],
     },
     {
       $id: id(OBJECT),
@@ -164,6 +173,7 @@ function bare(): Schema[] {
     {
       $id: id(FILE),
       type: "object",
+      allOf: [ref(FILE_PRIMITIVE)],
       properties: {
         file_type: { const: "OCF_THINGS_FILE" },
         items: {
@@ -665,12 +675,24 @@ describe("checkSchemaConventions", () => {
     });
 
     it("list versions from their own versions folder", () => {
-      const violations = check(TERMS, (s) => {
-        s.anyOf[1] = ref("objects/Terms.v2.schema.json");
+      const misplaced = "objects/Terms.v2.schema.json";
+      const schemas = baseline() as Schema[];
+      schemas.push({
+        ...schemas.find((s) => s.$id === id(TERMS_V2)),
+        $id: id(misplaced),
       });
-      expect(violations).toContainEqual(
-        expect.stringContaining(TERMS + "#/anyOf/1")
+      schemas.find((s) => s.$id === id(TERMS))!.anyOf[1] = ref(misplaced);
+      const violations = checkSchemaConventions(
+        schemas.map(headed) as RawSchemaJson[]
       );
+      expect(violations).toContainEqual(
+        expect.stringMatching(
+          new RegExp(
+            `^${TERMS}#/anyOf/1: .*${misplaced}.*versions are files at`
+          )
+        )
+      );
+      expect(violations.join("\n")).not.toContain("does not resolve");
     });
 
     it("list every version file", () => {
@@ -1021,10 +1043,60 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
         PLACE + "#/properties/file: " + FILE,
         "which nothing references"
       );
+      // The wrapper's own rules also report what it no longer wraps.
+      expect(check(OLD, (s) => (s.allOf = [ref(FILE)]))).toContain(
+        OLD +
+          "#/allOf/0: " +
+          FILE +
+          " is a file schema, which nothing references"
+      );
     });
   });
 
   describe("a file", () => {
+    it("inherits the file primitive", () => {
+      one(
+        check(FILE, (s) => delete s.allOf),
+        FILE + "#/allOf: a file schema inherits " + FILE_PRIMITIVE
+      );
+    });
+
+    it("inherits the file primitive through another primitive", () => {
+      const special = "primitives/files/SpecialFile.schema.json";
+      const withParent = (parent: string) =>
+        checkAll((find, schemas) => {
+          find(FILE).allOf = [ref(special)];
+          schemas.push({
+            $id: id(special),
+            type: "object",
+            allOf: [ref(parent)],
+            properties: {},
+          });
+        });
+      expect(withParent(FILE_PRIMITIVE)).toEqual([]);
+      expect(withParent(special)).toContain(
+        FILE + "#/allOf: a file schema inherits " + FILE_PRIMITIVE
+      );
+    });
+
+    it("requires items except in the manifest", () => {
+      const withoutItems = (s: Schema) => {
+        delete s.properties.items;
+        s.required = ["file_type"];
+      };
+      one(
+        check(FILE, withoutItems),
+        FILE + "#/properties/items: a file's items is an array of objects"
+      );
+      expect(
+        checkAll((find) => {
+          withoutItems(find(FILE));
+          find(FILE).properties.file_type.const = "OCF_MANIFEST_FILE";
+          find("enums/FileType.schema.json").enum = ["OCF_MANIFEST_FILE"];
+        })
+      ).toEqual([]);
+    });
+
     it("holds objects in its items", () => {
       one(
         check(FILE, (s) => s.properties.items.items.oneOf.push(ref(PLACE))),
