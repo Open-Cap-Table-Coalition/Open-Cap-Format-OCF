@@ -460,8 +460,8 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
         ? doc.node.properties.items
         : undefined;
     const at = pointer("properties", "items");
+    if (!doc.name.startsWith("files/")) continue;
     if (
-      !isNode(items) ||
       violations.some(
         (found) =>
           found.startsWith(`${doc.name}#${at}: `) ||
@@ -469,6 +469,17 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
       )
     )
       continue;
+    if (!isNode(items)) {
+      if (
+        !discriminatorNames(doc.node, "file_type").includes("OCF_MANIFEST_FILE")
+      )
+        report(
+          doc.name,
+          at,
+          "a file's items is an array of objects, each a $ref"
+        );
+      continue;
+    }
     const held = refs.filter(
       (ref) => ref.doc === doc && ref.at.startsWith(at + "/items")
     );
