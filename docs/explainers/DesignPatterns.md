@@ -196,6 +196,7 @@ Most schemas are object schemas: every object in `/schema/objects`, every struct
         "comments": {},
         "object_type": { "const": "DOCUMENT" },
         "path": { "type": "string", "description": "..." },
+        "uri": { "type": "string", "description": "..." },
         "md5": { "$ref": ".../types/Md5.schema.json" }
     },
     "required": ["md5"],
