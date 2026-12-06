@@ -5,7 +5,8 @@
  * SchemaPatterns.ts checks what each schema may contain. This file adds the
  * rules that need more than one schema: what an allOf may reference, which
  * inherited properties a closed schema lists, what a rename wrapper wraps,
- * what a version dispatcher lists, and which schema owns each object_type.
+ * what a version dispatcher lists and where one is referenced, and which
+ * schema owns each object_type.
  * checkSchemaSet applies them to any set of schemas. checkSchemaConventions
  * applies them to /schema, with the rules that depend on its folders.
  *
@@ -76,6 +77,9 @@ export interface SchemaRef {
 }
 
 const VERSION_FILE = /\.v\d+\.schema\.json$/;
+// Where a schema lists a record: the items of one of its array properties,
+// alone or as one of a union. (A property named `items` is not that.)
+const LISTED_RECORD = /^\/properties\/[^/]+\/items(\/(anyOf|oneOf)\/\d+)?$/;
 const FOLDERS = [
   {
     field: "object_type",
@@ -91,11 +95,11 @@ const HEADER = ["$schema", "$id", "title", "description"];
 
 // The kinds of schema each folder of /schema holds.
 const FOLDER_KINDS: { [folder: string]: SchemaKind[] } = {
-  "enums/": ["enum", "version-dispatcher"],
+  "enums/": ["enum"],
   "files/": ["object"],
   "objects/": ["object", "rename-wrapper", "version-dispatcher"],
   "primitives/": ["object"],
-  "types/": ["object", "string-type", "version-dispatcher"],
+  "types/": ["object", "string-type"],
 };
 
 // A schema's path under /schema: lower case folders, then a file named for the
@@ -275,13 +279,17 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       entriesIn(doc, key).forEach(({ ref, i }) => {
         const version = set.resolve(ref, doc);
         const kind = version && kindOf(version);
-        if (kind === "version-dispatcher" || kind === "rename-wrapper")
+        if (
+          version &&
+          (kind !== "object" ||
+            !discriminatorNames(version.node, RENAMED).length)
+        )
           report(
             doc,
             pointer(key, i),
-            `${locate(version!)} is another ${PATTERNS[
-              kind
-            ].toLowerCase()}; a version is an object schema, an enum or a string type`
+            `${locate(
+              version
+            )} is not a record; a version is an object schema that declares ${RENAMED}`
           );
       });
     for (const field of DISCRIMINATORS) {
@@ -319,6 +327,22 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   // wrapper only keeps an old name valid, for the records that still use it.
   for (const { doc, at, target } of refs) {
     const lists = /^\/(anyOf|oneOf)\/\d+$/.test(at);
+    // A dispatcher versions a record, and is reached where a record is: as
+    // the items of an array, alone or in a union, or through a rename wrapper.
+    // No property holds one, so nothing that compares what a property allows
+    // looks inside one.
+    if (
+      kindOf(target) === "version-dispatcher" &&
+      !LISTED_RECORD.test(at) &&
+      !(kindOf(doc) === "rename-wrapper" && /^\/allOf\/\d+$/.test(at))
+    )
+      report(
+        doc,
+        at,
+        `${locate(
+          target
+        )} is a version dispatcher, which versions a record; list it in the items of an array of records, alone or in a union`
+      );
     const dispatchers = listedBy.get(target) ?? [];
     if (dispatchers.length && !(lists && dispatchers.includes(doc)))
       report(
@@ -488,10 +512,8 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
 
   // The values an enum accepts; for a dispatcher of enums, those of any version.
   const valuesOf = (doc: SchemaDoc): string[] | undefined => {
-    const enums =
-      kindOf(doc) === "version-dispatcher" ? versionsOf(doc) : [doc];
-    return enums.length && enums.every((each) => kindOf(each) === "enum")
-      ? enums.flatMap(({ node }) => (isStringList(node.enum) ? node.enum : []))
+    return kindOf(doc) === "enum" && isStringList(doc.node.enum)
+      ? doc.node.enum
       : undefined;
   };
   // What a property holds: its own definition, or the one it inherits.
@@ -599,20 +621,6 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     const target = set.resolve(node.$ref, from);
     if (!target || seen.has(target)) return undefined;
     seen.add(target);
-    if (kindOf(target) === "version-dispatcher") {
-      const entries = [target.node.anyOf, target.node.oneOf].flatMap((list) =>
-        Array.isArray(list) ? list : []
-      );
-      const versions = versionsOf(target);
-      if (!entries.length || versions.length !== entries.length)
-        return undefined;
-      const values = versions.map((version) =>
-        finiteValues(version.node, version, new Set(seen))
-      );
-      return values.every((each) => each !== undefined)
-        ? values.flatMap((each) => each!)
-        : undefined;
-    }
     return finiteValues(target.node, target, seen);
   };
   const jsonType = (value: unknown): string =>
@@ -639,20 +647,6 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       const target = set.resolve(node.$ref, from);
       if (!target || seen.has(target)) return undefined;
       seen.add(target);
-      if (kindOf(target) === "version-dispatcher") {
-        const entries = [target.node.anyOf, target.node.oneOf].flatMap((list) =>
-          Array.isArray(list) ? list : []
-        );
-        const versions = versionsOf(target);
-        if (!entries.length || versions.length !== entries.length)
-          return undefined;
-        const types = versions.map((version) =>
-          typesOf(version.node, version, new Set(seen))
-        );
-        return types.every((each) => each !== undefined)
-          ? [...new Set(types.flatMap((each) => each!))]
-          : undefined;
-      }
       return typesOf(target.node, target, seen);
     }
     const values = finiteValues(node, from);

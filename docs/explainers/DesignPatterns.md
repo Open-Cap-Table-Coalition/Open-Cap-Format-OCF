@@ -114,7 +114,7 @@ Every schema file is one of five kinds:
 | [Enum](#enum)                             | `type: "string"` with an `enum`                         | A fixed list of allowed values                      | `StakeholderType`            |
 | [String type](#string-type)               | `type: "string"` with a `pattern` or `format`           | A string with a format, such as a date or a decimal | `Date`, `Numeric`            |
 | [Rename wrapper](#rename-wrapper)         | `allOf` with one `$ref`, plus the old name              | Keeping an old `object_type` valid after a rename   | `PlanSecurityIssuance`       |
-| [Version dispatcher](#version-dispatcher) | The marker, plus an `anyOf` of `$ref`s to version files | Changing a schema's shape across versions           | `EquityCompensationIssuance` |
+| [Version dispatcher](#version-dispatcher) | The marker, plus an `anyOf` of `$ref`s to version files | Changing a record's shape across versions           | `EquityCompensationIssuance` |
 
 An object schema is built with three more patterns:
 
@@ -156,6 +156,8 @@ These come up often. Each has an approved way to say the same thing.
 | `definitions` or `$defs`                                                | One schema per file                                                                           |
 | A `$ref` to a version file, such as `.../versions/Terms.v1.schema.json` | A [reference](#reference) to the dispatcher, whose `$id` stays when versions change           |
 | A `$ref` to a rename wrapper                                            | A [reference](#reference) to the schema it wraps                                              |
+| A version dispatcher for a type or an enum                              | Nothing: only records are versioned. See [What Is Not Versioned](#what-is-not-versioned).     |
+| A property that holds a version dispatcher, alone or in a union         | A dispatcher [listed](#where-a-dispatcher-is-referenced) in an array of records               |
 | An object held inside another object, or inside a type                  | A string that holds the object's `id`. Only a file schema holds objects.                      |
 | A schema that refers back to itself, directly or through others         | Nothing: OCF has no recursive schemas.                                                        |
 | A rule or `dependencies` on a primitive                                 | The same rule on each schema built on the primitive                                           |
@@ -171,8 +173,8 @@ Every schema file has its own `$id`, and its folder says what kind of schema it 
 | Folder               | Holds                                                |
 | -------------------- | ---------------------------------------------------- |
 | `/schema/objects`    | Object schemas, rename wrappers, version dispatchers |
-| `/schema/types`      | Object schemas, string types, version dispatchers    |
-| `/schema/enums`      | Enums, version dispatchers                           |
+| `/schema/types`      | Object schemas, string types                         |
+| `/schema/enums`      | Enums                                                |
 | `/schema/files`      | Object schemas                                       |
 | `/schema/primitives` | Object schemas                                       |
 
@@ -285,9 +287,11 @@ A rename wrapper keeps an old `object_type` name valid after an object's schema 
 
 #### Version dispatcher
 
-A version dispatcher lets a schema's shape change across versions while its public `$id` stays the
-same. [The dispatcher section below](#evolving-an-objects-shape-the-versionwrapper-dispatcher)
-explains how it works and how tooling treats it.
+A version dispatcher lets a record's shape change across versions while its public `$id` stays the
+same. A record is an object schema that declares `object_type`. Nothing else is versioned.
+[The dispatcher section below](#evolving-an-objects-shape-the-versionwrapper-dispatcher) explains
+how it works, how tooling treats it, and [the three places](#where-a-dispatcher-is-referenced) a
+dispatcher is referenced.
 
 ```json
 {
@@ -301,10 +305,15 @@ explains how it works and how tooling treats it.
 
 -   It sets `"x-ocf-version-dispatcher": true` and has only `anyOf` besides annotations. It has no
     `properties`, `type` or `additionalProperties` of its own.
--   Each `anyOf` entry is a bare `$ref` to `versions/<Name>.vN.schema.json` in the dispatcher's own
-    folder, where `<Name>` is the dispatcher's file name. Exactly one dispatcher lists each version
-    file, once.
--   The versions of an object dispatcher declare the same `object_type` names.
+-   It lives in `/schema/objects`. Each `anyOf` entry is a bare `$ref` to
+    `versions/<Name>.vN.schema.json` in the dispatcher's own folder, where `<Name>` is the
+    dispatcher's file name. Exactly one dispatcher lists each version file, once.
+-   Every version is a record: an object schema that declares `object_type`. A version is never an
+    enum, a string type, a type without `object_type`, a rename wrapper or another dispatcher.
+-   The versions of a dispatcher declare the same `object_type` names.
+-   A dispatcher is referenced in three places, and no others: as the `items` of an array of
+    records, as one of a union of records there, and by a [rename wrapper](#rename-wrapper). No
+    property holds one. See [Where a Dispatcher Is Referenced](#where-a-dispatcher-is-referenced).
 -   Only the dispatcher references its version files. Every other schema references the dispatcher.
     `--experimental none` and `unstable` each keep one version under the dispatcher's `$id` and
     remove the version files, so a `$ref` to one would point at nothing.
@@ -445,6 +454,8 @@ A reference is a property whose value another schema defines.
     union reference types and enums. They never reference:
     -   a primitive, which is open and only [inherited](#inheritance) from;
     -   a version file, which only its [dispatcher](#version-dispatcher) lists;
+    -   a version dispatcher, unless it is an array's `items` or one of the union there: a property
+        never holds one;
     -   a [rename wrapper](#rename-wrapper) or a file schema;
     -   an object, unless the schema is a file schema. Objects point to each other by `id`, as
         [OCF Types vs OCF Objects](#ocf-types-vs-ocf-objects) describes.
@@ -718,22 +729,95 @@ A few rules make this work with draft-07:
     folds the versions into one page at the public `$id`, and the codegen emits the public `$id` as
     a `V1 | V2 | …` union — keeping the versioned shapes off the public surface as separate types.
 
-### Dispatchers work at any level
+### Where a Dispatcher Is Referenced
 
-The pattern is not limited to objects. A **type** or an **enum** can be versioned the same way — the
-dispatcher is still an `anyOf` of `$ref`s to `.v#` shapes, and another schema's property can point
-at it:
+OCF versions records, and only records. There is one kind of dispatcher, and three places a schema
+references one. Each has a name, and each is in use in `/schema`. The
+[approved patterns](#approved-patterns) test rejects every other use.
+
+| Name                   | What it is                                                                         | In `/schema`                                                                          |
+| ---------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| **Record dispatcher**  | The dispatcher itself, in `/schema/objects`. Every version declares `object_type`. | `VestingTerms`, `EquityCompensationIssuance`, `VestingEvent`, `VestingStart`          |
+| **Listed dispatcher**  | The dispatcher is the `items` of an array of records.                              | `VestingTermsFile` lists `VestingTerms`                                               |
+| **Union member**       | The dispatcher is one of the `oneOf` of records in an array's `items`.             | `TransactionsFile` lists `EquityCompensationIssuance`, `VestingStart`, `VestingEvent` |
+| **Renamed dispatcher** | A [rename wrapper](#rename-wrapper) wraps the dispatcher, to keep an old name.     | `PlanSecurityIssuance` wraps `EquityCompensationIssuance`                             |
+
+**Record dispatcher.** The versions sit in `versions/`, beside the dispatcher, and each is a whole
+record:
 
 ```json
-"vesting_condition": { "$ref": ".../types/vesting/VestingCondition.schema.json" }
+{
+    "$id": ".../objects/VestingTerms.schema.json",
+    "x-ocf-version-dispatcher": true,
+    "anyOf": [
+        { "$ref": ".../objects/versions/VestingTerms.v1.schema.json" },
+        { "$ref": ".../objects/versions/VestingTerms.v2.schema.json" }
+    ]
+}
 ```
 
-For these nested cases the validator does nothing special: AJV resolves the property `$ref` to the
-dispatcher and validates the value against its `anyOf` (the `object_type` map is only for routing
-top-level objects). In the docs, a property that references a dispatcher renders as a link to the
-dispatcher's page annotated with its versions and their stability (e.g.
-`⎇ Versioned: v1 (stable), v2 (alpha)`), so the reader can see the field accepts one of several
-versioned shapes and navigate to them.
+**Listed dispatcher.** A file whose records are all of one kind names the dispatcher as its array's
+`items`:
+
+```json
+"items": {
+    "type": "array",
+    "items": { "$ref": ".../objects/VestingTerms.schema.json" }
+}
+```
+
+**Union member.** A file that holds several kinds of record lists the dispatcher among them:
+
+```json
+"items": {
+    "type": "array",
+    "items": {
+        "oneOf": [
+            { "$ref": ".../issuance/StockIssuance.schema.json" },
+            { "$ref": ".../issuance/EquityCompensationIssuance.schema.json" },
+            { "$ref": ".../vesting/VestingEvent.schema.json" }
+        ]
+    }
+}
+```
+
+**Renamed dispatcher.** A rename wrapper keeps an old `object_type` valid for a record that is also
+versioned. Every version accepts both names with a [rename enum](#rename-enum):
+
+```json
+{
+    "title": "Object - Plan Security Issuance",
+    "allOf": [{ "$ref": ".../issuance/EquityCompensationIssuance.schema.json" }],
+    "properties": { "object_type": { "const": "TX_PLAN_SECURITY_ISSUANCE" } }
+}
+```
+
+### What Is Not Versioned
+
+These are not approved. None was ever used in `/schema`.
+
+| Name                  | What it would be                                                       | Reported as                                                                  |
+| --------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| **Type dispatcher**   | A dispatcher in `/schema/types`, whose versions are types              | `types/ holds object schemas, string types; this is a version dispatcher`    |
+| **Enum dispatcher**   | A dispatcher in `/schema/enums`, whose versions are enums              | `enums/ holds enums; this is a version dispatcher`                           |
+| **Held dispatcher**   | A property that references a dispatcher, alone or in a [union](#union) | `… is a version dispatcher, which versions a record; list it in the items …` |
+| **Nested dispatcher** | A dispatcher that lists another dispatcher or a rename wrapper         | `… is not a record; a version is an object schema that declares object_type` |
+
+**Withdrawn: dispatchers at any level.** Earlier versions of this page said a dispatcher worked "at
+any level", so that a type or an enum could be versioned and a property could point at its
+dispatcher. That is withdrawn. No schema in `/schema` ever did it, and it had a cost: a schema may
+only [narrow](#inheritance) a property it inherits, and checking that through a dispatcher meant
+comparing every version of every kind of schema a dispatcher could list. With a dispatcher kept to
+records, no property holds one and that comparison never looks inside one.
+
+The tools are unchanged: the validator and the documentation generator still follow a dispatcher
+wherever a `$ref` reaches one. The approved-patterns check is what keeps a dispatcher to records.
+
+To version a type or an enum, raise it with the Technical Working Group with the schema that needs
+it, as for [a new pattern](#adding-a-pattern). Approving it means allowing the kind in its folder
+(`FOLDER_KINDS`), allowing the version kind and the place it is referenced (both in
+`utils/schema-utils/SchemaConventions.ts`), saying how an inherited property that holds one is
+narrowed, and adding a schema in `/schema` that uses it.
 
 ## Stability Flags (`x-ocf-stability`)
 
