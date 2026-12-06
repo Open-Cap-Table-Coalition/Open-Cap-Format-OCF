@@ -372,9 +372,10 @@ branches use only:
 -   a nested `oneOf` or `anyOf` of such branches;
 -   `$comment`.
 
-Every branch requires, forbids or selects something. A branch with an empty `required` list, an
-empty `properties`, or only a `$comment` matches every record: in a `oneOf` it leaves no record a
-single match, and in an `anyOf` it makes the rule always hold.
+Every branch requires, forbids or selects something. A branch containing only an empty `required`
+list, an empty `properties` object, or annotations matches every record. In a `oneOf`, it accepts
+records matching none of the other branches and rejects those matching any other branch; in an
+`anyOf`, it makes the rule always hold.
 
 A branch selects on a boolean property, or on a property that [references](#reference) an enum, and
 names one of that enum's values. A value the enum lacks would make a branch no record can take.
