@@ -447,9 +447,7 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
         from.name === FILE_PRIMITIVE ||
         refs.some(
           ({ doc: owner, at, target }) =>
-            owner === from &&
-            /^\/allOf\/\d+$/.test(at) &&
-            inherits(target)
+            owner === from && /^\/allOf\/\d+$/.test(at) && inherits(target)
         )
       );
     };
