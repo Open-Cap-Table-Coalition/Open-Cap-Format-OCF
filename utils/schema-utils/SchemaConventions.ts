@@ -722,12 +722,15 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   };
   const closedObjectProperties = (
     node: unknown,
-    from: SchemaDoc
+    from: SchemaDoc,
+    seen = new Set<SchemaDoc>()
   ): Set<string> | undefined => {
     if (!isNode(node)) return undefined;
     if (typeof node.$ref === "string" && Object.keys(node).length === 1) {
       const target = set.resolve(node.$ref, from);
-      return target ? closedObjectProperties(target.node, target) : undefined;
+      if (!target || seen.has(target)) return undefined;
+      seen.add(target);
+      return closedObjectProperties(target.node, target, seen);
     }
     if (
       node.type !== "object" ||
