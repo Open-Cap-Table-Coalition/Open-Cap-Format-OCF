@@ -4,8 +4,8 @@
  *
  * SchemaPatterns.ts checks what each schema may contain. This file adds the
  * rules that need more than one schema: what an allOf may reference, which
- * inherited properties a closed schema lists, and what a version dispatcher
- * lists.
+ * inherited properties a closed schema lists, what a version dispatcher
+ * lists and where one is referenced.
  * checkSchemaSet applies them to any set of schemas. checkSchemaConventions
  * applies them to /schema, with the rules that depend on its folders.
  *
@@ -24,6 +24,7 @@ import {
   isNode,
   PATTERNS,
   pointer,
+  RENAMED,
   schemaKind,
   type Node,
   type SchemaKind,
@@ -75,17 +76,21 @@ export interface SchemaRef {
 
 const VERSION_FILE = /\.v\d+\.schema\.json$/;
 const FILE_PRIMITIVE = "primitives/files/File.schema.json";
+// Where a schema lists a record: the items of one of its array properties,
+// alone or as one of a union. (A property named `items` is not that.)
+const LISTED_RECORD = /^\/properties\/[^/]+\/items(\/(anyOf|oneOf)\/\d+)?$/;
+
 // What the root of every schema file states. ($comment holds the copyright
 // notice, which has a check of its own.)
 const HEADER = ["$schema", "$id", "title", "description"];
 
 // The kinds of schema each folder of /schema holds.
 const FOLDER_KINDS: { [folder: string]: SchemaKind[] } = {
-  "enums/": ["enum", "version-dispatcher"],
+  "enums/": ["enum"],
   "files/": ["object"],
   "objects/": ["object", "rename-wrapper", "version-dispatcher"],
   "primitives/": ["object"],
-  "types/": ["object", "string-type", "version-dispatcher"],
+  "types/": ["object", "string-type"],
 };
 
 // A schema's path under /schema: lower case folders, then a file named for the
@@ -280,14 +285,15 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
         if (
           version &&
           involves(doc, version) &&
-          (kind === "version-dispatcher" || kind === "rename-wrapper")
+          (kind !== "object" ||
+            !discriminatorNames(version.node, RENAMED).length)
         )
           report(
             doc,
             pointer(key, i),
-            `${locate(version)} is another ${PATTERNS[
-              kind
-            ].toLowerCase()}; a version is an object schema, an enum or a string type`
+            `${locate(
+              version
+            )} is not a record; a version is an object schema that declares ${RENAMED}`
           );
       });
     for (const field of DISCRIMINATORS) {
@@ -324,6 +330,22 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   // versions are added and withdrawn, and a build can leave one out.
   for (const { doc, at, target } of refs) {
     const lists = /^\/(anyOf|oneOf)\/\d+$/.test(at);
+    // A dispatcher versions a record, and is reached where a record is: as
+    // the items of an array, alone or in a union, or through a rename wrapper.
+    // No property holds one, so nothing that compares what a property allows
+    // looks inside one.
+    if (
+      kindOf(target) === "version-dispatcher" &&
+      !LISTED_RECORD.test(at) &&
+      !(kindOf(doc) === "rename-wrapper" && /^\/allOf\/\d+$/.test(at))
+    )
+      report(
+        doc,
+        at,
+        `${locate(
+          target
+        )} is a version dispatcher, which versions a record; list it in the items of an array of records, alone or in a union`
+      );
     const dispatchers = listedBy.get(target) ?? [];
     if (dispatchers.length && !(lists && dispatchers.includes(doc)))
       report(

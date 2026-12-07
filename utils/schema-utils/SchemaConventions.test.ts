@@ -589,26 +589,85 @@ describe("checkSchemaConventions", () => {
       );
     });
 
-    it("list shapes, not other dispatchers or rename wrappers", () => {
-      for (const [target, kind] of [
-        [TERMS, "version dispatcher"],
-        [OLD, "rename wrapper"],
-      ])
+    // A dispatcher versions a record: an object schema that declares
+    // object_type. Types and enums are not versioned, and neither is a
+    // dispatcher or a rename wrapper.
+    it("list records, and nothing else", () => {
+      for (const target of [TERMS, OLD, KIND, PLACE, "types/Day.schema.json"])
         expect(
-          check("objects/Other.schema.json", {
-            "x-ocf-version-dispatcher": true,
-            anyOf: [ref(target)],
-          })
-        ).toContainEqual(
-          expect.stringMatching(
-            new RegExp(
-              "^objects/Other\\.schema\\.json#/anyOf/0: " +
-                target +
-                " is another " +
-                kind
+          checkAll((_find, schemas) =>
+            schemas.push(
+              {
+                $id: id("types/Day.schema.json"),
+                type: "string",
+                format: "date",
+              },
+              {
+                $id: id("objects/Other.schema.json"),
+                "x-ocf-version-dispatcher": true,
+                anyOf: [ref(target)],
+              }
             )
           )
+        ).toContainEqual(
+          `objects/Other.schema.json#/anyOf/0: ${target} is not a record; a version is an object schema that declares object_type`
         );
+    });
+
+    it("live in /schema/objects", () => {
+      const dispatcher = (path: string) =>
+        check(path, {
+          "x-ocf-version-dispatcher": true,
+          anyOf: [ref(TERMS_V1)],
+        });
+      expect(dispatcher("types/Terms.schema.json")).toContainEqual(
+        "types/Terms.schema.json: types/ holds object schemas, string types; this is a version dispatcher"
+      );
+      expect(dispatcher("enums/Terms.schema.json")).toContainEqual(
+        "enums/Terms.schema.json: enums/ holds enums; this is a version dispatcher"
+      );
+    });
+
+    // The three places a dispatcher is referenced: alone as an array's
+    // items, as one of a union of records there, and by a rename wrapper.
+    it("are listed where records are, or wrapped by a rename wrapper", () => {
+      // The baseline's file lists the dispatcher in a union of records.
+      expect(
+        check(FILE, (s) => (s.properties.items.items = ref(TERMS)))
+      ).toEqual([]);
+      expect(
+        checkAll((find, schemas) => {
+          find("enums/ObjectType.schema.json").enum.push("OLD_TERMS");
+          for (const version of [TERMS_V1, TERMS_V2])
+            find(version).properties.object_type = {
+              enum: ["OLD_TERMS", "TERMS"],
+            };
+          schemas.push({
+            $id: id("objects/OldTerms.schema.json"),
+            allOf: [ref(TERMS)],
+            properties: { object_type: { const: "OLD_TERMS" } },
+          });
+        })
+      ).toEqual([]);
+    });
+
+    // A property that held a dispatcher would have its value compared with
+    // what it inherits, version by version. No property holds one.
+    it("are never what a property holds", () => {
+      const held = (path: string, at: string) =>
+        `${path}#${at}: ${TERMS} is a version dispatcher, which versions a record; list it in the items of an array of records, alone or in a union`;
+      expect(
+        check(CONTACT, (s) => (s.properties.terms = ref(TERMS)))
+      ).toContainEqual(held(CONTACT, "/properties/terms"));
+      expect(
+        check(CONTACT, (s) => {
+          s.properties.terms = { oneOf: [ref(TERMS), { type: "null" }] };
+        })
+      ).toContainEqual(held(CONTACT, "/properties/terms/oneOf/0"));
+      // A property named `items` is a property like any other.
+      expect(
+        check(FILE, (s) => (s.properties.items = ref(TERMS)))
+      ).toContainEqual(held(FILE, "/properties/items"));
     });
 
     it("list each version once across dispatchers", () => {
