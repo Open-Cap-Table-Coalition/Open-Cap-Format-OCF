@@ -479,10 +479,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
         owners.set(value, byOwner);
       }
     for (const [value, byOwner] of owners)
-      if (
-        byOwner.size > 1 &&
-        involves(...byOwner.keys(), ...byOwner.values())
-      )
+      if (byOwner.size > 1 && involves(...byOwner.keys(), ...byOwner.values()))
         violations.push(
           `${value} is declared by ${[...byOwner.values()]
             .map((doc) => locate(doc))
