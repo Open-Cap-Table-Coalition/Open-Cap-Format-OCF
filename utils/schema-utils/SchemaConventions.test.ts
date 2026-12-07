@@ -353,6 +353,27 @@ describe("checkSchemaConventions", () => {
   });
 
   describe("object_type and file_type", () => {
+    it("is declared by every object", () => {
+      const violations = check(STAKEHOLDER, (s) => {
+        s.properties.object_type = {};
+      });
+      expect(violations).toContainEqual(
+        expect.stringMatching(
+          /^objects\/Stakeholder\.schema\.json.*object_type/
+        )
+      );
+    });
+
+    it("is declared by every file", () => {
+      const violations = check(FILE, (s) => {
+        delete s.properties.file_type;
+        s.required = ["items"];
+      });
+      expect(violations).toContainEqual(
+        expect.stringMatching(/^files\/ThingsFile\.schema\.json.*file_type/)
+      );
+    });
+
     it("uses exactly one of const or enum", () => {
       one(
         check(STAKEHOLDER, (s) => {
@@ -361,6 +382,65 @@ describe("checkSchemaConventions", () => {
         STAKEHOLDER + "#/properties/object_type",
         "exactly one of const or enum"
       );
+    });
+
+    it("uses names from ObjectType.schema.json", () => {
+      const violations = check(STAKEHOLDER, (s) => {
+        s.properties.object_type.const = "STAKEHOLDR";
+      });
+      expect(violations).toEqual([
+        `${STAKEHOLDER}#/properties/object_type: STAKEHOLDR is not in enums/ObjectType.schema.json`,
+        "enums/ObjectType.schema.json: no schema declares STAKEHOLDER",
+      ]);
+    });
+
+    it("declares every name in ObjectType.schema.json", () => {
+      one(
+        check("enums/ObjectType.schema.json", (s) => {
+          s.enum.push("UNUSED");
+        }),
+        "enums/ObjectType.schema.json",
+        "UNUSED"
+      );
+    });
+
+    it("is not declared outside objects and files", () => {
+      const violations = check(CONTACT, (s) => {
+        s.properties.object_type = { const: "STAKEHOLDER" };
+      });
+      expect(violations).toContainEqual(
+        expect.stringContaining(CONTACT + "#/properties/object_type")
+      );
+    });
+
+    it("gives each name one owner", () => {
+      const violations = check("objects/Other.schema.json", {
+        type: "object",
+        allOf: [ref(OBJECT)],
+        properties: { id: {}, object_type: { const: "STAKEHOLDER" } },
+        additionalProperties: false,
+      });
+      one(violations, "STAKEHOLDER", STAKEHOLDER, "objects/Other.schema.json");
+    });
+
+    it("uses a const for a schema with one name", () => {
+      one(
+        check(STAKEHOLDER, (s) => {
+          s.properties.object_type = { enum: ["STAKEHOLDER"] };
+        }),
+        STAKEHOLDER + "#/properties/object_type",
+        "use a const"
+      );
+    });
+
+    it("uses an enum only to accept a renamed schema's old name", () => {
+      const violations = check(STAKEHOLDER, (s) => {
+        s.properties.object_type = { enum: ["STAKEHOLDER", "TX_NEW"] };
+      });
+      expect(violations).toContainEqual(
+        expect.stringContaining(STAKEHOLDER + "#/properties/object_type")
+      );
+      expect(violations.join("\n")).toContain("rename");
     });
   });
 
@@ -518,6 +598,18 @@ describe("checkSchemaConventions", () => {
       expect(violations).toContainEqual(
         expect.stringMatching(/Old\.schema\.json.*TX_OLD/)
       );
+    });
+
+    // Each old name routes to one schema, so one wrapper keeps it.
+    it("keep each old name once", () => {
+      const AGAIN = "objects/OldAgain.schema.json";
+      expect(
+        checkAll((find, schemas) =>
+          schemas.push({ ...find(OLD), $id: id(AGAIN) })
+        )
+      ).toEqual([
+        `TX_OLD is the old name in more than one rename wrapper: ${OLD}, ${AGAIN}`,
+      ]);
     });
 
     it("declare nothing but the old name", () => {
@@ -997,9 +1089,10 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
         FILE + "#/properties/items: a file's items is an array of objects"
       );
       expect(
-        check(FILE, (s) => {
-          withoutItems(s);
-          s.properties.file_type.const = "OCF_MANIFEST_FILE";
+        checkAll((find) => {
+          withoutItems(find(FILE));
+          find(FILE).properties.file_type.const = "OCF_MANIFEST_FILE";
+          find("enums/FileType.schema.json").enum = ["OCF_MANIFEST_FILE"];
         })
       ).toEqual([]);
     });
@@ -1126,6 +1219,15 @@ describe("checkSchemaSet", () => {
       `${id(OLD)}: wraps ${id(
         TERMS_V2
       )}, whose object_type must be an enum that accepts TX_OLD`
+    );
+  });
+
+  it("gives each object_type one owner, among the schemas around it too", () => {
+    one(
+      extension([thing({ object_type: { const: "STAKEHOLDER" } })]),
+      "STAKEHOLDER is declared by ",
+      id(STAKEHOLDER),
+      EXTENSION
     );
   });
 
