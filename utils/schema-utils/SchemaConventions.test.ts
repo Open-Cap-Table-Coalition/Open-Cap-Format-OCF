@@ -495,6 +495,31 @@ describe("checkSchemaConventions", () => {
   });
 
   describe("rename wrappers", () => {
+    it("wrap an object schema or a version dispatcher", () => {
+      for (const [target, reason] of [
+        [OBJECT, "not a primitive"],
+        ["enums/ObjectType.schema.json", "object schema"],
+      ])
+        expect(
+          check(OLD, (s) => {
+            s.allOf = [ref(target)];
+          })
+        ).toContainEqual(
+          expect.stringMatching(
+            new RegExp("^" + OLD + "#/allOf/0: .*" + reason)
+          )
+        );
+    });
+
+    it("wrap a schema that accepts the old name", () => {
+      const violations = check(NEW, (s) => {
+        s.properties.object_type = { const: "TX_NEW" };
+      });
+      expect(violations).toContainEqual(
+        expect.stringMatching(/Old\.schema\.json.*TX_OLD/)
+      );
+    });
+
     it("declare nothing but the old name", () => {
       one(
         check(OLD, (s) => {
@@ -894,6 +919,15 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       );
     });
 
+    it("never points to a rename wrapper", () => {
+      one(
+        check(FILE, (s) => s.properties.items.items.oneOf.push(ref(OLD))),
+        FILE + "#/properties/items/items/oneOf/3: " + OLD,
+        "is a rename wrapper",
+        "reference the schema it wraps"
+      );
+    });
+
     // Objects point to each other by id. Only a file holds objects.
     it("reaches an object only from a file schema", () => {
       for (const from of [STAKEHOLDER, CONTACT])
@@ -917,10 +951,12 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
         PLACE + "#/properties/file: " + FILE,
         "which nothing references"
       );
-      one(
-        check(OLD, (s) => (s.allOf = [ref(FILE)])),
-        OLD + "#/allOf/0: " + FILE,
-        "which nothing references"
+      // The wrapper's own rules also report what it no longer wraps.
+      expect(check(OLD, (s) => (s.allOf = [ref(FILE)]))).toContain(
+        OLD +
+          "#/allOf/0: " +
+          FILE +
+          " is a file schema, which nothing references"
       );
     });
   });
@@ -1057,6 +1093,39 @@ describe("checkSchemaSet", () => {
       `${EXTENSION}#/properties/terms: ${id(TERMS_V1)} is a version of ${id(
         TERMS
       )}; reference the dispatcher`
+    );
+  });
+
+  // A rename wrapper around the set keeps its old name valid for a record
+  // in it, and for each version in it.
+  it("holds a record in it to a rename around it", () => {
+    const core = (baseline() as Schema[]).filter((s) => s.$id !== id(NEW));
+    const [renamed] = (baseline() as Schema[]).filter((s) => s.$id === id(NEW));
+    expect(extension([renamed], core)).toEqual([]);
+    renamed.properties.object_type = { const: "TX_NEW" };
+    one(
+      extension([renamed], core),
+      `${id(OLD)}: wraps ${id(
+        NEW
+      )}, whose object_type must be an enum that accepts TX_OLD`
+    );
+  });
+
+  it("holds only the versions in it to a rename around it", () => {
+    const core = (baseline() as Schema[]).filter((s) => s.$id !== id(TERMS_V2));
+    core.find((s) => s.$id === id(OLD))!.allOf = [ref(TERMS)];
+    const [version] = (baseline() as Schema[]).filter(
+      (s) => s.$id === id(TERMS_V2)
+    );
+    version.properties.object_type = { enum: ["TX_OLD", "TERMS"] };
+    expect(extension([version], core).join("\n")).not.toContain(
+      "wraps " + id(TERMS_V1)
+    );
+    version.properties.object_type = { const: "TERMS" };
+    expect(extension([version], core)).toContainEqual(
+      `${id(OLD)}: wraps ${id(
+        TERMS_V2
+      )}, whose object_type must be an enum that accepts TX_OLD`
     );
   });
 

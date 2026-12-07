@@ -4,8 +4,8 @@
  *
  * SchemaPatterns.ts checks what each schema may contain. This file adds the
  * rules that need more than one schema: what an allOf may reference, which
- * inherited properties a closed schema lists, what a version dispatcher
- * lists and where one is referenced.
+ * inherited properties a closed schema lists, what a rename wrapper wraps,
+ * what a version dispatcher lists and where one is referenced.
  * checkSchemaSet applies them to any set of schemas. checkSchemaConventions
  * applies them to /schema, with the rules that depend on its folders.
  *
@@ -22,6 +22,7 @@ import {
   DISCRIMINATORS,
   isBareRef,
   isNode,
+  isStringList,
   PATTERNS,
   pointer,
   RENAMED,
@@ -327,7 +328,8 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   // ---- What a reference may point to --------------------------------------
 
   // A version is reached through its dispatcher, whose $id is the public one:
-  // versions are added and withdrawn, and a build can leave one out.
+  // versions are added and withdrawn, and a build can leave one out. A rename
+  // wrapper only keeps an old name valid, for the records that still use it.
   for (const { doc, at, target } of refs) {
     const lists = /^\/(anyOf|oneOf)\/\d+$/.test(at);
     // A dispatcher versions a record, and is reached where a record is: as
@@ -355,6 +357,81 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
           dispatchers[0]
         )}; reference the dispatcher, which stays in place as versions are added and withdrawn`
       );
+    else if (
+      kindOf(target) === "rename-wrapper" &&
+      !(lists && kindOf(doc) === "version-dispatcher")
+    )
+      report(
+        doc,
+        at,
+        `${locate(
+          target
+        )} is a rename wrapper, which only keeps an old name valid; reference the schema it wraps`
+      );
+  }
+
+  // ---- Rename wrappers ----------------------------------------------------
+
+  // The schema a rename wrapper wraps.
+  const wrappedBy = (doc: SchemaDoc): SchemaDoc | undefined =>
+    kindOf(doc) === "rename-wrapper"
+      ? resolved(doc, refsIn(doc, "allOf")).find((target) => !target.primitive)
+      : undefined;
+
+  // A wrapper around the set still keeps its old name valid for a schema in
+  // it, so it is checked whenever it, what it wraps, or a version of that is.
+  for (const doc of known) {
+    if (kindOf(doc) !== "rename-wrapper" || refsIn(doc, "allOf").length !== 1)
+      continue;
+    const targets = resolved(doc, refsIn(doc, "allOf"));
+    if (
+      !involves(
+        doc,
+        ...targets,
+        ...targets.flatMap((target) =>
+          kindOf(target) === "version-dispatcher" ? versionsOf(target) : []
+        )
+      )
+    )
+      continue;
+    const target = wrappedBy(doc);
+    const kind = target && kindOf(target);
+    if (!target) {
+      if (set.resolve(refsIn(doc, "allOf")[0], doc))
+        report(
+          doc,
+          pointer("allOf", 0),
+          "a rename wrapper wraps the renamed schema, not a primitive"
+        );
+      continue;
+    }
+    if (kind !== "object" && kind !== "version-dispatcher") {
+      report(
+        doc,
+        pointer("allOf", 0),
+        "a rename wrapper wraps an object schema or a version dispatcher"
+      );
+      continue;
+    }
+    const [oldName] = discriminatorNames(doc.node, RENAMED);
+    if (oldName === undefined) continue;
+    const shapes =
+      kind === "version-dispatcher" ? versionsOf(target) : [target];
+    for (const shape of shapes) {
+      if (!involves(doc, target, shape)) continue;
+      const rule = isNode(shape.node.properties)
+        ? shape.node.properties[RENAMED]
+        : undefined;
+      const accepted = isNode(rule) ? rule.enum : undefined;
+      if (!isStringList(accepted) || !accepted.includes(oldName))
+        report(
+          doc,
+          "",
+          `wraps ${locate(
+            shape
+          )}, whose ${RENAMED} must be an enum that accepts ${oldName}`
+        );
+    }
   }
 
   return { violations, uses, refs };
