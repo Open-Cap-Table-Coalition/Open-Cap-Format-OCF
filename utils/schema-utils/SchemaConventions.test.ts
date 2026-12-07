@@ -1281,6 +1281,49 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       expect(violations()).toContainEqual(rejected);
     });
 
+    it("stops at a reference that leads back to itself", () => {
+      const loop: SchemaDoc = {
+        name: "loop",
+        at: "",
+        primitive: false,
+        node: { $ref: "loop" },
+      };
+      const parent: SchemaDoc = {
+        name: "parent",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: { oneOf: [{ $ref: "loop" }, { type: "null" }] },
+          },
+        },
+      };
+      const child: SchemaDoc = {
+        name: "child",
+        at: "",
+        primitive: false,
+        node: {
+          type: "object",
+          allOf: [{ $ref: "parent" }],
+          properties: { kind: { oneOf: [{ $ref: "loop" }] } },
+          additionalProperties: false,
+        },
+      };
+      const targets = new Map(
+        [loop, parent, child].map((doc) => [doc.name, doc])
+      );
+      expect(
+        checkSchemaSet({
+          docs: [child],
+          context: [loop, parent],
+          resolve: (ref) => targets.get(ref),
+        }).violations
+      ).toContainEqual(
+        expect.stringContaining("child#/properties/kind: changes what parent")
+      );
+    });
+
     it("canonicalizes nested schemas and unordered union branches", () => {
       const BASE = "https://extension.test/";
       const left: SchemaDoc = {
@@ -1695,6 +1738,39 @@ describe("checkSchemaSet", () => {
       `${EXTENSION}#/properties/terms: ${id(TERMS_V1)} is a version of ${id(
         TERMS
       )}; reference the dispatcher`
+    );
+  });
+
+  // A rename wrapper around the set keeps its old name valid for a record
+  // in it, and for each version in it.
+  it("holds a record in it to a rename around it", () => {
+    const core = (baseline() as Schema[]).filter((s) => s.$id !== id(NEW));
+    const [renamed] = (baseline() as Schema[]).filter((s) => s.$id === id(NEW));
+    expect(extension([renamed], core)).toEqual([]);
+    renamed.properties.object_type = { const: "TX_NEW" };
+    one(
+      extension([renamed], core),
+      `${id(OLD)}: wraps ${id(
+        NEW
+      )}, whose object_type must be an enum that accepts TX_OLD`
+    );
+  });
+
+  it("holds only the versions in it to a rename around it", () => {
+    const core = (baseline() as Schema[]).filter((s) => s.$id !== id(TERMS_V2));
+    core.find((s) => s.$id === id(OLD))!.allOf = [ref(TERMS)];
+    const [version] = (baseline() as Schema[]).filter(
+      (s) => s.$id === id(TERMS_V2)
+    );
+    version.properties.object_type = { enum: ["TX_OLD", "TERMS"] };
+    expect(extension([version], core).join("\n")).not.toContain(
+      "wraps " + id(TERMS_V1)
+    );
+    version.properties.object_type = { const: "TERMS" };
+    expect(extension([version], core)).toContainEqual(
+      `${id(OLD)}: wraps ${id(
+        TERMS_V2
+      )}, whose object_type must be an enum that accepts TX_OLD`
     );
   });
 

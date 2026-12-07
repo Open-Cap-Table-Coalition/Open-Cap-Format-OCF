@@ -387,6 +387,8 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       ? resolved(doc, refsIn(doc, "allOf")).find((target) => !target.primitive)
       : undefined;
 
+  // A wrapper around the set still keeps its old name valid for a schema in
+  // it, so it is checked whenever it, what it wraps, or a version of that is.
   for (const doc of known) {
     if (kindOf(doc) !== "rename-wrapper" || refsIn(doc, "allOf").length !== 1)
       continue;
@@ -425,6 +427,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     const shapes =
       kind === "version-dispatcher" ? versionsOf(target) : [target];
     for (const shape of shapes) {
+      if (!involves(doc, target, shape)) continue;
       const rule = isNode(shape.node.properties)
         ? shape.node.properties[RENAMED]
         : undefined;
