@@ -536,6 +536,91 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     }
   }
 
+  // ---- Values a schema names ----------------------------------------------
+
+  // The values an enum accepts; for a dispatcher of enums, those of any version.
+  const valuesOf = (doc: SchemaDoc): string[] | undefined => {
+    return kindOf(doc) === "enum" && isStringList(doc.node.enum)
+      ? doc.node.enum
+      : undefined;
+  };
+  // What a property holds: its own definition, or the one it inherits.
+  const definition = (
+    doc: SchemaDoc,
+    name: string,
+    seen = new Set<SchemaDoc>()
+  ): { doc: SchemaDoc; node: Node } | undefined => {
+    if (seen.has(doc)) return undefined;
+    seen.add(doc);
+    const own = isNode(doc.node.properties) ? doc.node.properties : {};
+    const node = Object.hasOwn(own, name) ? own[name] : undefined;
+    if (isNode(node) && Object.keys(node).length) return { doc, node };
+    const parent = inherited(doc).get(name);
+    return parent && definition(parent, name, seen);
+  };
+  const referenced = (from: { doc: SchemaDoc; node: Node }) =>
+    typeof from.node.$ref === "string"
+      ? set.resolve(from.node.$ref, from.doc)
+      : undefined;
+
+  for (const doc of docs) {
+    if (kindOf(doc) !== "object") continue;
+    // A default on a reference is one of the values of the enum it references.
+    // (A default on a value is checked with the value.)
+    for (const [name, node] of Object.entries(
+      isNode(doc.node.properties) ? doc.node.properties : {}
+    )) {
+      if (!isNode(node) || !("$ref" in node) || !("default" in node)) continue;
+      const target = referenced({ doc, node });
+      const values = target && valuesOf(target);
+      if (target && !values?.includes(node.default as string))
+        report(
+          doc,
+          pointer("properties", name, "default"),
+          values
+            ? `${JSON.stringify(node.default)} is not a value of ${locate(
+                target
+              )}`
+            : "a default on a reference names a value of the enum it references"
+        );
+    }
+    // A rule selects on a boolean, or on one of the values of an enum. A
+    // selector for a value the enum lacks is a branch no record can take.
+    const selectors = (branches: unknown, at: string) => {
+      if (!Array.isArray(branches)) return;
+      branches.forEach((branch, i) => {
+        if (!isNode(branch)) return;
+        for (const key of ["oneOf", "anyOf"])
+          selectors(branch[key], at + pointer(i, key));
+        for (const [name, selector] of Object.entries(
+          isNode(branch.properties) ? branch.properties : {}
+        )) {
+          const chosen = isNode(selector) ? selector.const : undefined;
+          const property = definition(doc, name);
+          if (chosen === undefined || !property) continue;
+          const target = referenced(property);
+          const values = target && valuesOf(target);
+          const fits =
+            property.node.type === "boolean"
+              ? typeof chosen === "boolean"
+              : values?.includes(chosen as string);
+          if (!fits && (target || !("$ref" in property.node)))
+            report(
+              doc,
+              at + pointer(i, "properties", name),
+              values
+                ? `${JSON.stringify(chosen)} is not a value of ${locate(
+                    target!
+                  )}, which ${name} holds`
+                : `a rule selects on a boolean or on a reference to an enum, with one of its values; ${name} is neither`
+            );
+        }
+      });
+    };
+    for (const key of ["oneOf", "anyOf"])
+      selectors(doc.node[key], pointer(key));
+  }
+
   return { violations, uses, refs };
 }
 
