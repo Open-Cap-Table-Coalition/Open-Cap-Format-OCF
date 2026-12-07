@@ -387,8 +387,19 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       ? resolved(doc, refsIn(doc, "allOf")).find((target) => !target.primitive)
       : undefined;
 
-  for (const doc of docs) {
+  for (const doc of known) {
     if (kindOf(doc) !== "rename-wrapper" || refsIn(doc, "allOf").length !== 1)
+      continue;
+    const targets = resolved(doc, refsIn(doc, "allOf"));
+    if (
+      !involves(
+        doc,
+        ...targets,
+        ...targets.flatMap((target) =>
+          kindOf(target) === "version-dispatcher" ? versionsOf(target) : []
+        )
+      )
+    )
       continue;
     const target = wrappedBy(doc);
     const kind = target && kindOf(target);
