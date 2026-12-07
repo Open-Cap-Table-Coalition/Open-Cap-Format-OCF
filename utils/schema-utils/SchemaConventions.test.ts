@@ -389,7 +389,7 @@ describe("checkSchemaConventions", () => {
         s.properties.object_type.const = "STAKEHOLDR";
       });
       expect(violations).toEqual([
-        `${STAKEHOLDER}#/properties/object_type: STAKEHOLDR is not in enums/ObjectType.schema.json`,
+        `${STAKEHOLDER}#/properties/object_type: STAKEHOLDR is not in enums/ObjectType.schema.json, which ${OBJECT} references`,
         "enums/ObjectType.schema.json: no schema declares STAKEHOLDER",
       ]);
     });
@@ -1129,6 +1129,270 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       expect(violations).toContainEqual(
         FILE +
           "#/properties/items: a file's items is an array of objects, each a $ref"
+      );
+    });
+  });
+
+  describe("an inherited property", () => {
+    // allOf applies the inherited definition too, so a schema that widens or
+    // replaces it describes records nothing accepts, and the tools that
+    // flatten schemas each resolve the clash their own way.
+    const overriding = (inherited: Schema, own: Schema) =>
+      checkAll((find) => {
+        find(OBJECT).properties.kind = inherited;
+        for (const path of [NEW, TERMS_V1]) find(path).properties.kind = {};
+        find(STAKEHOLDER).properties.kind = own;
+      });
+    const changes = STAKEHOLDER + "#/properties/kind: changes what " + OBJECT;
+
+    it("is narrowed to a const or names of the enum it references", () => {
+      expect(overriding(ref(KIND), { const: "EMAIL" })).toEqual([]);
+      expect(overriding(ref(KIND), { enum: ["EMAIL", "PHONE"] })).toEqual(
+        // An enum in a property is only for the names of a renamed schema.
+        [
+          expect.stringContaining(
+            "#/properties/kind/enum: an enum in a property"
+          ),
+        ]
+      );
+      one(
+        overriding(ref(KIND), { const: "FAX" }),
+        `${STAKEHOLDER}#/properties/kind: FAX is not in ${KIND}, which ${OBJECT} references`
+      );
+      one(overriding({ type: "string" }, { const: "EMAIL" }), changes);
+    });
+
+    it("is narrowed to some of the schemas of its union", () => {
+      const all = { oneOf: [ref(CONTACT), ref(PLACE), { type: "null" }] };
+      expect(overriding(all, { oneOf: [ref(PLACE)] })).toEqual([]);
+      expect(
+        overriding(all, { oneOf: [ref(PLACE), { type: "null" }] })
+      ).toEqual([]);
+      one(overriding(all, { oneOf: [ref(PLACE), ref(KIND)] }), changes);
+      one(
+        overriding(
+          { oneOf: [ref(PLACE)] },
+          { oneOf: [ref(PLACE), { type: "null" }] }
+        ),
+        changes
+      );
+    });
+
+    it("canonicalizes nested schemas and unordered union branches", () => {
+      const BASE = "https://extension.test/";
+      const left: SchemaDoc = {
+        name: BASE + "Left.schema.json",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: {
+              type: "array",
+              items: { oneOf: [ref(CONTACT), ref(PLACE)] },
+            },
+          },
+        },
+      };
+      const right: SchemaDoc = {
+        name: BASE + "Right.schema.json",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: {
+              type: "array",
+              items: { oneOf: [ref(PLACE), ref(CONTACT)] },
+            },
+          },
+        },
+      };
+      const root: SchemaDoc = {
+        name: BASE + "Thing.schema.json",
+        at: "",
+        primitive: false,
+        node: {
+          type: "object",
+          allOf: [{ $ref: left.name }, { $ref: right.name }],
+          properties: { kind: {} },
+          additionalProperties: false,
+        },
+      };
+      const targets = new Map([
+        [left.name, left],
+        [right.name, right],
+        [id(CONTACT), left],
+        [id(PLACE), right],
+      ]);
+      expect(
+        checkSchemaSet({
+          docs: [root],
+          context: [left, right],
+          resolve: (ref) => targets.get(ref),
+        }).violations
+      ).toEqual([]);
+    });
+
+    it("is never replaced or widened", () => {
+      one(overriding({ type: "string" }, { type: "integer" }), changes);
+      one(
+        overriding(ref(PLACE), { oneOf: [ref(PLACE), { type: "null" }] }),
+        changes
+      );
+      one(overriding(ref(KIND), ref(PLACE)), changes);
+      // Saying the same again, with another description, changes nothing.
+      expect(
+        overriding({ type: "string" }, { type: "string", description: "Kind." })
+      ).toEqual([]);
+    });
+
+    // A default and a deprecation are annotations: they allow nothing new.
+    it("may gain a default or a deprecation", () => {
+      expect(overriding(ref(KIND), { ...ref(KIND), default: "EMAIL" })).toEqual(
+        []
+      );
+      expect(
+        overriding({ type: "string" }, { type: "string", deprecated: true })
+      ).toEqual([]);
+      expect(
+        overriding(
+          { type: "string", default: "A" },
+          { type: "string", default: "B" }
+        )
+      ).toEqual([]);
+      // The default is still checked against the enum.
+      one(
+        overriding(ref(KIND), { ...ref(KIND), default: "FAX" }),
+        `${STAKEHOLDER}#/properties/kind/default: "FAX" is not a value of ${KIND}`
+      );
+    });
+
+    it("has one definition, whichever primitive it comes from", () => {
+      const SECOND = "primitives/Second.schema.json";
+      const two = (other: Schema) =>
+        checkAll((find, schemas) => {
+          find(OBJECT).properties.kind = { type: "string" };
+          for (const path of [NEW, TERMS_V1]) find(path).properties.kind = {};
+          schemas.push({
+            $id: id(SECOND),
+            type: "object",
+            properties: { kind: other },
+          });
+          find(STAKEHOLDER).allOf.push(ref(SECOND));
+          find(STAKEHOLDER).properties.kind = {};
+        });
+      expect(two({ type: "string", description: "The same." })).toEqual([]);
+      one(
+        two({ type: "integer" }),
+        `${STAKEHOLDER}#/allOf: ${OBJECT} and ${SECOND} define kind differently`
+      );
+      // The tools that flatten the schema would pick one of the two defaults.
+      one(
+        two({ type: "string", default: "A" }),
+        `${STAKEHOLDER}#/allOf: ${OBJECT} and ${SECOND} define kind differently`
+      );
+    });
+
+    it("requires a primitive override to preserve its inherited definition", () => {
+      const SECOND = "primitives/Second.schema.json";
+      const override = (own: Schema) =>
+        checkAll((find, schemas) => {
+          find(OBJECT).properties.kind = { type: "string", default: "A" };
+          for (const path of [NEW, TERMS_V1, STAKEHOLDER])
+            find(path).properties.kind = {};
+          schemas.push({
+            $id: id(SECOND),
+            type: "object",
+            allOf: [ref(OBJECT)],
+            properties: { kind: own },
+          });
+        });
+      expect(override({})).toEqual([]);
+      expect(
+        override({ type: "string", default: "A", description: "Kind." })
+      ).toEqual([]);
+      for (const own of [
+        { type: "string", default: "B" },
+        { type: "string" },
+        { type: "integer", default: 1 },
+      ])
+        one(
+          override(own),
+          `${SECOND}#/properties/kind`,
+          `define kind differently`
+        );
+    });
+
+    it("compares references by their resolved target in each source context", () => {
+      const BASE = "https://extension.test/";
+      const kindRef = { $ref: BASE + "Kind.schema.json" };
+      const left: SchemaDoc = {
+        name: BASE + "Left.schema.json",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: {
+              type: "array",
+              items: { oneOf: [kindRef, { type: "null" }] },
+            },
+          },
+        },
+      };
+      const right: SchemaDoc = {
+        name: BASE + "Right.schema.json",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: {
+              type: "array",
+              items: { oneOf: [kindRef, { type: "null" }] },
+            },
+          },
+        },
+      };
+      const leftKind: SchemaDoc = {
+        name: BASE + "LeftKind.schema.json",
+        at: "",
+        primitive: false,
+        node: { type: "string", enum: ["A"] },
+      };
+      const rightKind: SchemaDoc = {
+        name: BASE + "RightKind.schema.json",
+        at: "",
+        primitive: false,
+        node: { type: "string", enum: ["B"] },
+      };
+      const root: SchemaDoc = {
+        name: BASE + "Thing.schema.json",
+        at: "",
+        primitive: false,
+        node: {
+          type: "object",
+          allOf: [{ $ref: left.name }, { $ref: right.name }],
+          properties: { kind: {} },
+          additionalProperties: false,
+        },
+      };
+      const violations = checkSchemaSet({
+        docs: [root],
+        context: [left, right, leftKind, rightKind],
+        resolve: (ref, from) => {
+          if (ref === left.name) return left;
+          if (ref === right.name) return right;
+          if (ref === BASE + "Kind.schema.json")
+            return from === left ? leftKind : rightKind;
+          return undefined;
+        },
+      }).violations;
+      expect(violations).toContainEqual(
+        expect.stringContaining(
+          `${root.name}#/allOf: ${left.name} and ${right.name} define kind differently`
+        )
       );
     });
   });
