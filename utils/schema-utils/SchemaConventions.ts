@@ -499,7 +499,21 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
         for (const value of values)
           wrappers.set(value, [...(wrappers.get(value) ?? []), doc]);
     for (const [value, both] of wrappers)
-      if (both.length > 1 && involves(...both))
+      if (
+        both.length > 1 &&
+        involves(
+          ...both,
+          ...both.flatMap((wrapper) => {
+            const owner = ownerOf(wrapper);
+            return [
+              owner,
+              ...(kindOf(owner) === "version-dispatcher"
+                ? versionsOf(owner)
+                : []),
+            ];
+          })
+        )
+      )
         violations.push(
           `${value} is the old name in more than one rename wrapper: ${both
             .map((doc) => locate(doc))
