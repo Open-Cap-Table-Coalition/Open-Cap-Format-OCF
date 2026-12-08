@@ -369,6 +369,30 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
         )} is a rename wrapper, which only keeps an old name valid; reference the schema it wraps`
       );
   }
+  for (const doc of known) {
+    if (checked.has(doc)) continue;
+    for (const { at, ref } of checkSchemaPatterns(doc.node, {
+      open: doc.primitive,
+    }).refs) {
+      const target = set.resolve(ref, doc);
+      if (
+        target &&
+        checked.has(target) &&
+        kindOf(target) === "rename-wrapper" &&
+        !(
+          /^\/(anyOf|oneOf)\/\d+$/.test(at) &&
+          kindOf(doc) === "version-dispatcher"
+        )
+      )
+        report(
+          doc,
+          at,
+          `${locate(
+            target
+          )} is a rename wrapper, which only keeps an old name valid; reference the schema it wraps`
+        );
+    }
+  }
 
   // ---- Rename wrappers ----------------------------------------------------
 
