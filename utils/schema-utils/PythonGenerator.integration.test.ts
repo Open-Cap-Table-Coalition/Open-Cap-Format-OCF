@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from "@jest/globals";
-import { readFile } from "node:fs/promises";
 
-import { getSchemaFilepaths } from "./Loaders.js";
+import { readSchemas } from "./Loaders.js";
 import { generatePython } from "./PythonGenerator.js";
 import {
   EXPERIMENTAL_MODES,
@@ -45,13 +44,7 @@ describe("Python generation over the real /schema tree", () => {
   let typeNames: { [id: string]: string };
 
   beforeAll(async () => {
-    const filepaths = await getSchemaFilepaths(false);
-    rawSchemas = await Promise.all(
-      filepaths.map(
-        async (file) =>
-          JSON.parse((await readFile(file)).toString()) as RawSchemaJson
-      )
-    );
+    rawSchemas = await readSchemas();
     ({ source, typeNames } = generatePython(rawSchemas));
   });
 

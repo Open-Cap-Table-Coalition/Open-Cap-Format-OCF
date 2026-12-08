@@ -2,23 +2,21 @@
 
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
-import Ajv from "ajv";
-import addFormats from "ajv-formats";
 import fs from "fs";
-import { readFile, readdir } from "fs/promises";
-import { resolve } from "path";
+import { readFile } from "fs/promises";
 
 // For GitHub actions integrations
 // TODO - move action integrations into a separate file to keep validator utils clean
 import core from "@actions/core";
 
-import { buildObjectTypeSchemaMap } from "./schema-utils/ObjectTypeSchemaMap.js";
 import {
-  buildSchemaRegistry,
-  STABILITY_KEYWORD,
-  STABILITY_LEVELS,
-  VERSION_DISPATCHER_KEYWORD,
-} from "./schema-utils/SchemaComposer.js";
+  getFiles,
+  readSchemaFiles,
+  readSchemas,
+} from "./schema-utils/Loaders.js";
+import { buildObjectTypeSchemaMap } from "./schema-utils/ObjectTypeSchemaMap.js";
+import { ocfAjv, schemaProblems } from "./schema-utils/OcfValidator.js";
+import { buildSchemaRegistry } from "./schema-utils/SchemaComposer.js";
 
 // build map of object_type to schema $id
 // throws if an unknown object_type value is encountered
@@ -30,84 +28,22 @@ import {
 // an item accepts any active version). The wrapper-aware logic lives in
 // ./schema-utils/ObjectTypeSchemaMap.ts so it can be unit-tested.
 async function buildObjectSchemaMap(verbose = false) {
-  const object_schema_paths = await getSchemaObjectsFilepaths(verbose);
-  const object_schema_buffers = await Promise.all(
-    object_schema_paths.map((path) => readFile(path))
-  );
-  const object_schemas = object_schema_buffers.map((schema_buffer) => {
-    return JSON.parse(schema_buffer.toString());
-  });
+  const files = await readSchemaFiles(verbose);
+  const schemas = files.map(({ schema }) => schema);
+  const object_type_enum_schema = files.find(
+    ({ path }) => path === "enums/ObjectType.schema.json"
+  ).schema;
 
-  const object_type_enum_schema = JSON.parse(
-    fs.readFileSync("./schema/enums/ObjectType.schema.json").toString()
-  );
-
-  // Build a registry over the FULL schema tree (every partition, not just
-  // objects) so a version dispatcher can resolve each versioned shape's
-  // object_type through allOf composition — exactly as the doc generator does.
-  // This keeps the validator's routing map and the doc generator consistent and
-  // lets a versioned shape inherit object_type / live outside ./schema/objects.
-  const all_schema_paths = await getSchemaFilepaths(verbose);
-  const all_schema_buffers = await Promise.all(
-    all_schema_paths.map((path) => readFile(path))
-  );
-  const all_schemas = all_schema_buffers.map((schema_buffer) =>
-    JSON.parse(schema_buffer.toString())
-  );
-  const registry = buildSchemaRegistry(all_schemas);
-
+  // The registry holds every schema, not just the objects, so a version
+  // dispatcher can resolve each versioned shape's object_type through allOf
+  // composition, exactly as the doc generator does.
   return buildObjectTypeSchemaMap(
-    object_schemas,
+    files
+      .filter(({ path }) => path.startsWith("objects/"))
+      .map(({ schema }) => schema),
     object_type_enum_schema.enum,
-    {
-      verbose,
-      registry,
-    }
+    { verbose, registry: buildSchemaRegistry(schemas) }
   );
-}
-
-// SO @https://stackoverflow.com/questions/5827612/node-js-fs-readdir-recursive-directory-search
-async function* getFiles(dir) {
-  /**
-   *  Given a directory, recursively (and async) load all file (NOT dir) paths.
-   *  Returns list of paths.
-   */
-  const dirents = await readdir(dir, { withFileTypes: true });
-  for (const dirent of dirents) {
-    const res = resolve(dir, dirent.name);
-    if (dirent.isDirectory()) {
-      yield* getFiles(res);
-    } else {
-      yield res;
-    }
-  }
-}
-
-async function getSchemaObjectsFilepaths(verbose = false) {
-  /**
-   * Crawl ./schema directory from repo root and get all
-   * of the filepaths to schema files (ending in .schema.json)
-   */
-  const paths = [];
-  for await (const f of getFiles("./schema/objects")) {
-    paths.push(f);
-  }
-  return paths;
-}
-
-async function getSchemaFilepaths(verbose = false) {
-  /**
-   * Crawl ./schema directory from repo root and get all
-   * of the filepaths to schema files (ending in .schema.json)
-   */
-  const paths = [];
-  for await (const f of getFiles("./schema")) {
-    paths.push(f);
-    if (verbose) {
-      console.log(`•\t${f}`);
-    }
-  }
-  return paths;
 }
 
 async function getOcfFilesFromDir(path, verbose = false) {
@@ -158,7 +94,7 @@ export async function validateOcfDirectory(
   test = false
 ) {
   try {
-    const ajv = await getOcfValidator(verbose, false, false, false);
+    const ajv = await getOcfValidator(verbose);
     const ocf_paths = await getOcfFilesFromDir(path, verbose);
 
     if (verbose)
@@ -325,70 +261,26 @@ export async function validateAllObjectsHaveSamples(
 }
 
 /**
- *
- * Load all schema files and compile an AJV validator.
- * Also loads in additional type formats which AJV has
- * moved into a seperate npm package for things like dates.
+ * Load all schema files into an AJV validator (see ocfAjv).
  *
  * @param {boolean} verbose - if true, will output status to console
- * @param {boolean} check_schema_validity - AJV's validation error messages when passing
- * in schemas via the constructor JSON "schema" field are not as verbose as desired.
- * If you switch the validation mode to log, you will get a better validation error when
- * you try to use the validator. This may not give you behavior you want, however.
  * @param {boolean} test - if true, will trigger github actions core.setFailed on failure
+ * @param {boolean} show_all_errors - if true, report every error in a record, not the first
  * @returns Ajv object which can be used to validate against the schema or
  *          undefined if schemas fail to load.
  */
 export async function getOcfValidator(
   verbose = false,
-  check_schema_validity = true,
   test = false,
   show_all_errors = false
 ) {
   try {
     if (verbose) console.log("\n-->\tLoad Schema Files...\n");
-    const schema_paths = await getSchemaFilepaths(verbose);
-
-    if (verbose) console.log("\n-->\tParse Schema Objs...");
-    const schema_buffers = await Promise.all(
-      schema_paths.map((path) => readFile(path))
+    const ajv = ocfAjv(
+      await readSchemas(verbose),
+      show_all_errors ? { allErrors: true, verbose } : {}
     );
-
-    if (verbose) console.log("\n-->\tParsing Schema JSONs");
-    const schemas = schema_buffers.map((schema_buffer) => {
-      return JSON.parse(schema_buffer.toString());
-    });
-
-    if (verbose) console.log("\n-->\tCreate AJV Validator");
-    const ajv = new Ajv({
-      schemas,
-      validateSchema: check_schema_validity ? true : "log",
-      ...(show_all_errors ? { allErrors: true, verbose } : {}),
-    });
-
-    // `x-ocf-stability` is a structured annotation keyword (stable | beta |
-    // alpha | deprecated) used to flag versioned shapes. Register it so AJV's
-    // strict mode accepts it and validates its value, while it contributes
-    // nothing to data validation.
-    ajv.addKeyword({
-      keyword: STABILITY_KEYWORD,
-      metaSchema: { type: "string", enum: [...STABILITY_LEVELS] },
-    });
-
-    // `x-ocf-version-dispatcher: true` is the structural marker on a version
-    // dispatcher. Register it for the same reason as `x-ocf-stability`: so AJV
-    // strict mode accepts (and type-checks) the annotation without it affecting
-    // data validation.
-    ajv.addKeyword({
-      keyword: VERSION_DISPATCHER_KEYWORD,
-      metaSchema: { type: "boolean" },
-    });
-
-    // If we don't do this, AJV can't handle certain *built-in* JSONSchema formats (like dates)
-    addFormats(ajv);
-
     if (verbose) console.log("\n-->\tValidator Ready");
-
     return ajv;
   } catch (e) {
     if (test) core.setFailed(`\tXX\tCould not load validator: ${e.message}`);
@@ -455,7 +347,7 @@ export async function ValidateOcfFile(
     const uriLookupForFileType = readUriLookupForFileTypes();
 
     console.log("-->\tValidate OCF File");
-    const ajv = await getOcfValidator(verbose, false, test, show_all_errors);
+    const ajv = await getOcfValidator(verbose, test, show_all_errors);
     const validator = ajv.getSchema(
       uriLookupForFileType[ocf_file_obj.file_type]
     );
@@ -486,57 +378,28 @@ export async function ValidateOcfFile(
 }
 
 /**
- *
- * This is an internal test to validate that the schema files themselves load
- * properly.
- *
- * As noted elsewhere, we probably want to separate out the test functionality
- * and integrate those with whatever testing package we decide to go with. Going
- * to hold off on that for now.
+ * Checks the schemas themselves: that each follows OCF's approved patterns
+ * (docs/explainers/DesignPatterns.md), is valid JSON Schema, and compiles with
+ * every schema it references. See schemaProblems.
  *
  * @param {boolean} verbose - if true, will output status to console
  * @param {boolean} test - if true, will trigger github actions core.setFailed on failure
  * @returns true if validations pass, otherwise false
  */
-export async function validateOcfSchemas(
-  verbose = false,
-  test = false,
-  show_all_errors = false
-) {
-  let counter = 1;
-
+export async function validateOcfSchemas(verbose = false, test = false) {
+  let problems;
   try {
-    const validator = await getOcfValidator(
-      verbose,
-      true,
-      test,
-      show_all_errors
-    );
-
-    if (verbose)
-      console.log("\n--- Loading URI Lookup for file types ---------------");
-    const uriLookupForFileType = readUriLookupForFileTypes();
-
-    if (verbose) {
-      console.log(
-        "\nVALIDATE OCF FILE SCHEMAS (WILL LOAD AND VALIDATE $REFS)\n"
-      );
-    }
-    for (var key in uriLookupForFileType) {
-      if (verbose) {
-        console.log(`${counter}) \tCheck file type: ${key}`);
-        console.log(`\tCorresponding URI: ${uriLookupForFileType[key]}`);
-      }
-      validator.getSchema(uriLookupForFileType[key]);
-      if (verbose) console.log("\t** VALID **\n");
-      counter++;
-    }
+    const schemas = await readSchemas(verbose);
+    if (verbose) console.log(`\nCHECK ${schemas.length} OCF SCHEMAS\n`);
+    problems = schemaProblems(schemas);
   } catch (e) {
+    problems = [`could not read the schemas: ${e.message}`];
+  }
+  if (problems.length) {
     console.log("\n\tXX\tFAILURE DUE TO ERRORS:");
-    console.log(`\t\tOCF Schema Validations failed: ${e.message}`);
-    if (test) {
-      core.setFailed(`\t\tOCF Validation failed: ${e.message}`);
-    }
+    for (const problem of problems) console.log(`\t\t${problem}`);
+    if (test)
+      core.setFailed(`OCF schema validation failed:\n${problems.join("\n")}`);
     return false;
   }
   console.log("\t** ALL SCHEMA FILES VALID OCF **");
@@ -560,18 +423,12 @@ export async function validateOcfSchemas(
 yargs(hideBin(process.argv))
   .command({
     command: "validate-ocf-schema",
-    describe: "Instructs validator to just analyze the schema",
+    describe:
+      "Check the schemas: OCF's approved patterns, valid JSON Schema, and every $ref",
     builder: {
       verbose: {
         describe: "Verbose outputs show detailed steps and errors",
         alias: "v",
-        demandOption: false,
-        type: "boolean",
-      },
-      all_errors: {
-        describe:
-          "Show every error. This is useful where schema loading fails and you need to trace why and where the schema files failed to parse. It is overwhelming when checking an instance of OCF",
-        alias: "a",
         demandOption: false,
         type: "boolean",
       },
@@ -584,7 +441,7 @@ yargs(hideBin(process.argv))
       },
     },
     handler(argv) {
-      validateOcfSchemas(argv.verbose, argv.test, argv.all_errors);
+      validateOcfSchemas(argv.verbose, argv.test);
     },
   })
   .command({

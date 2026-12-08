@@ -1,6 +1,20 @@
 #!/usr/bin/env node
-import { readdir } from "fs/promises";
-import { resolve } from "path";
+import { readdir, readFile } from "fs/promises";
+import { relative, resolve, sep } from "path";
+
+import type { RawSchemaJson } from "./SchemaComposer.js";
+
+/** Where the schemas are, from the root of the repository. */
+export const SCHEMA_DIR = "./schema";
+
+/** A schema as it was read from disk. */
+export interface SchemaFile {
+  /** The file it was read from. */
+  file: string;
+  /** Its path under the schema directory, such as objects/Issuer.schema.json. */
+  path: string;
+  schema: RawSchemaJson;
+}
 
 // SO @https://stackoverflow.com/questions/5827612/node-js-fs-readdir-recursive-directory-search
 export async function* getFiles(dir: string): AsyncGenerator<string> {
@@ -20,14 +34,15 @@ export async function* getFiles(dir: string): AsyncGenerator<string> {
 }
 
 export async function getSchemaFilepaths(
-  verbose: boolean = false
+  verbose: boolean = false,
+  dir: string = SCHEMA_DIR
 ): Promise<string[]> {
   /**
    * Crawl ./schema directory from repo root and get all
    * of the filepaths to schema files (ending in .schema.json)
    */
   const paths = [];
-  for await (const f of getFiles("./schema")) {
+  for await (const f of getFiles(dir)) {
     if (f.substring(f.length - 12) === ".schema.json") {
       paths.push(f);
       if (verbose) {
@@ -40,4 +55,30 @@ export async function getSchemaFilepaths(
     }
   }
   return paths;
+}
+
+/**
+ * Every schema under `dir`, parsed. This is how each tool reads the schemas:
+ * the validator, the generators, the checks and their tests see the same set.
+ */
+export async function readSchemaFiles(
+  verbose: boolean = false,
+  dir: string = SCHEMA_DIR
+): Promise<SchemaFile[]> {
+  const files = await getSchemaFilepaths(verbose, dir);
+  return Promise.all(
+    files.map(async (file) => ({
+      file,
+      path: relative(dir, file).split(sep).join("/"),
+      schema: JSON.parse((await readFile(file)).toString()) as RawSchemaJson,
+    }))
+  );
+}
+
+/** The schemas `readSchemaFiles` reads, without their paths. */
+export async function readSchemas(
+  verbose: boolean = false,
+  dir: string = SCHEMA_DIR
+): Promise<RawSchemaJson[]> {
+  return (await readSchemaFiles(verbose, dir)).map(({ schema }) => schema);
 }

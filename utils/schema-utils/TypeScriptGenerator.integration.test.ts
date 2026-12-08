@@ -1,9 +1,7 @@
 import { describe, expect, it, beforeAll } from "@jest/globals";
-import { readFile } from "node:fs/promises";
 
-import { getSchemaFilepaths } from "./Loaders.js";
+import { readSchemas } from "./Loaders.js";
 import { generateTypeScript } from "./TypeScriptGenerator.js";
-import type { RawSchemaJson } from "./SchemaComposer.js";
 
 // Integration coverage over the *real* /schema tree (the synthetic-fixture unit
 // tests in TypeScriptGenerator.test.ts can't catch a real-schema regression: a
@@ -43,13 +41,7 @@ describe("aggregate generation over the real /schema tree", () => {
   let source: string;
 
   beforeAll(async () => {
-    const paths = await getSchemaFilepaths();
-    const raw: RawSchemaJson[] = await Promise.all(
-      paths.map(
-        async (p) => JSON.parse(await readFile(p, "utf8")) as RawSchemaJson
-      )
-    );
-    source = generateTypeScript(raw).source;
+    source = generateTypeScript(await readSchemas()).source;
   });
 
   it("pins the aggregate counts (guards against silent drift)", () => {
