@@ -1133,6 +1133,95 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
     });
   });
 
+  describe("a default on a reference", () => {
+    const withDefault = (path: string, value: unknown) =>
+      check(CONTACT, (s) => {
+        s.properties.kind = { ...ref(path), default: value };
+      });
+
+    it("is a value of the enum it references", () => {
+      expect(withDefault(KIND, "EMAIL")).toEqual([]);
+      one(
+        withDefault(KIND, "FAX"),
+        CONTACT + '#/properties/kind/default: "FAX" is not a value of ' + KIND
+      );
+      one(withDefault(KIND, 1), "1 is not a value of");
+    });
+
+    it("is not set on a reference to anything else", () => {
+      expect(
+        check(CONTACT, (s) => {
+          s.properties.place = { ...ref(PLACE), default: {} };
+        })
+      ).toEqual([
+        CONTACT +
+          "#/properties/place/default: a default on a reference names a value of the enum it references",
+      ]);
+    });
+  });
+
+  describe("a rule", () => {
+    it("selects one of the values the property can hold", () => {
+      one(
+        check(CONTACT, (s) => (s.anyOf[0].properties.kind.const = "FAX")),
+        CONTACT + '#/anyOf/0/properties/kind: "FAX" is not a value of ' + KIND
+      );
+      one(
+        check(CONTACT, (s) => (s.anyOf[0].properties.kind.const = true)),
+        "true is not a value of"
+      );
+    });
+
+    it("selects on a boolean or on a reference to an enum", () => {
+      const neither =
+        "a rule selects on a boolean or on a reference to an enum";
+      one(
+        check(CONTACT, (s) => {
+          s.anyOf[0].properties.email = { const: "a@example.com" };
+        }),
+        CONTACT + "#/anyOf/0/properties/email: " + neither,
+        "email is neither"
+      );
+      const flagged = (value: unknown) =>
+        check(CONTACT, (s) => {
+          s.properties.active = { type: "boolean" };
+          s.anyOf[0].properties.active = { const: value };
+        });
+      expect(flagged(true)).toEqual([]);
+      one(
+        flagged("true"),
+        CONTACT +
+          '#/anyOf/0/properties/active: "true" is not a boolean literal, which a rule needs to select on active'
+      );
+    });
+
+    it("is checked in a nested rule too", () => {
+      one(
+        check(CONTACT, (s) => {
+          s.anyOf[0].oneOf = [{ properties: { kind: { const: "FAX" } } }];
+        }),
+        CONTACT + "#/anyOf/0/oneOf/0/properties/kind: "
+      );
+    });
+
+    it("reads an inherited property from the primitive that defines it", () => {
+      const selecting = (value: string) =>
+        checkAll((find) => {
+          find(OBJECT).properties.kind = ref(KIND);
+          for (const path of [STAKEHOLDER, NEW, TERMS_V1])
+            find(path).properties.kind = {};
+          find(STAKEHOLDER).oneOf[0].properties = { kind: { const: value } };
+        });
+      expect(selecting("PHONE")).toEqual([]);
+      one(
+        selecting("FAX"),
+        STAKEHOLDER +
+          '#/oneOf/0/properties/kind: "FAX" is not a value of ' +
+          KIND
+      );
+    });
+  });
+
   describe("a schema file", () => {
     it("states its $schema, title and description", () => {
       for (const keyword of ["$schema", "title", "description"]) {
