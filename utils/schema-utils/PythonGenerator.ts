@@ -54,6 +54,7 @@ import {
   categoryFromId,
   toPascalCase,
 } from "./TypeScriptGenerator.js";
+import { valueShape } from "./ValueShape.js";
 
 export type GeneratePythonOptions = {
   /** Prefix applied to every generated type name. Defaults to none: a Python
@@ -296,54 +297,49 @@ export function generatePython(
 
   /** The Python type for what a schema says a value is. */
   const typeFor = (value: any, where: string, refs?: string[]): string => {
-    if (value === null || typeof value !== "object") return "object";
-    if (typeof value.$ref === "string") {
-      const name = idToName.get(value.$ref);
-      if (name) {
-        refs?.push(value.$ref);
+    const shape = valueShape(value);
+    const warn = (what: string) => {
+      warnings.push(`${what} (${where})`);
+      return "object";
+    };
+    switch (shape.kind) {
+      case "ref": {
+        const name = idToName.get(shape.ref);
+        if (!name) return warn(`Unresolved $ref -> object: ${shape.ref}`);
+        refs?.push(shape.ref);
         return name;
       }
-      warnings.push(`Unresolved $ref -> object: ${value.$ref} (${where})`);
-      return "object";
-    }
-    if ("const" in value || Array.isArray(value.enum)) {
-      const values: unknown[] = "const" in value ? [value.const] : value.enum;
-      const literals = values.map(pythonLiteral);
-      if (literals.every((literal) => literal !== null)) {
-        return `Literal[${literals.join(", ")}]`;
+      case "literals": {
+        const literals = shape.values.map(pythonLiteral);
+        return literals.every((literal) => literal !== null)
+          ? `Literal[${literals.join(", ")}]`
+          : warn("A value Literal cannot hold -> object");
       }
-      warnings.push(`A value Literal cannot hold -> object (${where})`);
-      return "object";
+      case "union":
+        return unionOf(
+          shape.members.map((member) => typeFor(member, where, refs))
+        );
+      case "intersection":
+        // Python has no intersection type. One member is that member's type.
+        return shape.members.length === 1
+          ? typeFor(shape.members[0], where, refs)
+          : warn("allOf of several schemas in a value -> object");
+      case "types":
+        return unionOf(shape.types.map((one) => SCALARS[one] ?? "object"));
+      case "array":
+        return `list[${
+          shape.items ? typeFor(shape.items, where, refs) : "object"
+        }]`;
+      case "object":
+        // OCF names every structured value. An inline one has no name to give
+        // a class, so say so instead of guessing.
+        if (value.properties) warn("Inline object -> dict[str, object]");
+        return "dict[str, object]";
+      case "scalar":
+        return SCALARS[shape.type] ?? "object";
+      default:
+        return "object";
     }
-    const choices = value.oneOf ?? value.anyOf;
-    if (Array.isArray(choices)) {
-      return unionOf(
-        choices.map((choice: any) => typeFor(choice, where, refs))
-      );
-    }
-    if (Array.isArray(value.allOf)) {
-      // Python has no intersection type. One member is that member's type.
-      if (value.allOf.length === 1) return typeFor(value.allOf[0], where, refs);
-      warnings.push(`allOf of several schemas in a value -> object (${where})`);
-      return "object";
-    }
-    if (Array.isArray(value.type)) {
-      return unionOf(value.type.map((one: string) => SCALARS[one] ?? "object"));
-    }
-    if (value.type === "array") {
-      return `list[${
-        value.items ? typeFor(value.items, where, refs) : "object"
-      }]`;
-    }
-    if (value.type === "object" || value.properties) {
-      // OCF names every structured value. An inline one has no name to give a
-      // class, so say so instead of guessing.
-      if (value.properties) {
-        warnings.push(`Inline object -> dict[str, object] (${where})`);
-      }
-      return "dict[str, object]";
-    }
-    return SCALARS[value.type] ?? "object";
   };
 
   // ----- Fields: what each class has to declare -----
