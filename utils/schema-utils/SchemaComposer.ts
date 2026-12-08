@@ -46,6 +46,10 @@ export function isBackwardsCompatibleWrapper(
   json: RawSchemaJson | undefined | null
 ): boolean {
   if (!json || typeof json !== "object") return false;
+  // A wrapper has no type of its own. An object schema that inherits from a
+  // primitive and adds only its object_type has the same allOf and
+  // properties, and is not a wrapper.
+  if ("type" in json) return false;
 
   const properties = json.properties;
   if (!properties || typeof properties !== "object") return false;

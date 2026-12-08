@@ -117,6 +117,14 @@ describe("SchemaComposer", () => {
     it("returns false for a schema with no allOf", () => {
       expect(isBackwardsCompatibleWrapper(BASE_OBJECT)).toBe(false);
     });
+
+    // An object that inherits from one primitive and adds only its
+    // object_type has a wrapper's allOf and properties, but is an object.
+    it("returns false for an object schema with a wrapper's shape", () => {
+      expect(isBackwardsCompatibleWrapper({ ...WRAPPER, type: "object" })).toBe(
+        false
+      );
+    });
   });
 
   describe("buildSchemaRegistry", () => {
