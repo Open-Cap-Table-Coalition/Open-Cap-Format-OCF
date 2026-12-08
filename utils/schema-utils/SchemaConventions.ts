@@ -606,8 +606,166 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       ? set.resolve(from.node.$ref, from.doc)
       : undefined;
 
+  // What a property defines, apart from what it is called and described as;
+  // and what it allows, which its default and deprecation do not change.
+  const NOTES = ["title", "description", "$comment"];
+  const ANNOTATIONS = [...NOTES, "default", "deprecated"];
+  const identities = new WeakMap<SchemaDoc, number>();
+  let nextIdentity = 0;
+  const identity = (doc: SchemaDoc): number => {
+    let value = identities.get(doc);
+    if (value === undefined) {
+      value = nextIdentity++;
+      identities.set(doc, value);
+    }
+    return value;
+  };
+  const normalizeData = (current: unknown): unknown => {
+    if (Array.isArray(current))
+      return current.map((item) => normalizeData(item));
+    if (!isNode(current)) return current;
+    return Object.fromEntries(
+      Object.keys(current)
+        .sort()
+        .map((key) => [key, normalizeData(current[key])])
+    );
+  };
+  const canonical = (
+    value: unknown,
+    from: SchemaDoc,
+    ignored: string[] = []
+  ): string => {
+    const normalize = (current: unknown, root = false): unknown => {
+      if (Array.isArray(current)) return current.map((item) => normalize(item));
+      if (!isNode(current)) return current;
+      const entries = Object.keys(current)
+        .filter((key) => !(root && ignored.includes(key)))
+        .sort()
+        .map((key) => {
+          const value = current[key];
+          if (key === "$ref" && typeof value === "string") {
+            const target = set.resolve(value, from);
+            return [
+              key,
+              target ? { target: identity(target) } : { unresolved: value },
+            ];
+          }
+          const normalized = ["const", "default", "enum", "examples"].includes(
+            key
+          )
+            ? normalizeData(value)
+            : normalize(value);
+          if (
+            ["allOf", "anyOf", "enum", "oneOf", "required", "type"].includes(
+              key
+            ) &&
+            Array.isArray(normalized)
+          )
+            normalized.sort((left, right) =>
+              JSON.stringify(left).localeCompare(JSON.stringify(right))
+            );
+          return [key, normalized];
+        });
+      return Object.fromEntries(entries);
+    };
+    return JSON.stringify(normalize(value, true)) ?? "undefined";
+  };
+  const defines = (node: Node, doc: SchemaDoc) => canonical(node, doc, NOTES);
+  const allows = (node: Node, doc: SchemaDoc) =>
+    canonical(node, doc, ANNOTATIONS);
+  const branches = (node: Node): unknown[] | undefined =>
+    [node.oneOf, node.anyOf].find(Array.isArray);
+  // What is wrong with `own` as an override of `from`, if anything. Three
+  // overrides allow only what `from` allows: a const or a rename enum that
+  // names values of the enum `from` references, and a union of some of the
+  // schemas `from` lists.
+  const widening = (
+    own: Node,
+    ownDoc: SchemaDoc,
+    from: { doc: SchemaDoc; node: Node }
+  ): string | undefined => {
+    if (allows(own, ownDoc) === allows(from.node, from.doc)) return undefined;
+    const names =
+      typeof own.const === "string"
+        ? [own.const]
+        : isStringList(own.enum)
+        ? own.enum
+        : undefined;
+    const target = referenced(from);
+    const values = target && valuesOf(target);
+    const [fewer, all] = [branches(own), branches(from.node)];
+    const listed = (branch: unknown, other: unknown) =>
+      canonical(branch, ownDoc) === canonical(other, from.doc);
+    if (names && values) {
+      const missing = names.filter((name) => !values.includes(name));
+      return missing.length
+        ? `${missing.join(", ")} is not in ${locate(target!)}, which ${locate(
+            from.doc
+          )} references`
+        : undefined;
+    }
+    const remaining = fewer && all ? [...all] : undefined;
+    let matched = Boolean(remaining);
+    if (remaining && fewer)
+      for (const branch of fewer) {
+        const index = remaining.findIndex((other) => listed(branch, other));
+        if (index < 0) {
+          matched = false;
+          break;
+        }
+        remaining.splice(index, 1);
+      }
+    return matched
+      ? undefined
+      : `changes what ${locate(
+          from.doc
+        )} defines; a schema only narrows an inherited property, to a const or names from the enum it references, or to some of the schemas of its union`;
+  };
+
   for (const doc of docs) {
     if (kindOf(doc) !== "object") continue;
+    // Two primitives that give one property different definitions leave the
+    // tools to pick one, and they do not all pick the same.
+    const given = new Map<string, { doc: SchemaDoc; node: Node }>();
+    for (const parent of parentsOf(doc))
+      for (const name of new Set([
+        ...Object.keys(
+          isNode(parent.node.properties) ? parent.node.properties : {}
+        ),
+        ...inherited(parent).keys(),
+      ])) {
+        const from = definition(parent, name);
+        const other = given.get(name);
+        if (!from) continue;
+        if (!other) given.set(name, from);
+        else if (
+          other.doc !== from.doc &&
+          defines(other.node, other.doc) !== defines(from.node, from.doc)
+        )
+          report(
+            doc,
+            pointer("allOf"),
+            `${locate(other.doc)} and ${locate(
+              from.doc
+            )} define ${name} differently; a property has one definition`
+          );
+      }
+    // A schema may narrow a property it inherits, and never widen or replace
+    // it: allOf applies the inherited definition as well.
+    for (const [name, node] of Object.entries(
+      isNode(doc.node.properties) ? doc.node.properties : {}
+    )) {
+      const from = given.get(name);
+      if (!isNode(node) || !Object.keys(node).length || !from) continue;
+      const problem = doc.primitive
+        ? defines(node, doc) === defines(from.node, from.doc)
+          ? undefined
+          : `${locate(doc)} and ${locate(
+              from.doc
+            )} define ${name} differently; a property has one definition`
+        : widening(node, doc, from);
+      if (problem) report(doc, pointer("properties", name), problem);
+    }
     // A default on a reference is one of the values of the enum it references.
     // (A default on a value is checked with the value.)
     for (const [name, node] of Object.entries(
@@ -900,7 +1058,11 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
       }
       for (const value of discriminatorNames(doc.node, field)) {
         declared.add(value);
-        if (!allowed.has(value))
+        // (An inherited object_type that misses the enum is reported above.)
+        if (
+          !allowed.has(value) &&
+          !violations.some((found) => found.startsWith(`${path}#${at}: `))
+        )
           report(path, at, `${value} is not in ${names}`);
       }
     }
