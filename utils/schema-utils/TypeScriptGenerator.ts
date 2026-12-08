@@ -32,7 +32,6 @@
  * Framework-free: plain schema JSON in, a TypeScript source string out.
  */
 
-import { release_url } from "./Constants.js";
 import { sourceNotices } from "./SchemaSourceNotices.js";
 import {
   applyExperimentalMode,
@@ -42,12 +41,14 @@ import {
   DEFAULT_STABILITY,
   ExperimentalMode,
   isBackwardsCompatibleWrapper,
+  objectTypeValues,
   RawSchemaJson,
   STABILITY_BADGE,
   STABILITY_NOTE,
   stabilityOf,
   versionShapeOwnerMap,
 } from "./SchemaComposer.js";
+import { schemaBasename, schemaFolder, schemaPath } from "./SchemaIds.js";
 
 export type GenerateTypeScriptOptions = {
   /** Prefix applied to every generated type name. Defaults to `"OCF"`, which
@@ -123,23 +124,9 @@ const CATEGORY_HEADINGS: { [k in Category]: string } = {
 // Naming
 // ---------------------------------------------------------------------------
 
-export function basenameFromId(id: string): string {
-  const last = id.split("/").pop() ?? id;
-  return last.replace(/\.schema\.json$/, "");
-}
-
-/** The `$id` path segment that places a schema in a /schema partition. */
+/** The /schema partition a schema is in, or `"other"` if it is in none. */
 export function categoryFromId(id: string): Category {
-  const marker = "/schema/";
-  const idx = id.indexOf(marker);
-  // Tagged releases use the hosted `${release_url}/<version>/<partition>/` IDs.
-  const tail =
-    idx >= 0
-      ? id.slice(idx + marker.length)
-      : id.startsWith(`${release_url}/`)
-      ? id.slice(release_url.length + 1).replace(/^[^/]+\//, "")
-      : id;
-  const segment = tail.split("/")[0];
+  const segment = schemaFolder(id);
   return (CATEGORY_ORDER as readonly string[]).includes(segment)
     ? (segment as Category)
     : "other";
@@ -155,24 +142,7 @@ function categoryPriority(id: string): number {
 /** Transaction object schemas live under `/schema/objects/transactions/`. Used
  *  to split the `objects` partition into `AnyTransaction` vs the rest. */
 function isTransactionId(id: string): boolean {
-  return id.includes("/objects/transactions/");
-}
-
-/** The literal string value(s) of a discriminant property (`object_type` /
- *  `file_type`) on a composed schema: handles `const` (one value) and inline
- *  `enum` (the back-compat case, where a concrete type accepts both its legacy
- *  and current `object_type`). Returns `[]` when there is no such discriminant. */
-function discriminantLiterals(
-  schema: ComposedSchemaJson,
-  key: string
-): string[] {
-  const prop = (schema.properties as any)?.[key];
-  if (!prop || typeof prop !== "object") return [];
-  if ("const" in prop && typeof prop.const === "string") return [prop.const];
-  if (Array.isArray(prop.enum)) {
-    return prop.enum.filter((v: any): v is string => typeof v === "string");
-  }
-  return [];
+  return schemaPath(id).startsWith("objects/transactions/");
 }
 
 export function toPascalCase(value: string): string {
@@ -199,11 +169,11 @@ export function assignTypeNames(
 ): Map<string, string> {
   const prefixed = (name: string) =>
     prefix && name.startsWith(prefix) ? name : prefix + name;
-  const baseName = (id: string) => prefixed(toPascalCase(basenameFromId(id)));
+  const baseName = (id: string) => prefixed(toPascalCase(schemaBasename(id)));
   const foldedName = (id: string) => {
     const parts = id.split("/");
     const parent = parts[parts.length - 2] ?? "";
-    return prefixed(toPascalCase(parent) + toPascalCase(basenameFromId(id)));
+    return prefixed(toPascalCase(parent) + toPascalCase(schemaBasename(id)));
   };
 
   // Assign in partition-priority order so the earliest-partition schema claims
@@ -700,7 +670,7 @@ export function generateTypeScript(
 
     if (category === "objects") {
       if (ownerName) {
-        for (const lit of discriminantLiterals(schema, "object_type")) {
+        for (const lit of objectTypeValues(schema.properties.object_type)) {
           addClaim(objectTypeClaims, lit, { name: ownerName, wrapper: false });
         }
         continue;
@@ -709,18 +679,18 @@ export function generateTypeScript(
         objectMembers.push(name);
         if (isTransactionId(schema.$id)) txMembers.push(name);
       }
-      for (const lit of discriminantLiterals(schema, "object_type")) {
+      for (const lit of objectTypeValues(schema.properties.object_type)) {
         addClaim(objectTypeClaims, lit, { name, wrapper });
       }
     } else if (category === "files") {
       if (ownerName) {
-        for (const lit of discriminantLiterals(schema, "file_type")) {
+        for (const lit of objectTypeValues(schema.properties.file_type)) {
           addClaim(fileTypeClaims, lit, { name: ownerName, wrapper: false });
         }
         continue;
       }
       if (!wrapper) fileMembers.push(name);
-      for (const lit of discriminantLiterals(schema, "file_type")) {
+      for (const lit of objectTypeValues(schema.properties.file_type)) {
         addClaim(fileTypeClaims, lit, { name, wrapper });
       }
     }

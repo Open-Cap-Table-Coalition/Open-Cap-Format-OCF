@@ -8,6 +8,7 @@ import {
   STABILITY_NOTE,
   stabilityOf,
 } from "../../../schema-utils/SchemaComposer.js";
+import { schemaPath } from "../../../schema-utils/SchemaIds.js";
 
 import { format } from "date-fns";
 import Schema from "../Schema.js";
@@ -39,19 +40,7 @@ export default abstract class SchemaNode {
 
   protected basename = () => path.basename(this.id(), ".schema.json");
 
-  protected directory = () => {
-    const id = this.id();
-    const splitter = id.includes("/schema/")
-      ? { indicator: "/schema/", slashIndex: 0 } // handles GitHub paths
-      : { indicator: "/v/", slashIndex: 1 }; // handles schema.opencaptablecoalition.com paths
-
-    const subpath = id
-      .split(splitter.indicator)[1]
-      .split("/")
-      .slice(splitter.slashIndex)
-      .join("/");
-    return path.dirname(`schema/${subpath}`);
-  };
+  protected directory = () => path.dirname(`schema/${schemaPath(this.id())}`);
 
   protected allOf = (): SchemaNode[] =>
     "allOf" in this.json && this.json["allOf"]

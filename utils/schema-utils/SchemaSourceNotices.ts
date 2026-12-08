@@ -1,5 +1,5 @@
 import type { RawSchemaJson } from "./SchemaComposer.js";
-import { basenameFromId } from "./TypeScriptGenerator.js";
+import { schemaBasename } from "./SchemaIds.js";
 
 /** Read source notices from the original schema collection, before dispatchers
  *  are collapsed and the version files lose their individual identities. */
@@ -15,7 +15,7 @@ export function sourceNotices(
       .match(/^(Copyright [^\r\n]+) \/ Original File: (\S+)$/);
     if (!attribution) continue;
     const [, notice, url] = attribution;
-    const title = (schema.title ?? basenameFromId(schema.$id))
+    const title = (schema.title ?? schemaBasename(schema.$id))
       .replace(/\s+/g, " ")
       .trim();
     const entries = groups.get(notice) ?? [];
