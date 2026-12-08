@@ -1,13 +1,21 @@
 /**
  * What the repository's validator (utils/validate.mjs) checks, without the
- * command line around it.
+ * command line around it: that the schemas of /schema are sound, and that
+ * OCF files match them.
  */
-import Ajv from "ajv";
+import Ajv, { type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
 
+import { buildObjectTypeSchemaMap } from "./ObjectTypeSchemaMap.js";
 import { rebaseToMain } from "./RefRebase.js";
-import { ANNOTATION_KEYWORDS, type RawSchemaJson } from "./SchemaComposer.js";
+import {
+  ANNOTATION_KEYWORDS,
+  buildSchemaRegistry,
+  objectTypeValues,
+  type RawSchemaJson,
+} from "./SchemaComposer.js";
 import { checkSchemaConventions } from "./SchemaConventions.js";
+import { schemaPath } from "./SchemaIds.js";
 
 /**
  * An Ajv instance that holds `schemas` and knows OCF's formats and annotation
@@ -58,3 +66,144 @@ export function schemaProblems(schemas: RawSchemaJson[]): string[] {
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+/** Something wrong with an OCF file. */
+export interface OcfProblem {
+  /** JSON pointer of what is wrong within the file; empty for the file. */
+  at: string;
+  message: string;
+  /**
+   * Set when a record matches its own schema and the file's schema does not
+   * accept it among its items: the file type does not list that record.
+   */
+  unlisted?: true;
+}
+
+type Json = { [key: string]: unknown };
+const isObject = (value: unknown): value is Json =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const inFolder = (schemas: RawSchemaJson[], folder: string) =>
+  schemas.filter((schema) => schemaPath(schema.$id).startsWith(folder));
+
+/** The object types OCF defines: the values of enums/ObjectType. */
+function objectTypesOf(schemas: RawSchemaJson[]): string[] {
+  const path = "enums/ObjectType.schema.json";
+  const types = schemas.find((schema) => schemaPath(schema.$id) === path)?.enum;
+  if (!Array.isArray(types)) throw new Error(`the schemas have no ${path}`);
+  return types;
+}
+
+/** What Ajv found, each error at the pointer of the value it is about. */
+function errorsOf(validate: ValidateFunction, at: string): OcfProblem[] {
+  const seen = new Set<string>();
+  return (validate.errors ?? []).flatMap((error) => {
+    // Ajv names a missing or unexpected property beside the path, not in it.
+    const property =
+      error.params.missingProperty ?? error.params.additionalProperty;
+    const pointer =
+      at +
+      error.instancePath +
+      (property === undefined
+        ? ""
+        : "/" + String(property).replace(/~/g, "~0").replace(/\//g, "~1"));
+    // A const or an enum is no use without the values it allows.
+    const allowed = error.params.allowedValue ?? error.params.allowedValues;
+    const message =
+      (error.message ?? error.keyword) +
+      (allowed === undefined ? "" : `: ${JSON.stringify(allowed)}`);
+    const key = `${pointer} ${message}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ at: pointer, message }];
+  });
+}
+
+/**
+ * Checks OCF files against `schemas`.
+ *
+ * A file is checked against the schema that declares its `file_type`: one
+ * validation says whether it is valid. When it is not, each of its items is
+ * checked against the schema of its own `object_type`, which says what is
+ * wrong with a record far more plainly than a failed union of forty schemas
+ * does, and the file is then checked without the items already reported.
+ */
+export function ocfValidator(
+  schemas: RawSchemaJson[],
+  options: { allErrors?: boolean } = {}
+): {
+  /** The file types the schemas define. */
+  fileTypes: string[];
+  check(file: unknown): OcfProblem[];
+} {
+  const ajv = ocfAjv(schemas, options);
+  const compiled = (schema: RawSchemaJson) => ajv.getSchema(schema.$id)!;
+  const registry = buildSchemaRegistry(schemas);
+  // Each object_type, with the $id of the schema its records are checked
+  // against: for a versioned record, the dispatcher.
+  const objectSchemas = buildObjectTypeSchemaMap(
+    inFolder(schemas, "objects/"),
+    objectTypesOf(schemas),
+    { registry }
+  );
+  const fileSchemas = new Map<string, RawSchemaJson>();
+  for (const schema of inFolder(schemas, "files/"))
+    for (const type of objectTypeValues(schema.properties?.file_type))
+      fileSchemas.set(type, schema);
+  // What a file type accepts as one of its items.
+  const itemsOf = new Map<RawSchemaJson, ValidateFunction>();
+  const accepts = (schema: RawSchemaJson) => {
+    const items = schema.properties?.items?.items;
+    if (items && !itemsOf.has(schema)) itemsOf.set(schema, ajv.compile(items));
+    return itemsOf.get(schema);
+  };
+
+  function check(file: unknown): OcfProblem[] {
+    if (!isObject(file))
+      return [{ at: "", message: "an OCF file is a JSON object" }];
+    const type = file.file_type;
+    const schema = typeof type === "string" ? fileSchemas.get(type) : undefined;
+    if (!schema)
+      return [
+        {
+          at: "/file_type",
+          message: `${JSON.stringify(type)} is not an OCF file type: ${[
+            ...fileSchemas.keys(),
+          ].join(", ")}`,
+        },
+      ];
+    const validate = compiled(schema);
+    if (validate(file)) return [];
+
+    const problems: OcfProblem[] = [];
+    const sound: unknown[] = [];
+    const items = Array.isArray(file.items) ? file.items : [];
+    items.forEach((item, i) => {
+      const at = `/items/${i}`;
+      const name = isObject(item) ? item.object_type : undefined;
+      const id =
+        typeof name === "string" && Object.hasOwn(objectSchemas, name)
+          ? objectSchemas[name]
+          : undefined;
+      if (!id)
+        return problems.push({
+          at: `${at}/object_type`,
+          message: `${JSON.stringify(name)} is not an OCF object type`,
+        });
+      const record = compiled(registry[id]);
+      if (!record(item)) return problems.push(...errorsOf(record, at));
+      if (accepts(schema)?.(item) === false)
+        return problems.push({
+          at,
+          message: `a valid ${name}, which ${type} does not accept among its items`,
+          unlisted: true,
+        });
+      sound.push(item);
+    });
+    // What is wrong with the file apart from the items reported above.
+    const rest = problems.length ? { ...file, items: sound } : file;
+    if (!validate(rest)) problems.push(...errorsOf(validate, ""));
+    return problems;
+  }
+
+  return { fileTypes: [...fileSchemas.keys()], check };
+}

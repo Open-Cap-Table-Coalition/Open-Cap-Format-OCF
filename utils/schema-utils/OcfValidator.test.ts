@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "@jest/globals";
+import { readdir, readFile } from "node:fs/promises";
 
 import { readSchemas } from "./Loaders.js";
-import { ocfAjv, schemaProblems } from "./OcfValidator.js";
+import { ocfAjv, ocfValidator, schemaProblems } from "./OcfValidator.js";
 import { release_url } from "./Constants.js";
 import { main_schema_base, rebaseRefs } from "./RefRebase.js";
 import type { RawSchemaJson } from "./SchemaComposer.js";
@@ -124,5 +125,160 @@ describe("ocfAjv", () => {
   ])("rejects %s: %j when the schema is compiled", (keyword, value) => {
     const ajv = ocfAjv([{ $id: "test://A", type: "string", [keyword]: value }]);
     expect(() => ajv.getSchema("test://A")).toThrow(keyword);
+  });
+});
+
+type OcfFile = { file_type: string; items: { [key: string]: any }[] };
+
+describe("the validator over /samples", () => {
+  let schemas: RawSchemaJson[];
+  let validator: ReturnType<typeof ocfValidator>;
+  const samples: { [name: string]: OcfFile } = {};
+  const check = (file: unknown) =>
+    validator.check(file).map(({ at, message }) => `${at}: ${message}`);
+  // A copy of a sample, changed.
+  const sample = (name: string, change: (file: OcfFile) => void = () => {}) => {
+    const copy = structuredClone(samples[name]);
+    change(copy);
+    return copy;
+  };
+
+  beforeAll(async () => {
+    schemas = await readSchemas();
+    validator = ocfValidator(schemas);
+    for (const name of await readdir("samples"))
+      samples[name.replace(".ocf.json", "")] = JSON.parse(
+        (await readFile(`samples/${name}`)).toString()
+      );
+  });
+
+  it("finds a schema for every file type from the schemas themselves", () => {
+    expect(validator.fileTypes.sort()).toEqual(
+      schemas
+        .find((schema) => schema.$id.endsWith("enums/FileType.schema.json"))!
+        .enum.sort()
+    );
+  });
+
+  it("accepts every sample, apart from the records TransactionsFile leaves out", () => {
+    const found = Object.entries(samples).flatMap(([name, file]) =>
+      validator.check(file).map((problem) => ({ name, ...problem }))
+    );
+    expect(found.filter(({ unlisted }) => !unlisted)).toEqual([]);
+    // INTENTIONAL TRIPWIRE: TransactionsFile.schema.json does not list these
+    // four records in its items (issue #543), so the sample that holds them
+    // does not match its own file schema. When the schema lists them this
+    // fails: empty the list, and report an unlisted record as an error in
+    // utils/validate.mjs.
+    expect(
+      [
+        ...new Set(found.map(({ name, message }) => `${name}: ${message}`)),
+      ].sort()
+    ).toEqual(
+      [
+        "CE_STAKEHOLDER_RELATIONSHIP",
+        "CE_STAKEHOLDER_STATUS",
+        "TX_EQUITY_COMPENSATION_REPRICING",
+        "TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT",
+      ].map(
+        (type) =>
+          `Transactions: a valid ${type}, which OCF_TRANSACTIONS_FILE does not accept among its items`
+      )
+    );
+  });
+
+  it("reports a file type no schema declares, where no file was checked before", () => {
+    expect(check({ file_type: "OCF_BOGUS_FILE", stuff: [] })).toEqual([
+      expect.stringMatching(
+        /^\/file_type: "OCF_BOGUS_FILE" is not an OCF file type: .*OCF_MANIFEST_FILE/
+      ),
+    ]);
+    expect(check([])).toEqual([": an OCF file is a JSON object"]);
+  });
+
+  it("reports an object type no schema declares", () => {
+    expect(
+      check(
+        sample("Stakeholders", (file) => {
+          file.items[1].object_type = "NOT_A_TYPE";
+        })
+      )
+    ).toEqual(['/items/1/object_type: "NOT_A_TYPE" is not an OCF object type']);
+  });
+
+  it("reports what is wrong with a record against the schema of its own type", () => {
+    expect(
+      check(
+        sample("Stakeholders", (file) => {
+          delete file.items[0].name;
+          file.items[2].nickname = "Bo";
+          file.items[3].stakeholder_type = "ROBOT";
+        })
+      )
+    ).toEqual([
+      "/items/0/name: must have required property 'name'",
+      "/items/2/nickname: must NOT have additional properties",
+      '/items/3/stakeholder_type: must be equal to one of the allowed values: ["INDIVIDUAL","INSTITUTION"]',
+    ]);
+  });
+
+  it("reports what is wrong with the file around its items", () => {
+    expect(
+      check(
+        sample("Stakeholders", (file) => {
+          Object.assign(file, { surprise: true });
+        })
+      )
+    ).toEqual(["/surprise: must NOT have additional properties"]);
+    expect(check({ file_type: "OCF_STAKEHOLDERS_FILE" })).toEqual([
+      "/items: must have required property 'items'",
+    ]);
+    // Both are reported when a record is wrong too.
+    expect(
+      check(
+        sample("Stakeholders", (file) => {
+          Object.assign(file, { surprise: true });
+          delete file.items[0].name;
+        })
+      )
+    ).toEqual([
+      "/items/0/name: must have required property 'name'",
+      "/surprise: must NOT have additional properties",
+    ]);
+  });
+
+  it("checks a file without items, the manifest, against its schema", () => {
+    expect(
+      check(
+        sample("Manifest", (file) => {
+          (file as { [key: string]: any }).issuer.legal_name = 7;
+        })
+      )
+    ).toEqual(["/issuer/legal_name: must be string"]);
+  });
+
+  it("marks a valid record as unlisted in a file that does not hold its type", () => {
+    const file = sample("Stakeholders", (file) => {
+      file.items = [samples.StockClasses.items[0]];
+    });
+    expect(validator.check(file)).toEqual([
+      {
+        at: "/items/0",
+        message:
+          "a valid STOCK_CLASS, which OCF_STAKEHOLDERS_FILE does not accept among its items",
+        unlisted: true,
+      },
+    ]);
+  });
+
+  it("reports every error in a record when asked to", () => {
+    const file = sample("Stakeholders", (file) => {
+      delete file.items[0].name;
+      delete file.items[0].stakeholder_type;
+    });
+    expect(validator.check(file)).toHaveLength(1);
+    expect(ocfValidator(schemas, { allErrors: true }).check(file)).toHaveLength(
+      2
+    );
   });
 });
