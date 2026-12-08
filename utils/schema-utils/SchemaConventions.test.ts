@@ -1178,6 +1178,152 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       );
     });
 
+    // Versioning a type was withdrawn: no schema did it, and comparing what
+    // such a property allows meant reading every version of the type. Each
+    // rule that keeps a dispatcher to records reports it, and so does this
+    // one, which no longer looks inside a dispatcher.
+    it("is not compared through a version dispatcher", () => {
+      const DATE = "types/Date.schema.json";
+      const V1 = "types/versions/Date.v1.schema.json";
+      const V2 = "types/versions/Date.v2.schema.json";
+      const record =
+        "is not a record; a version is an object schema that declares object_type";
+      const held = `${DATE} is a version dispatcher, which versions a record; list it in the items of an array of records, alone or in a union`;
+      const violations = checkAll((find, schemas) => {
+        schemas.push(
+          {
+            $id: id(DATE),
+            "x-ocf-version-dispatcher": true,
+            anyOf: [ref(V1), ref(V2)],
+          },
+          { $id: id(V1), type: "string", format: "date" },
+          { $id: id(V2), type: "string", pattern: "^date" }
+        );
+        find(OBJECT).properties.kind = {
+          oneOf: [ref(DATE), { type: "null" }],
+        };
+        for (const path of [NEW, TERMS_V1]) find(path).properties.kind = {};
+        find(STAKEHOLDER).properties.kind = { oneOf: [ref(DATE)] };
+      });
+      expect(violations).toHaveLength(6);
+      expect(violations).toEqual(
+        expect.arrayContaining([
+          `${DATE}#/anyOf/0: ${V1} ${record}`,
+          `${DATE}#/anyOf/1: ${V2} ${record}`,
+          `${OBJECT}#/properties/kind/oneOf/0: ${held}`,
+          `${STAKEHOLDER}#/properties/kind/oneOf/0: ${held}`,
+          expect.stringContaining(changes),
+          `${DATE}: types/ holds object schemas, string types; this is a version dispatcher`,
+        ])
+      );
+    });
+
+    // Outside /schema, where no folder rule applies, the comparison still
+    // never reads a dispatcher's versions: whatever they are, it is rejected.
+    it("rejects a union that lists a dispatcher, whatever its versions are", () => {
+      const parent: SchemaDoc = {
+        name: "parent",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: { oneOf: [{ $ref: "dispatch" }, { type: "null" }] },
+          },
+        },
+      };
+      const child: SchemaDoc = {
+        name: "child",
+        at: "",
+        primitive: false,
+        node: {
+          type: "object",
+          allOf: [{ $ref: "parent" }],
+          properties: { kind: { oneOf: [{ $ref: "dispatch" }] } },
+          additionalProperties: false,
+        },
+      };
+      const dispatch: SchemaDoc = {
+        name: "dispatch",
+        at: "",
+        primitive: false,
+        node: {
+          "x-ocf-version-dispatcher": true,
+          anyOf: [{ $ref: "string" }, { $ref: "unknown" }],
+        },
+      };
+      const string: SchemaDoc = {
+        name: "string",
+        at: "",
+        primitive: false,
+        node: { type: "string", enum: ["A"] },
+      };
+      const docs = [parent, child, dispatch, string];
+      const targets = new Map(docs.map((doc) => [doc.name, doc]));
+      const violations = () =>
+        checkSchemaSet({
+          docs: [child],
+          context: [parent, dispatch, string],
+          resolve: (ref) => targets.get(ref),
+        }).violations;
+      const rejected = expect.stringContaining(
+        "child#/properties/kind: changes what parent"
+      );
+      expect(violations()).toContainEqual(rejected);
+      targets.set("unknown", {
+        name: "unknown",
+        at: "",
+        primitive: false,
+        node: { type: "null" },
+      });
+      expect(violations()).toContainEqual(rejected);
+      targets.get("unknown")!.node = { $ref: "dispatch" };
+      expect(violations()).toContainEqual(rejected);
+    });
+
+    it("stops at a reference that leads back to itself", () => {
+      const loop: SchemaDoc = {
+        name: "loop",
+        at: "",
+        primitive: false,
+        node: { $ref: "loop" },
+      };
+      const parent: SchemaDoc = {
+        name: "parent",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: { oneOf: [{ $ref: "loop" }, { type: "null" }] },
+          },
+        },
+      };
+      const child: SchemaDoc = {
+        name: "child",
+        at: "",
+        primitive: false,
+        node: {
+          type: "object",
+          allOf: [{ $ref: "parent" }],
+          properties: { kind: { oneOf: [{ $ref: "loop" }] } },
+          additionalProperties: false,
+        },
+      };
+      const targets = new Map(
+        [loop, parent, child].map((doc) => [doc.name, doc])
+      );
+      expect(
+        checkSchemaSet({
+          docs: [child],
+          context: [loop, parent],
+          resolve: (ref) => targets.get(ref),
+        }).violations
+      ).toContainEqual(
+        expect.stringContaining("child#/properties/kind: changes what parent")
+      );
+    });
+
     it("canonicalizes nested schemas and unordered union branches", () => {
       const BASE = "https://extension.test/";
       const left: SchemaDoc = {
@@ -1392,6 +1538,63 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
       expect(violations).toContainEqual(
         expect.stringContaining(
           `${root.name}#/allOf: ${left.name} and ${right.name} define kind differently`
+        )
+      );
+    });
+
+    it("rejects a narrowed oneOf whose retained branch overlaps a removed branch", () => {
+      const BASE = "https://extension.test/";
+      const parent: SchemaDoc = {
+        name: BASE + "Parent.schema.json",
+        at: "",
+        primitive: true,
+        node: {
+          type: "object",
+          properties: {
+            kind: {
+              oneOf: [
+                { $ref: BASE + "KindA.schema.json" },
+                { $ref: BASE + "KindB.schema.json" },
+              ],
+            },
+          },
+        },
+      };
+      const child: SchemaDoc = {
+        name: BASE + "Child.schema.json",
+        at: "",
+        primitive: false,
+        node: {
+          type: "object",
+          allOf: [{ $ref: parent.name }],
+          properties: {
+            kind: { oneOf: [{ $ref: BASE + "KindA.schema.json" }] },
+          },
+          additionalProperties: false,
+        },
+      };
+      const kindA: SchemaDoc = {
+        name: BASE + "KindA.schema.json",
+        at: "",
+        primitive: false,
+        node: { type: "string", enum: ["A", "B"] },
+      };
+      const kindB: SchemaDoc = {
+        name: BASE + "KindB.schema.json",
+        at: "",
+        primitive: false,
+        node: { type: "string", enum: ["A", "C"] },
+      };
+      const schemas = [parent, child, kindA, kindB];
+      const byId = new Map(schemas.map((schema) => [schema.name, schema]));
+      const violations = checkSchemaSet({
+        docs: [child],
+        context: [parent, kindA, kindB],
+        resolve: (ref) => byId.get(ref),
+      }).violations;
+      expect(violations).toContainEqual(
+        expect.stringContaining(
+          `${child.name}#/properties/kind: changes what ${parent.name}`
         )
       );
     });
