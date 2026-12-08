@@ -1188,7 +1188,11 @@ describe("checkSchemaConventions (what the tools rely on)", () => {
           s.anyOf[0].properties.active = { const: value };
         });
       expect(flagged(true)).toEqual([]);
-      one(flagged("true"), CONTACT + "#/anyOf/0/properties/active: " + neither);
+      one(
+        flagged("true"),
+        CONTACT +
+          '#/anyOf/0/properties/active: "true" is not a boolean literal, which a rule needs to select on active'
+      );
     });
 
     it("is checked in a nested rule too", () => {

@@ -612,6 +612,10 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
                 ? `${JSON.stringify(chosen)} is not a value of ${locate(
                     target!
                   )}, which ${name} holds`
+                : property.node.type === "boolean"
+                ? `${JSON.stringify(
+                    chosen
+                  )} is not a boolean literal, which a rule needs to select on ${name}`
                 : `a rule selects on a boolean or on a reference to an enum, with one of its values; ${name} is neither`
             );
         }
