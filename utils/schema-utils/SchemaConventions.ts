@@ -516,8 +516,13 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
         );
       }
     for (const { doc, values, viaEnum } of declarations) {
-      if (!viaEnum || !checked.has(doc)) continue;
-      const wrapped = oldNames.get(ownerOf(doc)) ?? new Set<string>();
+      if (!viaEnum) continue;
+      const owner = ownerOf(doc);
+      const relatedWrappers = [...wrappers.values()]
+        .flat()
+        .filter((wrapper) => ownerOf(wrapper) === owner);
+      if (!involves(doc, owner, ...relatedWrappers)) continue;
+      const wrapped = oldNames.get(owner) ?? new Set<string>();
       const current = values.filter((value) => !wrapped.has(value));
       if (values.length < 2)
         report(
