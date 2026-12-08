@@ -271,5 +271,5 @@ repository (and you've first run `nvm use` and `npm install`), to validate the e
 walkthrough, type:
 
 ```commandline
-node ./utils/validate.mjs validate-ocf-directory -v -p ./docs/tutorials/options/samples -t
+node --loader ts-node/esm --no-warnings ./utils/validate.mjs validate-ocf-directory -v -p ./docs/tutorials/options/samples -t
 ```

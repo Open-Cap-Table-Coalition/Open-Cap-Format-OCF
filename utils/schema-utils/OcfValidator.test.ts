@@ -2,7 +2,12 @@ import { beforeAll, describe, expect, it } from "@jest/globals";
 import { readdir, readFile } from "node:fs/promises";
 
 import { readSchemas } from "./Loaders.js";
-import { ocfAjv, ocfValidator, schemaProblems } from "./OcfValidator.js";
+import {
+  objectTypesWithoutSamples,
+  ocfAjv,
+  ocfValidator,
+  schemaProblems,
+} from "./OcfValidator.js";
 import { release_url } from "./Constants.js";
 import { main_schema_base, rebaseRefs } from "./RefRebase.js";
 import type { RawSchemaJson } from "./SchemaComposer.js";
@@ -299,5 +304,45 @@ describe("the validator over /samples", () => {
     // More errors than a function call takes arguments.
     for (let i = 0; i < 200_000; i++) file.items[0][`extra_${i}`] = i;
     expect(all.check(file)).toHaveLength(200_002);
+  });
+
+  describe("objectTypesWithoutSamples", () => {
+    const without = (files: unknown[]) =>
+      objectTypesWithoutSamples(schemas, files);
+
+    it("finds a sample for every object type", () => {
+      expect(without(Object.values(samples))).toEqual([]);
+    });
+
+    it("names the object type whose samples are gone", () => {
+      const rest = Object.entries(samples)
+        .filter(([name]) => name !== "Valuations")
+        .map(([, file]) => file);
+      expect(without(rest)).toEqual(["VALUATION"]);
+    });
+
+    it("finds the issuer, which the manifest holds outside items", () => {
+      const rest = Object.entries(samples)
+        .filter(([name]) => name !== "Manifest")
+        .map(([, file]) => file);
+      expect(without(rest)).toEqual(["ISSUER"]);
+    });
+
+    it("needs no sample for the old name a rename wrapper keeps", () => {
+      expect(without([])).not.toContain("TX_PLAN_SECURITY_ISSUANCE");
+      expect(without([])).toContain("TX_EQUITY_COMPENSATION_ISSUANCE");
+    });
+
+    // The related_objects of a document name the types of other objects.
+    it("does not count a reference to an object as a sample of it", () => {
+      const reference = { object_type: "VALUATION", object_id: "x" };
+      const document = {
+        object_type: "DOCUMENT",
+        related_objects: [reference],
+      };
+      expect(
+        without([{ file_type: "OCF_DOCUMENTS_FILE", items: [document] }])
+      ).toContain("VALUATION");
+    });
   });
 });

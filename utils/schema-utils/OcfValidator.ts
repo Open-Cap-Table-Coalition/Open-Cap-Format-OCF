@@ -1,7 +1,7 @@
 /**
  * What the repository's validator (utils/validate.mjs) checks, without the
- * command line around it: that the schemas of /schema are sound, and that
- * OCF files match them.
+ * command line around it: that the schemas of /schema are sound, that OCF
+ * files match them, and that every object type has a sample.
  */
 import Ajv, { type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
@@ -11,6 +11,7 @@ import { rebaseToMain } from "./RefRebase.js";
 import {
   ANNOTATION_KEYWORDS,
   buildSchemaRegistry,
+  isBackwardsCompatibleWrapper,
   objectTypeValues,
   type RawSchemaJson,
 } from "./SchemaComposer.js";
@@ -219,4 +220,37 @@ export function ocfValidator(
   }
 
   return { fileTypes: [...fileSchemas.keys()], check };
+}
+
+/**
+ * The object types no sample file holds a record of. A name that only a
+ * rename wrapper declares is an old one, kept valid for the data that still
+ * uses it, and needs no sample.
+ *
+ * A record is one of a file's items, or an object the file holds directly, as
+ * the manifest holds its issuer. A reference to an object names a type too,
+ * deeper in a record, and is not a record of that type.
+ */
+export function objectTypesWithoutSamples(
+  schemas: RawSchemaJson[],
+  files: unknown[]
+): string[] {
+  const oldNames = new Set(
+    schemas
+      .filter(isBackwardsCompatibleWrapper)
+      .flatMap((schema) => objectTypeValues(schema.properties?.object_type))
+  );
+  const sampled = new Set<unknown>();
+  for (const file of files) {
+    if (!isObject(file)) continue;
+    const records = [
+      ...Object.values(file),
+      ...(Array.isArray(file.items) ? file.items : []),
+    ];
+    for (const record of records)
+      if (isObject(record)) sampled.add(record.object_type);
+  }
+  return objectTypesOf(schemas).filter(
+    (type) => !oldNames.has(type) && !sampled.has(type)
+  );
 }

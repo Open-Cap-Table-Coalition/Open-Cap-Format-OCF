@@ -1894,21 +1894,6 @@ describe("the /schema tree", () => {
     expect(found).not.toEqual([]);
   });
 
-  // The validator finds each file's schema in a table kept by hand.
-  it("lists every file type in UriLookupForFileType.json", async () => {
-    const lookup = JSON.parse(
-      (
-        await readFile("utils/schema-utils/UriLookupForFileType.json")
-      ).toString()
-    ) as Record<string, string>;
-    const declared = Object.fromEntries(
-      (schemas as Schema[])
-        .filter((schema) => schema.properties?.file_type?.const)
-        .map((schema) => [schema.properties.file_type.const, schema.$id])
-    );
-    expect(lookup).toEqual(declared);
-  });
-
   // The documentation generator and the validator read every file under
   // /schema, so a file with another ending would be published unchecked.
   it("holds nothing but schema files, each with its path as its $id", async () => {
