@@ -683,14 +683,18 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   const requiredAlternatives = (
     node: unknown,
     from: SchemaDoc,
-    seen = new Set<SchemaDoc>()
+    seen = new Set<SchemaDoc>(),
+    memo = new Map<SchemaDoc, Set<string>[] | undefined>()
   ): Set<string>[] | undefined => {
     if (!isNode(node)) return undefined;
     if (typeof node.$ref === "string" && Object.keys(node).length === 1) {
       const target = set.resolve(node.$ref, from);
       if (!target || seen.has(target)) return undefined;
+      if (memo.has(target)) return memo.get(target);
       seen.add(target);
-      return requiredAlternatives(target.node, target, seen);
+      const result = requiredAlternatives(target.node, target, seen, memo);
+      memo.set(target, result);
+      return result;
     }
     let alternatives = [
       new Set(isStringList(node.required) ? node.required : []),
@@ -700,7 +704,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       const listed = node[key] as unknown[];
       if (!listed.length) return undefined;
       const branchAlternatives = listed.map((branch) =>
-        requiredAlternatives(branch, from, new Set(seen))
+        requiredAlternatives(branch, from, new Set(seen), memo)
       );
       if (branchAlternatives.some((each) => !each)) return undefined;
       const choices =
