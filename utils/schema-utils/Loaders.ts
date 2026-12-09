@@ -82,3 +82,18 @@ export async function readSchemas(
 ): Promise<RawSchemaJson[]> {
   return (await readSchemaFiles(verbose, dir)).map(({ schema }) => schema);
 }
+
+/**
+ * The files under `dir` that are not schema files, as paths under it. /schema
+ * may hold none: `readSchemaFiles` skips them, so no tool would check one.
+ */
+export async function nonSchemaFiles(
+  dir: string = SCHEMA_DIR
+): Promise<string[]> {
+  const paths = [];
+  for await (const f of getFiles(dir)) {
+    if (!f.endsWith(".schema.json"))
+      paths.push(relative(dir, f).split(sep).join("/"));
+  }
+  return paths;
+}

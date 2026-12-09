@@ -11,6 +11,7 @@ import core from "@actions/core";
 
 import {
   getFiles,
+  nonSchemaFiles,
   readSchemaFiles,
   readSchemas,
 } from "./schema-utils/Loaders.js";
@@ -391,7 +392,12 @@ export async function validateOcfSchemas(verbose = false, test = false) {
   try {
     const schemas = await readSchemas(verbose);
     if (verbose) console.log(`\nCHECK ${schemas.length} OCF SCHEMAS\n`);
-    problems = schemaProblems(schemas);
+    // readSchemas skips a file that is not named as a schema, so say it is there.
+    const strays = await nonSchemaFiles();
+    problems = [
+      ...strays.map((path) => `schema/${path} is not a schema file`),
+      ...schemaProblems(schemas),
+    ];
   } catch (e) {
     problems = [`could not read the schemas: ${e.message}`];
   }
