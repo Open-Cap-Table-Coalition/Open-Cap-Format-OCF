@@ -28,6 +28,10 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    # Without this, only pull requests into main are reviewed. Work here is often a stack
+    # of pull requests, each based on the branch below it. Entries are regular expressions.
+    base_branches:
+      - ".*"
     ignore_usernames:
       - "dependabot[bot]"
 
