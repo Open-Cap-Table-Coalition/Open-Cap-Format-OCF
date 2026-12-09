@@ -114,6 +114,13 @@ const pathOf = (id: unknown): string =>
     ? id.slice(main_schema_base.length)
     : id;
 const isPrimitive = (path: string) => path.startsWith("primitives/");
+// Where a schema holds a $ref it inherits from, in its allOf, and one it
+// lists, in its root anyOf or oneOf.
+const INHERITED = /^\/allOf\/\d+$/;
+const LISTED = /^\/(anyOf|oneOf)\/\d+$/;
+/** The properties a schema declares itself; none if it declares them badly. */
+const propertiesOf = (doc: SchemaDoc): Node =>
+  isNode(doc.node.properties) ? doc.node.properties : {};
 
 /** How a violation names a schema, or a keyword inside it. */
 export const locate = (doc: SchemaDoc, at = ""): string =>
@@ -139,6 +146,16 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     refs
       .map((ref) => set.resolve(ref, doc))
       .filter((target): target is SchemaDoc => target !== undefined);
+  // The $refs each schema holds, read once however many rules ask for them.
+  const held = new Map<SchemaDoc, { at: string; ref: string }[]>();
+  const refsOf = (doc: SchemaDoc) => {
+    if (!held.has(doc))
+      held.set(
+        doc,
+        checkSchemaPatterns(doc.node, { open: doc.primitive }).refs
+      );
+    return held.get(doc)!;
+  };
 
   // ---- Each schema by itself ----------------------------------------------
 
@@ -146,11 +163,12 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     const found = checkSchemaPatterns(doc.node, { open: doc.primitive });
     for (const { at, message } of found.violations) report(doc, at, message);
     for (const use of found.uses) uses.push({ ...use, doc });
+    held.set(doc, found.refs);
     for (const { at, ref } of found.refs) {
       const target = set.resolve(ref, doc);
       if (target) refs.push({ doc, at, target });
       if (!target) report(doc, at, `${ref} does not resolve`);
-      else if (target.primitive && !/^\/allOf\/\d+$/.test(at))
+      else if (target.primitive && !INHERITED.test(at))
         report(
           doc,
           at,
@@ -188,9 +206,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     if (referencedBy.has(doc) || !isNode(doc.node)) continue;
     const targets = resolved(
       doc,
-      checkSchemaPatterns(doc.node, { open: doc.primitive }).refs.map(
-        ({ ref }) => ref
-      )
+      refsOf(doc).map(({ ref }) => ref)
     );
     referencedBy.set(doc, targets);
     pending.push(...targets);
@@ -232,7 +248,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     if (seen.has(doc)) return found;
     seen.add(doc);
     for (const parent of parentsOf(doc)) {
-      for (const name of Object.keys((parent.node.properties as Node) ?? {}))
+      for (const name of Object.keys(propertiesOf(parent)))
         if (!found.has(name)) found.set(name, parent);
       inherited(parent, found, seen);
     }
@@ -252,7 +268,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
           )} is not a primitive; an object schema inherits from primitives only, and a rename wrapper (allOf without a type) keeps an old name valid`
         );
     });
-    const own = isNode(doc.node.properties) ? doc.node.properties : {};
+    const own = propertiesOf(doc);
     const parents = inherited(doc);
     if (!doc.primitive)
       for (const [name, source] of parents)
@@ -339,8 +355,21 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   // A version is reached through its dispatcher, whose $id is the public one:
   // versions are added and withdrawn, and a build can leave one out. A rename
   // wrapper only keeps an old name valid, for the records that still use it.
+  const wrapperReference = (doc: SchemaDoc, at: string, target: SchemaDoc) => {
+    if (
+      kindOf(target) === "rename-wrapper" &&
+      !(LISTED.test(at) && kindOf(doc) === "version-dispatcher")
+    )
+      report(
+        doc,
+        at,
+        `${locate(
+          target
+        )} is a rename wrapper, which only keeps an old name valid; reference the schema it wraps`
+      );
+  };
   for (const { doc, at, target } of refs) {
-    const lists = /^\/(anyOf|oneOf)\/\d+$/.test(at);
+    const lists = LISTED.test(at);
     // A dispatcher versions a record, and is reached where a record is: as
     // the items of an array, alone or in a union, or through a rename wrapper.
     // No property holds one, so nothing that compares what a property allows
@@ -348,7 +377,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     if (
       kindOf(target) === "version-dispatcher" &&
       !LISTED_RECORD.test(at) &&
-      !(kindOf(doc) === "rename-wrapper" && /^\/allOf\/\d+$/.test(at))
+      !(kindOf(doc) === "rename-wrapper" && INHERITED.test(at))
     )
       report(
         doc,
@@ -366,40 +395,14 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
           dispatchers[0]
         )}; reference the dispatcher, which stays in place as versions are added and withdrawn`
       );
-    else if (
-      kindOf(target) === "rename-wrapper" &&
-      !(lists && kindOf(doc) === "version-dispatcher")
-    )
-      report(
-        doc,
-        at,
-        `${locate(
-          target
-        )} is a rename wrapper, which only keeps an old name valid; reference the schema it wraps`
-      );
+    else wrapperReference(doc, at, target);
   }
+  // A schema around the set may reference a wrapper in it.
   for (const doc of known) {
     if (checked.has(doc)) continue;
-    for (const { at, ref } of checkSchemaPatterns(doc.node, {
-      open: doc.primitive,
-    }).refs) {
+    for (const { at, ref } of refsOf(doc)) {
       const target = set.resolve(ref, doc);
-      if (
-        target &&
-        checked.has(target) &&
-        kindOf(target) === "rename-wrapper" &&
-        !(
-          /^\/(anyOf|oneOf)\/\d+$/.test(at) &&
-          kindOf(doc) === "version-dispatcher"
-        )
-      )
-        report(
-          doc,
-          at,
-          `${locate(
-            target
-          )} is a rename wrapper, which only keeps an old name valid; reference the schema it wraps`
-        );
+      if (target && checked.has(target)) wrapperReference(doc, at, target);
     }
   }
 
@@ -452,9 +455,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       kind === "version-dispatcher" ? versionsOf(target) : [target];
     for (const shape of shapes) {
       if (!involves(doc, target, shape)) continue;
-      const rule = isNode(shape.node.properties)
-        ? shape.node.properties[RENAMED]
-        : undefined;
+      const rule = propertiesOf(shape)[RENAMED];
       const accepted = isNode(rule) ? rule.enum : undefined;
       if (!isStringList(accepted) || !accepted.includes(oldName))
         report(
@@ -481,9 +482,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   for (const field of DISCRIMINATORS) {
     const declarations = known
       .map((doc) => {
-        const rule = isNode(doc.node.properties)
-          ? doc.node.properties[field]
-          : undefined;
+        const rule = propertiesOf(doc)[field];
         return {
           doc,
           values: discriminatorNames(doc.node, field),
@@ -595,7 +594,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   ): { doc: SchemaDoc; node: Node } | undefined => {
     if (seen.has(doc)) return undefined;
     seen.add(doc);
-    const own = isNode(doc.node.properties) ? doc.node.properties : {};
+    const own = propertiesOf(doc);
     const node = Object.hasOwn(own, name) ? own[name] : undefined;
     if (isNode(node) && Object.keys(node).length) return { doc, node };
     const parent = inherited(doc).get(name);
@@ -896,9 +895,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     const given = new Map<string, { doc: SchemaDoc; node: Node }>();
     for (const parent of parentsOf(doc))
       for (const name of new Set([
-        ...Object.keys(
-          isNode(parent.node.properties) ? parent.node.properties : {}
-        ),
+        ...Object.keys(propertiesOf(parent)),
         ...inherited(parent).keys(),
       ])) {
         const from = definition(parent, name);
@@ -919,9 +916,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       }
     // A schema may narrow a property it inherits, and never widen or replace
     // it: allOf applies the inherited definition as well.
-    for (const [name, node] of Object.entries(
-      isNode(doc.node.properties) ? doc.node.properties : {}
-    )) {
+    for (const [name, node] of Object.entries(propertiesOf(doc))) {
       const from = given.get(name);
       if (!isNode(node) || !Object.keys(node).length || !from) continue;
       const problem = doc.primitive
@@ -935,9 +930,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     }
     // A default on a reference is one of the values of the enum it references.
     // (A default on a value is checked with the value.)
-    for (const [name, node] of Object.entries(
-      isNode(doc.node.properties) ? doc.node.properties : {}
-    )) {
+    for (const [name, node] of Object.entries(propertiesOf(doc))) {
       if (!isNode(node) || !("$ref" in node) || !("default" in node)) continue;
       const target = referenced({ doc, node });
       const values = target && valuesOf(target);
@@ -1029,6 +1022,14 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
   const docs = [...byPath.values()];
   const report = (path: string, at: string, message: string) =>
     violations.push(`${at ? `${path}#${at}` : path}: ${message}`);
+  // Whether a violation is already reported at a place, or with `inside`
+  // anywhere within it. A second one there would say the same thing twice.
+  const reported = (path: string, at: string, inside = false) =>
+    violations.some(
+      (found) =>
+        found.startsWith(`${path}#${at}: `) ||
+        (inside && found.startsWith(`${path}#${at}/`))
+    );
   const isDispatcher = (doc: SchemaDoc) =>
     schemaKind(doc.node) === "version-dispatcher";
   const listed = (doc: SchemaDoc): unknown[] =>
@@ -1072,10 +1073,9 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
   // only a file schema holds objects. Nothing holds a file.
   // (A reference already reported, as one to a version is, is left at that.)
   for (const { doc, at, target } of refs) {
-    const composition = /^\/(allOf|anyOf|oneOf)\/\d+$/.test(at);
+    const composition = INHERITED.test(at) || LISTED.test(at);
     if (composition && !target.name.startsWith("files/")) continue;
-    if (violations.some((found) => found.startsWith(`${doc.name}#${at}: `)))
-      continue;
+    if (reported(doc.name, at)) continue;
     if (target.name.startsWith("files/"))
       report(
         doc.name,
@@ -1105,7 +1105,7 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
         from.name === FILE_PRIMITIVE ||
         refs.some(
           ({ doc: owner, at, target }) =>
-            owner === from && /^\/allOf\/\d+$/.test(at) && inherits(target)
+            owner === from && INHERITED.test(at) && inherits(target)
         )
       );
     };
@@ -1120,20 +1120,10 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
 
   // A file's items are its objects.
   for (const doc of docs) {
-    const items =
-      doc.name.startsWith("files/") && isNode(doc.node.properties)
-        ? doc.node.properties.items
-        : undefined;
+    const items = propertiesOf(doc).items;
     const at = pointer("properties", "items");
     if (!doc.name.startsWith("files/")) continue;
-    if (
-      violations.some(
-        (found) =>
-          found.startsWith(`${doc.name}#${at}: `) ||
-          found.startsWith(`${doc.name}#${at}/`)
-      )
-    )
-      continue;
+    if (reported(doc.name, at, true)) continue;
     if (!isNode(items)) {
       if (
         !discriminatorNames(doc.node, "file_type").includes("OCF_MANIFEST_FILE")
@@ -1206,9 +1196,7 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
     const declared = new Set<string>();
     for (const doc of docs) {
       const path = doc.name;
-      const rule = isNode(doc.node.properties)
-        ? doc.node.properties[field]
-        : undefined;
+      const rule = propertiesOf(doc)[field];
       const at = pointer("properties", field);
       if (!isNode(rule) || !("const" in rule || "enum" in rule)) {
         if (path.startsWith(folder) && !isDispatcher(doc))
@@ -1226,10 +1214,7 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
       for (const value of discriminatorNames(doc.node, field)) {
         declared.add(value);
         // (An inherited object_type that misses the enum is reported above.)
-        if (
-          !allowed.has(value) &&
-          !violations.some((found) => found.startsWith(`${path}#${at}: `))
-        )
+        if (!allowed.has(value) && !reported(path, at))
           report(path, at, `${value} is not in ${names}`);
       }
     }
