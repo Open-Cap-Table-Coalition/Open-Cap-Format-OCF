@@ -4,10 +4,8 @@ import { remoteSchemas } from "./remote.mjs";
 import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import {
+  ANNOTATION_KEYWORDS,
   buildSchemaRegistry,
-  STABILITY_KEYWORD,
-  STABILITY_LEVELS,
-  VERSION_DISPATCHER_KEYWORD,
 } from "../build/SchemaComposer.js";
 import { buildObjectTypeSchemaMap } from "../build/ObjectTypeSchemaMap.js";
 import { rebaseRefs } from "../build/RefRebase.js";
@@ -50,14 +48,7 @@ function schemaCompiler(schemas) {
     strictTypes: false,
     ownProperties: true,
   });
-  ajv.addKeyword({
-    keyword: STABILITY_KEYWORD,
-    metaSchema: { enum: [...STABILITY_LEVELS] },
-  });
-  ajv.addKeyword({
-    keyword: VERSION_DISPATCHER_KEYWORD,
-    metaSchema: { type: "boolean" },
-  });
+  for (const keyword of ANNOTATION_KEYWORDS) ajv.addKeyword(keyword);
   addFormats(ajv);
   return ajv;
 }
