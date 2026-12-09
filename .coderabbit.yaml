@@ -171,6 +171,9 @@ reviews:
         - a changed type, or a union that lost a branch;
         - a changed `$id` or a removed `object_type` or `file_type` name in files or
           objects.
+        When a pull request makes one of these changes and its description neither says
+        the change is breaking nor links a Technical Working Group decision or issue, say
+        so in the review summary.
         The approved ways to avoid a break are in versioning.md: keep the old property
         with a `oneOf` of `required` and `not`, keep an old name with a rename wrapper
         and a rename enum, or change a record's shape with a version dispatcher. A shape
@@ -309,7 +312,8 @@ reviews:
         - The check lists what is approved and rejects everything else. Do not suggest
           rewriting it to reject particular shapes instead.
         - A new pattern, format or keyword changes the standard and needs a Technical
-          Working Group decision. Ask for the link.
+          Working Group decision. When the pull request description does not link one,
+          ask for the link in the review summary.
         - A change here comes with a section in docs/explainers/DesignPatterns.md, a test
           that the new thing is accepted where allowed, a test that breaks it, and a
           schema in /schema that uses it. Only add what a schema is about to use.
@@ -358,42 +362,6 @@ reviews:
           checkout of the pull request's code.
         - A step that reports a problem must exit with a non-zero status. Flag a check
           that only prints.
-
-  pre_merge_checks:
-    custom_checks:
-      - name: Breaking schema change is declared
-        mode: warning
-        instructions: |
-          Look only at files under schema/. Fail when the pull request makes data that
-          was valid before fail validation for a schema under schema/files or
-          schema/objects, directly or through an enum, type or primitive those use, and
-          the pull request description neither says the change is breaking nor links a
-          Technical Working Group decision or issue.
-          Breaking changes are: a new entry in `required`; a new rule or `dependencies`
-          entry; a removed or renamed property; a removed enum value; a tighter
-          `pattern`, `format`, `minLength`, `maxLength`, `minimum`, `minItems` or
-          `uniqueItems`; a changed type; a union that lost a branch; a changed `$id` or a
-          removed `object_type` or `file_type` name in schema/files or schema/objects.
-          Pass when the only schemas changed this way carry `"x-ocf-stability": "alpha"`
-          or `"beta"`, when the change is a new version file listed by a dispatcher, or
-          when no file under schema/ changed.
-      - name: New object type is complete
-        mode: warning
-        instructions: |
-          Applies when the pull request adds a schema file under schema/objects that is
-          not a version file in a `versions` folder. Otherwise pass.
-          Fail unless all three hold: schema/enums/ObjectType.schema.json gains the new
-          schema's `object_type` value; a file under samples/ gains a record with that
-          `object_type`; and a schema under schema/files references the new schema.
-      - name: Approved-patterns change has a decision
-        mode: warning
-        instructions: |
-          Applies when the pull request changes utils/schema-utils/SchemaPatterns.ts or
-          utils/schema-utils/SchemaConventions.ts so that a schema keyword, format,
-          pattern or folder kind is accepted that was rejected before. Otherwise pass.
-          Fail unless the pull request description links a Technical Working Group
-          decision or issue, and docs/explainers/DesignPatterns.md changes in the same
-          pull request.
 
   tools:
     # Prettier formats Markdown here with 4-space list indents, which markdownlint reports.
