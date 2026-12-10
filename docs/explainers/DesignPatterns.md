@@ -94,6 +94,10 @@ every keyword a pattern approves, and that every pattern has a section here.
 The list covers what OCF adds to JSON Schema. Whether a file is valid JSON Schema at all, such as a
 `title` that is a string or a keyword that exists, is checked when CI compiles the schemas with AJV.
 
+`npm run schema:validate-ocf-file-schemas` does both. It runs the two files above on `/schema` and
+compiles every schema with AJV, so one command reports a broken pattern, a file that is not valid
+JSON Schema, and a `$ref` that no schema answers.
+
 The rules have one aim: every tool reads an approved schema the same way. The validator, the
 documentation generator, the type generators and the CLI each read schemas for their own purpose,
 and a shape that one of them has never met is where they start to disagree. Several rules below

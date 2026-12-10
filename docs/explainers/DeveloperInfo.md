@@ -46,7 +46,8 @@ and then set up the repo on WSL.
 Validate that schemas and examples conform to OCF standards:
 
 -   **Validate schemas**: `npm run schema:validate-ocf-file-schemas`  
-    Validates all schema files in the repo against JSON Schema Draft 7
+    Validates all schema files in the repo against JSON Schema Draft 7 and against OCF's
+    [approved patterns](./DesignPatterns.md#approved-patterns)
 -   **Validate examples**: `npm run schema:validate-example-ocf-files`  
     Validates all example OCF files in the `/samples` folder against their respective schemas
 -   **Validate all objects have samples**: `npm run schema:validate-all-objects-have-samples`  

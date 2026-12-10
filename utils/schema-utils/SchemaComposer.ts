@@ -161,6 +161,20 @@ export const STABILITY_NOTE: { [k in Stability]: string } = {
  */
 export const VERSION_DISPATCHER_KEYWORD = "x-ocf-version-dispatcher";
 
+/**
+ * OCF's annotation keywords, as the definitions Ajv takes in `addKeyword`.
+ * Ajv's strict mode rejects a keyword it does not know, so every validator
+ * registers these: Ajv then checks each one's value and applies nothing to the
+ * data. The repository's validator and the CLI's read this one list.
+ */
+export const ANNOTATION_KEYWORDS = [
+  {
+    keyword: STABILITY_KEYWORD,
+    metaSchema: { type: "string", enum: [...STABILITY_LEVELS] },
+  },
+  { keyword: VERSION_DISPATCHER_KEYWORD, metaSchema: { type: "boolean" } },
+];
+
 /** Read the `x-ocf-stability` flag off a schema, defaulting to `stable`. */
 export function stabilityOf(json: RawSchemaJson | undefined | null): Stability {
   const raw = json && (json as Record<string, unknown>)[STABILITY_KEYWORD];

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "@jest/globals";
 import { readdir, readFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 
-import { getSchemaFilepaths } from "./Loaders.js";
+import { readSchemas } from "./Loaders.js";
 import { main_schema_base } from "./RefRebase.js";
 import {
   applyExperimentalMode,
@@ -1841,13 +1841,7 @@ describe("the /schema tree", () => {
   let schemas: RawSchemaJson[];
 
   beforeAll(async () => {
-    const filepaths = await getSchemaFilepaths(false);
-    schemas = await Promise.all(
-      filepaths.map(
-        async (file) =>
-          JSON.parse((await readFile(file)).toString()) as RawSchemaJson
-      )
-    );
+    schemas = await readSchemas();
   });
 
   it("follows the composition rules in DesignPatterns.md", () => {

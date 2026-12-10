@@ -12,7 +12,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import yargs, { Arguments } from "yargs";
 import { hideBin } from "yargs/helpers";
 
-import { readRawSchemas } from "./GenerateTypes.js";
+import { readSchemas } from "./Loaders.js";
 import { generatePython } from "./PythonGenerator.js";
 import {
   coerceExperimentalMode,
@@ -37,7 +37,7 @@ export async function generatePythonTypesToFile(
     experimental = DEFAULT_EXPERIMENTAL_MODE,
   } = options;
 
-  const rawSchemas = await readRawSchemas(verbose);
+  const rawSchemas = await readSchemas(verbose);
   if (verbose)
     console.log(
       `\nGenerating Python types for ${rawSchemas.length} schemas (--experimental=${experimental}) ...`

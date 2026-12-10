@@ -11,34 +11,19 @@
  * OCF types without hand-maintaining them.
  */
 import path from "node:path";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 
 import yargs, { Arguments } from "yargs";
 import { hideBin } from "yargs/helpers";
 
-import { getSchemaFilepaths } from "./Loaders.js";
+import { readSchemas, SCHEMA_DIR } from "./Loaders.js";
 import {
   coerceExperimentalMode,
   DEFAULT_EXPERIMENTAL_MODE,
   EXPERIMENTAL_MODES,
   ExperimentalMode,
-  RawSchemaJson,
 } from "./SchemaComposer.js";
 import { generateTypeScript } from "./TypeScriptGenerator.js";
-
-const SCHEMA_DIR = "schema";
-
-export async function readRawSchemas(
-  verbose: boolean
-): Promise<RawSchemaJson[]> {
-  const filepaths = await getSchemaFilepaths(verbose);
-  return Promise.all(
-    filepaths.map(async (absPath) => {
-      const buf = await readFile(absPath);
-      return JSON.parse(buf.toString()) as RawSchemaJson;
-    })
-  );
-}
 
 export async function generateTypesToFile(
   outFile: string,
@@ -58,8 +43,8 @@ export async function generateTypesToFile(
     experimental = DEFAULT_EXPERIMENTAL_MODE,
   } = options;
 
-  if (verbose) console.log(`\nReading raw schemas from ./${SCHEMA_DIR} ...`);
-  const rawSchemas = await readRawSchemas(verbose);
+  if (verbose) console.log(`\nReading raw schemas from ${SCHEMA_DIR} ...`);
+  const rawSchemas = await readSchemas(verbose);
 
   if (verbose)
     console.log(

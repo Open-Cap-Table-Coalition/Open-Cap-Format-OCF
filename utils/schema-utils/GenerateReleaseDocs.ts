@@ -2,9 +2,8 @@ import yargs, { Arguments } from "yargs";
 import { hideBin } from "yargs/helpers";
 
 import * as fs from "fs";
-import { readFile } from "fs/promises";
 
-import { getSchemaFilepaths } from "./Loaders.js";
+import { readSchemaFiles } from "./Loaders.js";
 
 import { basenameRelativePathToSchemaDir } from "./PathTools.js";
 
@@ -100,22 +99,12 @@ export async function generateReleaseDocs(
     if (verbose) console.log("\nSetting URIs for file types lookup...");
     setUriLookupForFileType(tag, verbose);
 
-    if (verbose) console.log("\nTraverse schema dir for schema paths...");
-    const schema_paths = await getSchemaFilepaths(verbose);
-
     if (verbose) console.log("\nRead schema files...");
-    const schema_buffers = await Promise.all(
-      schema_paths.map((path) => readFile(path))
+    const schema_files = await readSchemaFiles(verbose);
+    const schema_paths = schema_files.map(({ file }) => file);
+    const schemas: Record<string, any>[] = schema_files.map(
+      ({ schema }) => schema
     );
-
-    if (verbose) console.log("\nLoad Schema JSONs from file contents...");
-    const schemas = schema_buffers.map((schema_buffer, index) => {
-      if (verbose)
-        console.log(
-          `\t(${index}) Parse JSON Schema at path ${schema_paths[index]}`
-        );
-      return JSON.parse(schema_buffer.toString()) as Record<string, any>;
-    });
 
     if (verbose)
       console.log(
