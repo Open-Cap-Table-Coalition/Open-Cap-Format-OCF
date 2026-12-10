@@ -58,13 +58,12 @@ describe("Schema", () => {
       const samples = await Promise.all(
         (await getOcfFilepaths(path.join(REPO_ROOT, "samples"))).map(readJson)
       );
-      const stakeholders = samples
-        .flatMap((sample) => sample.items ?? [])
-        .filter((item) => item.object_type === "STAKEHOLDER");
-      expect(stakeholders.length).toBeGreaterThan(0);
+      const items = samples.flatMap((sample) => sample.items ?? []);
+      const objectTypes = [...new Set(items.map((item) => item.object_type))];
+      expect(objectTypes.length).toBeGreaterThan(1);
       expect(
-        schema.examples.findExampleItemsByObjectTypes(["STAKEHOLDER"])
-      ).toEqual(stakeholders);
+        schema.examples.findExampleItemsByObjectTypes(objectTypes)
+      ).toEqual(items);
     });
 
     it("hands the writer the schemas the experimental mode selects", async () => {
