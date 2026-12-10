@@ -23,7 +23,7 @@
   "devDependencies": {
     "@actions/core": "^1.11.1",
     "@actions/github": "^5.0.0",
-    "@adobe/jsonschema2md": "^8.0.9",
+    "@adobe/jsonschema2md": "^8.14.0",
     "@types/fs-extra": "^9.0.13",
     "@types/jest": "^29.5.14",
     "@types/node": "^24.10.0",

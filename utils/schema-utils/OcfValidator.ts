@@ -72,11 +72,6 @@ export interface OcfProblem {
   /** JSON pointer of what is wrong within the file; empty for the file. */
   at: string;
   message: string;
-  /**
-   * Set when a record matches its own schema and the file's schema does not
-   * accept it among its items: the file type does not list that record.
-   */
-  unlisted?: true;
 }
 
 type Json = { [key: string]: unknown };
@@ -208,7 +203,6 @@ export function ocfValidator(
         return problems.push({
           at,
           message: `a valid ${name}, which ${type} does not accept among its items`,
-          unlisted: true,
         });
       sound.push(item);
     });

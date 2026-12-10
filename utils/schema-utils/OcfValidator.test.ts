@@ -160,31 +160,9 @@ describe("the validator over /samples", () => {
     );
   });
 
-  it("accepts every sample, apart from the records TransactionsFile leaves out", () => {
-    const found = Object.entries(samples).flatMap(([name, file]) =>
-      validator.check(file).map((problem) => ({ name, ...problem }))
-    );
-    expect(found.filter(({ unlisted }) => !unlisted)).toEqual([]);
-    // INTENTIONAL TRIPWIRE: TransactionsFile.schema.json does not list these
-    // four records in its items (issue #543), so the sample that holds them
-    // does not match its own file schema. When the schema lists them this
-    // fails: empty the list, and report an unlisted record as an error in
-    // utils/validate.mjs.
-    expect(
-      [
-        ...new Set(found.map(({ name, message }) => `${name}: ${message}`)),
-      ].sort()
-    ).toEqual(
-      [
-        "CE_STAKEHOLDER_RELATIONSHIP",
-        "CE_STAKEHOLDER_STATUS",
-        "TX_EQUITY_COMPENSATION_REPRICING",
-        "TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT",
-      ].map(
-        (type) =>
-          `Transactions: a valid ${type}, which OCF_TRANSACTIONS_FILE does not accept among its items`
-      )
-    );
+  it("accepts every sample", () => {
+    for (const [name, file] of Object.entries(samples))
+      expect([name, validator.check(file)]).toEqual([name, []]);
   });
 
   it("reports a file type no schema declares, where no file was checked before", () => {
@@ -275,17 +253,12 @@ describe("the validator over /samples", () => {
     ).toEqual(["/issuer/legal_name: must be string"]);
   });
 
-  it("marks a valid record as unlisted in a file that does not hold its type", () => {
+  it("reports a valid record in a file that does not hold its type", () => {
     const file = sample("Stakeholders", (file) => {
       file.items = [samples.StockClasses.items[0]];
     });
-    expect(validator.check(file)).toEqual([
-      {
-        at: "/items/0",
-        message:
-          "a valid STOCK_CLASS, which OCF_STAKEHOLDERS_FILE does not accept among its items",
-        unlisted: true,
-      },
+    expect(check(file)).toEqual([
+      "/items/0: a valid STOCK_CLASS, which OCF_STAKEHOLDERS_FILE does not accept among its items",
     ]);
   });
 

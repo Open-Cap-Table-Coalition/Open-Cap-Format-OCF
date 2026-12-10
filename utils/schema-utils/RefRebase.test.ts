@@ -66,6 +66,13 @@ describe("rebaseToMain", () => {
     expect(rebaseToMain(released)).toEqual(onMain);
   });
 
+  it("keeps a folder named schema in the path of a release", () => {
+    const released = { $id: hosted + "types/schema/Thing.schema.json" };
+    expect(rebaseToMain(released)).toEqual({
+      $id: main_schema_base + "types/schema/Thing.schema.json",
+    });
+  });
+
   it("returns a schema named for main, or for neither, as it is", () => {
     expect(rebaseToMain(onMain)).toBe(onMain);
     const other = { $id: "test://A", $ref: hosted + "types/Date.schema.json" };

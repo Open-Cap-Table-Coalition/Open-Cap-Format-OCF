@@ -6,3 +6,4 @@ CLA.md
 # Generated OCF types output (auto-generated; not hand-formatted)
 packages/ocf-types/index.d.ts
 /packages/cli/build/
+/build/

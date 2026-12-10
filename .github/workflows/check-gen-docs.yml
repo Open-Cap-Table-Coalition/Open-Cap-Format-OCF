@@ -29,16 +29,15 @@ jobs:
       - name: Generate documentation
         run: npm run docs:generate
 
-      - name: Ensure there are no un-committed changes to gen/docs folder
+      # The generated pages are committed, so a schema change must come with them.
+      # `git status` also reports a page that is new and not yet tracked.
+      - name: Ensure the generated docs are committed
         run: |
-          STATUS_ARGS=$1
-          PATHSPEC=$2
-          output=$(git status --porcelain $STATUS_ARGS $PATHSPEC)
-          if [[ -z "$output" ]];
-          then
-            echo "Clean"
-            echo "0"
-          else
-            echo "Please ensure you are regenerating documentation via 'npm run docs:generate' and have committted those changes. Changed files: $output"
-            echo "1"
+          output=$(git status --porcelain -- docs/schema_markdown)
+          if [[ -n "$output" ]]; then
+            echo "::error::docs/schema_markdown is out of date. Run 'npm run docs:generate' and commit the result."
+            echo "$output"
+            git diff --stat -- docs/schema_markdown
+            exit 1
           fi
+          echo "docs/schema_markdown is up to date."

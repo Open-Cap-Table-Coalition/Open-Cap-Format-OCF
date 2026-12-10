@@ -8,7 +8,11 @@ import { readFile } from "fs/promises";
 // For GitHub actions integrations
 import core from "@actions/core";
 
-import { getFiles, readSchemas } from "./schema-utils/Loaders.js";
+import {
+  getFiles,
+  nonSchemaFiles,
+  readSchemas,
+} from "./schema-utils/Loaders.js";
 import { ocfValidator, schemaProblems } from "./schema-utils/OcfValidator.js";
 
 /**
@@ -63,10 +67,6 @@ async function getOcfFilesFromDir(path, verbose = false) {
  * Checks OCF files against the schemas of /schema: each file against the
  * schema of its file_type, and each of its items against the schema of its
  * object_type. See ocfValidator.
- *
- * A record that is valid, in a file whose schema does not list it, is a
- * warning for now. TransactionsFile.schema.json leaves four records out of
- * its items (issue #543), and samples/Transactions.ocf.json holds them.
  */
 async function validateOcfFiles(paths, verbose, test, show_all_errors) {
   const problems = await problemsFrom(async () => {
@@ -82,16 +82,9 @@ async function validateOcfFiles(paths, verbose, test, show_all_errors) {
       } catch (e) {
         found = [{ at: "", message: e.message }];
       }
-      let valid = true;
-      for (const { at, message, unlisted } of found) {
-        const line = oneLine(`${path}${at && "#" + at}: ${message}`);
-        if (!unlisted) {
-          errors.push(line);
-          valid = false;
-        } else if (test) core.warning(line);
-        else console.log(`\tWARNING: ${line}`);
-      }
-      if (verbose && valid) console.log("\t** VALID OCF **");
+      for (const { at, message } of found)
+        errors.push(oneLine(`${path}${at && "#" + at}: ${message}`));
+      if (verbose && !found.length) console.log("\t** VALID OCF **");
     }
     return errors;
   });
@@ -230,7 +223,12 @@ export async function validateOcfSchemas(verbose = false, test = false) {
   const problems = await problemsFrom(async () => {
     const schemas = await readSchemas(verbose);
     if (verbose) console.log(`\nCHECK ${schemas.length} OCF SCHEMAS\n`);
-    return schemaProblems(schemas);
+    // readSchemas skips a file that is not named as a schema, so say it is there.
+    const strays = await nonSchemaFiles();
+    return [
+      ...strays.map((path) => `schema/${path} is not a schema file`),
+      ...schemaProblems(schemas),
+    ];
   });
   return finish(problems, "ALL SCHEMA FILES VALID OCF", test);
 }
