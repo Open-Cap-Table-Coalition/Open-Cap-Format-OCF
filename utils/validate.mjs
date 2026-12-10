@@ -24,7 +24,8 @@ import { ocfValidator, schemaProblems } from "./schema-utils/OcfValidator.js";
  * @param {boolean} test - if true, will trigger github actions core.setFailed on failure
  * @returns true if there are no problems, false otherwise
  */
-function finish(problems, passed, test) {
+function finish(found, passed, test) {
+  const problems = found.map(oneLine);
   if (!problems.length) {
     console.log(`\n\t** ${passed} **`);
     return true;
@@ -45,8 +46,8 @@ async function problemsFrom(find) {
   }
 }
 
-// A property name in a pointer, or the JSON a parser quotes, can hold a line
-// break, and the rest of the problem would then be printed without its file.
+// A path, a property name in a pointer, or the JSON a parser quotes can hold a
+// line break, and the rest of the problem would then be printed without its file.
 const oneLine = (text) =>
   text.replace(/[\r\n]/g, (c) => (c === "\n" ? "\\n" : "\\r"));
 
@@ -83,7 +84,7 @@ async function validateOcfFiles(paths, verbose, test, show_all_errors) {
         found = [{ at: "", message: e.message }];
       }
       for (const { at, message } of found)
-        errors.push(oneLine(`${path}${at && "#" + at}: ${message}`));
+        errors.push(`${path}${at && "#" + at}: ${message}`);
       if (verbose && !found.length) console.log("\t** VALID OCF **");
     }
     return errors;
@@ -217,16 +218,17 @@ export async function validateAllObjectsHaveSamples(
  *
  * @param {boolean} verbose - if true, will output status to console
  * @param {boolean} test - if true, will trigger github actions core.setFailed on failure
+ * @param {string} dir - the folder that holds the schemas
  * @returns true if validations pass, otherwise false
  */
-export async function validateOcfSchemas(verbose = false, test = false) {
+export async function validateOcfSchemas(verbose, test, dir = "schema") {
   const problems = await problemsFrom(async () => {
-    const schemas = await readSchemas(verbose);
+    const schemas = await readSchemas(verbose, dir);
     if (verbose) console.log(`\nCHECK ${schemas.length} OCF SCHEMAS\n`);
     // readSchemas skips a file that is not named as a schema, so say it is there.
-    const strays = await nonSchemaFiles();
+    const strays = await nonSchemaFiles(dir);
     return [
-      ...strays.map((path) => `schema/${path} is not a schema file`),
+      ...strays.map((path) => `${dir}/${path} is not a schema file`),
       ...schemaProblems(schemas),
     ];
   });
@@ -253,6 +255,7 @@ yargs(hideBin(process.argv))
     describe:
       "Check the schemas: OCF's approved patterns, valid JSON Schema, and every $ref",
     builder: {
+      path: { describe: "Schema directory", alias: "p", default: "schema" },
       verbose: {
         describe: "Verbose outputs show detailed steps and errors",
         alias: "v",
@@ -268,7 +271,7 @@ yargs(hideBin(process.argv))
       },
     },
     handler(argv) {
-      validateOcfSchemas(argv.verbose, argv.test);
+      validateOcfSchemas(argv.verbose, argv.test, argv.path);
     },
   })
   .command({

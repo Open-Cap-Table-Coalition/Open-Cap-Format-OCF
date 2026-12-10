@@ -76,6 +76,15 @@ describe("schemaProblems", () => {
       expect(schemaProblems(released(schemas))).toEqual([]);
     });
 
+    it("checks an OCF file against the schemas of the release", async () => {
+      const { check } = ocfValidator(released(schemas));
+      const sample = await readFile("samples/Stakeholders.ocf.json");
+      const file = JSON.parse(sample.toString());
+      expect(check(file)).toEqual([]);
+      delete file.items[0].name;
+      expect(check(file)).toMatchObject([{ at: "/items/0/name" }]);
+    });
+
     it("reports a broken pattern as it does on main", () => {
       const problems = schemaProblems(
         released(
@@ -157,6 +166,16 @@ describe("the validator over /samples", () => {
       schemas
         .find((schema) => schema.$id.endsWith("enums/FileType.schema.json"))!
         .enum.sort()
+    );
+  });
+
+  it("refuses two schemas that declare one file type", () => {
+    const file = "files/StakeholdersFile.schema.json";
+    const copy = schemas.find(({ $id }) => $id === main_schema_base + file)!;
+    expect(() =>
+      ocfValidator([...schemas, { ...copy, $id: copy.$id + "2" }])
+    ).toThrow(
+      `${copy.$id} and ${copy.$id}2 both declare OCF_STAKEHOLDERS_FILE`
     );
   });
 

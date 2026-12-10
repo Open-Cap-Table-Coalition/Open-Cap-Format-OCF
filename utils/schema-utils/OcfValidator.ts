@@ -150,8 +150,12 @@ export function ocfValidator(
   );
   const fileSchemas = new Map<string, RawSchemaJson>();
   for (const schema of inFolder(schemas, "files/"))
-    for (const type of objectTypeValues(schema.properties?.file_type))
+    for (const type of objectTypeValues(schema.properties?.file_type)) {
+      const other = fileSchemas.get(type)?.$id;
+      if (other)
+        throw new Error(`${other} and ${schema.$id} both declare ${type}`);
       fileSchemas.set(type, schema);
+    }
   // What a file type accepts as one of its items.
   const itemsOf = new Map<RawSchemaJson, ValidateFunction>();
   const accepts = (schema: RawSchemaJson) => {

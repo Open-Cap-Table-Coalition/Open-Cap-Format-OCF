@@ -10,10 +10,7 @@ describe("utils/validate.mjs", () => {
   const run = (...args: string[]) => {
     const { status, stdout } = spawnSync(
       process.execPath,
-      [
-        ...["--loader", "ts-node/esm", "--no-warnings"],
-        "utils/validate.mjs",
-      ].concat(args),
+      ["--loader", "ts-node/esm", "utils/validate.mjs", ...args],
       { encoding: "utf8" }
     );
     const lines = stdout.split(/\r?\n/).filter((l) => l.startsWith("\t\t"));
@@ -54,6 +51,13 @@ describe("utils/validate.mjs", () => {
     },
     60_000
   );
+
+  // Every command ends in finish(), which keeps each problem on one line.
+  it("validate-ocf-schema reports a folder it cannot read and exits with 1 without --test", () => {
+    const found = run("validate-ocf-schema", "-p", join(dir, "no\nsuch"));
+    const problems = [expect.stringContaining("no\\nsuch")];
+    expect(found).toMatchObject({ status: 1, problems });
+  }, 60_000);
 
   it("validate-ocf-file-instance reports a record's first error, or each of them with -a, and exits with 1", () => {
     const command = ["validate-ocf-file-instance", "-p", join(dir, "Two.json")];
