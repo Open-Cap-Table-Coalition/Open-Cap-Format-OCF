@@ -49,6 +49,7 @@ import {
   versionShapeOwnerMap,
 } from "./SchemaComposer.js";
 import { schemaBasename, schemaFolder, schemaPath } from "./SchemaIds.js";
+import { valueShape } from "./ValueShape.js";
 
 export type GenerateTypeScriptOptions = {
   /** Prefix applied to every generated type name. Defaults to `"OCF"`, which
@@ -255,67 +256,50 @@ type Context = {
 
 /** Map a single JSON-Schema property value to a TypeScript type expression. */
 function tsTypeForValue(value: any, ctx: Context): string {
-  if (value === null || typeof value !== "object") return "unknown";
-
-  if (typeof value.$ref === "string") {
-    const name = ctx.idToName.get(value.$ref);
-    if (name) return name;
-    // A direct $ref to a schema we intentionally omitted (e.g. a primitive
-    // base referenced outside of an allOf). Surface it rather than dangle.
-    if (ctx.omittedIds.has(value.$ref)) {
-      if (ctx.onMissingRef === "throw") {
-        throw new Error(`$ref to omitted primitive base: ${value.$ref}`);
-      }
-      ctx.warnings.push(
-        `$ref to omitted primitive base -> unknown: ${value.$ref}`
-      );
+  const shape = valueShape(value);
+  const each = (members: unknown[]) =>
+    members.map((member) => tsTypeForValue(member, ctx));
+  switch (shape.kind) {
+    case "ref":
+      return tsTypeForRef(shape.ref, ctx);
+    case "literals":
+      return uniqueUnion(shape.values.map((one) => JSON.stringify(one)));
+    case "union":
+      return uniqueUnion(each(shape.members));
+    case "intersection":
+      return each(shape.members).join(" & ") || "unknown";
+    case "types":
+      return uniqueUnion(shape.types.map(scalarType));
+    case "array": {
+      const item = shape.items ? tsTypeForValue(shape.items, ctx) : "unknown";
+      return needsParens(item) ? `(${item})[]` : `${item}[]`;
+    }
+    case "object":
+      return inlineObjectType(value, ctx);
+    case "scalar":
+      return scalarType(shape.type);
+    default:
       return "unknown";
-    }
+  }
+}
+
+/** The named type a `$ref` points to, or `unknown` with a warning. */
+function tsTypeForRef(ref: string, ctx: Context): string {
+  const name = ctx.idToName.get(ref);
+  if (name) return name;
+  // A direct $ref to a schema we intentionally omitted (e.g. a primitive
+  // base referenced outside of an allOf). Surface it rather than dangle.
+  if (ctx.omittedIds.has(ref)) {
     if (ctx.onMissingRef === "throw") {
-      throw new Error(`Unresolved $ref in codegen: ${value.$ref}`);
+      throw new Error(`$ref to omitted primitive base: ${ref}`);
     }
-    ctx.warnings.push(`Unresolved $ref -> unknown: ${value.$ref}`);
+    ctx.warnings.push(`$ref to omitted primitive base -> unknown: ${ref}`);
     return "unknown";
   }
-
-  if ("const" in value) return JSON.stringify(value.const);
-
-  if (Array.isArray(value.enum)) {
-    return uniqueUnion(value.enum.map((member: any) => JSON.stringify(member)));
+  if (ctx.onMissingRef === "throw") {
+    throw new Error(`Unresolved $ref in codegen: ${ref}`);
   }
-
-  if (Array.isArray(value.oneOf)) {
-    return uniqueUnion(
-      value.oneOf.map((member: any) => tsTypeForValue(member, ctx))
-    );
-  }
-  if (Array.isArray(value.anyOf)) {
-    return uniqueUnion(
-      value.anyOf.map((member: any) => tsTypeForValue(member, ctx))
-    );
-  }
-  if (Array.isArray(value.allOf)) {
-    const parts = value.allOf.map((member: any) => tsTypeForValue(member, ctx));
-    return parts.length ? parts.join(" & ") : "unknown";
-  }
-
-  const jsonType = value.type;
-
-  if (Array.isArray(jsonType)) {
-    return uniqueUnion(jsonType.map((t: string) => scalarType(t)));
-  }
-
-  if (jsonType === "array") {
-    const item = value.items ? tsTypeForValue(value.items, ctx) : "unknown";
-    return needsParens(item) ? `(${item})[]` : `${item}[]`;
-  }
-
-  if (jsonType === "object" || value.properties) {
-    return inlineObjectType(value, ctx);
-  }
-
-  if (typeof jsonType === "string") return scalarType(jsonType);
-
+  ctx.warnings.push(`Unresolved $ref -> unknown: ${ref}`);
   return "unknown";
 }
 
