@@ -20,14 +20,14 @@
  */
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
-import { readFile } from "fs/promises";
 
 // For GitHub actions integrations
 import core from "@actions/core";
 
 import {
-  getFiles,
+  getOcfFilepaths,
   nonSchemaFiles,
+  readJson,
   readSchemas,
 } from "./schema-utils/Loaders.js";
 import {
@@ -72,19 +72,6 @@ async function problemsFrom(find) {
 const oneLine = (text) =>
   text.replace(/[\r\n]/g, (c) => (c === "\n" ? "\\n" : "\\r"));
 
-const readJson = async (path) => JSON.parse((await readFile(path)).toString());
-
-/** The paths of the files under `path` that end in .ocf.json. */
-async function getOcfFilesFromDir(path, verbose = false) {
-  const paths = [];
-  for await (const f of getFiles(path)) {
-    if (!f.endsWith(".ocf.json")) continue;
-    paths.push(f);
-    if (verbose) console.log(`\t•\t${f}`);
-  }
-  return paths;
-}
-
 /**
  * Checks OCF files against the schemas of /schema: each file against the
  * schema of its file_type, and each of its items against the schema of its
@@ -128,7 +115,7 @@ export async function validateOcfDirectory(
 ) {
   let paths;
   try {
-    paths = await getOcfFilesFromDir(path, verbose);
+    paths = await getOcfFilepaths(path, verbose);
   } catch (e) {
     return finish([e.message], "", test);
   }
@@ -173,7 +160,7 @@ export async function validateAllObjectsHaveSamples(
   const problems = await problemsFrom(async () => {
     const samples = [];
     const unread = [];
-    for (const path of await getOcfFilesFromDir(dir, verbose)) {
+    for (const path of await getOcfFilepaths(dir, verbose)) {
       try {
         samples.push(await readJson(path));
       } catch (e) {

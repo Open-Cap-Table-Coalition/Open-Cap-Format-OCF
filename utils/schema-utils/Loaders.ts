@@ -57,6 +57,24 @@ export async function getSchemaFilepaths(
   return paths;
 }
 
+/** The paths of the OCF files under `dir`: those that end in .ocf.json. */
+export async function getOcfFilepaths(
+  dir: string,
+  verbose: boolean = false
+): Promise<string[]> {
+  const paths = [];
+  for await (const f of getFiles(dir)) {
+    if (!f.endsWith(".ocf.json")) continue;
+    paths.push(f);
+    if (verbose) console.log(`\t•\t${f}`);
+  }
+  return paths;
+}
+
+/** A JSON file, parsed. */
+export const readJson = async (file: string): Promise<any> =>
+  JSON.parse((await readFile(file)).toString());
+
 /**
  * Every schema under `dir`, parsed. This is how each tool reads the schemas:
  * the validator, the generators, the checks and their tests see the same set.
@@ -70,7 +88,7 @@ export async function readSchemaFiles(
     files.map(async (file) => ({
       file,
       path: relative(dir, file).split(sep).join("/"),
-      schema: JSON.parse((await readFile(file)).toString()) as RawSchemaJson,
+      schema: (await readJson(file)) as RawSchemaJson,
     }))
   );
 }

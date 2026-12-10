@@ -1,7 +1,3 @@
-import { format } from "date-fns";
-import path from "node:path";
-import { relativePathToOtherPath } from "../../../schema-utils/PathTools.js";
-
 import Schema from "../Schema.js";
 import SchemaNode from "./SchemaNode.js";
 
@@ -18,7 +14,9 @@ export interface BackwardsCompatibleObjectSchemaNodeJson {
 }
 
 /**
- * Abstract class for any schema node. Houses useful, shared behavior.
+ * Represents a rename wrapper: a schema that keeps an old object_type valid
+ * for the schema that replaced it. Its page links to that schema. Everything
+ * else about a page comes from SchemaNode.
  */
 export default class BackwardsCompatibleObjectSchemaNode extends SchemaNode {
   protected readonly replacementSchemaId: string;
@@ -37,39 +35,11 @@ export default class BackwardsCompatibleObjectSchemaNode extends SchemaNode {
 
   type = () => this.schema.findSchemaNodeById(this.replacementSchemaId).type();
 
-  protected basename = () => path.basename(this.id(), ".schema.json");
-
   protected allOf = (): SchemaNode[] => [];
 
   protected allOfMarkdown = (): string => "";
 
-  protected markdownExamples = (): string | null => null;
-
   protected supplementalMarkdowns = (): string[] => [];
-
-  id = () => this.json["$id"];
-
-  rawJson = () => this.json;
-
-  parentType = () => this.shortId().split("/")[1];
-
-  shortId = () => `${this.directory()}/${this.basename()}`;
-
-  title = () => this.json["title"];
-
-  description = () => this.json["description"];
-
-  /**
-   * Within the resulting /docs folder, what is the absolute path for the resulting markdown file when written to disk?
-   * @returns "absolute" path from the /docs folder to resulting MD.
-   */
-  outputFileAbsolutePath = () => `docs/schema_markdown/${this.shortId()}.md`;
-
-  /**
-   * Using repo root as root, what is the absolute path of the schema used to generate this MD file?
-   * @returns "absolute" path from the repo root to the source schema use to generate the MD.
-   */
-  sourceSchemaAbsolutePath = () => `${this.shortId()}.schema.json`;
 
   protected objectDataTypeDescriptionBlock = (): string => {
     let text_block = "**Data Type:** `";
@@ -81,18 +51,6 @@ export default class BackwardsCompatibleObjectSchemaNode extends SchemaNode {
     return text_block;
   };
 
-  relativePathToSource = () =>
-    `${relativePathToOtherPath(
-      this.sourceSchemaAbsolutePath(),
-      this.outputFileAbsolutePath()
-    )}/${this.basename()}.schema.json`;
-
-  relativePathToOutputDocumentation = (relative_to_absolute_path: string) =>
-    `${relativePathToOtherPath(
-      this.outputFileAbsolutePath(),
-      relative_to_absolute_path
-    )}/${this.basename()}.md`;
-
   relativeLinkToParent = () => {
     let parent = this.schema.findSchemaNodeById(this.replacementSchemaId);
     let path_to_parent = parent.relativePathToOutputDocumentation(
@@ -100,27 +58,6 @@ export default class BackwardsCompatibleObjectSchemaNode extends SchemaNode {
     );
     return `[${parent.shortId()}](${path_to_parent})`;
   };
-
-  markdownHeader = () => `### ${this.title()}
-
-\`${this.id()}\``;
-
-  markdownFooter = () =>
-    [
-      this.supplementalMarkdowns().length > 0
-        ? this.supplementalMarkdowns()
-        : null,
-      `**Source Code:** ${this.mdLinkToSourceSchema()}`,
-      this.markdownExamples() ? this.markdownExamples() : null,
-      `Copyright © ${format(new Date(), "Y")} Open Cap Table Coalition.`,
-    ]
-      .flat()
-      .filter(Boolean)
-      .join("\n\n") + "\n";
-
-  markdownTableType = () => `\`${this.type().toUpperCase()}\``;
-
-  markdownTableDescription = () => this.description().replace(/\n/g, "</br>");
 
   markdownOutput = () => `${this.markdownHeader()}
 
@@ -131,12 +68,4 @@ export default class BackwardsCompatibleObjectSchemaNode extends SchemaNode {
   **Compatibility Wrapper For:** ${this.relativeLinkToParent()}
 
   ${this.markdownFooter()}`;
-
-  mdLinkToSourceSchema = () =>
-    `[${this.shortId()}](${this.relativePathToSource()})`;
-
-  mdLinkToNodesMdDocs = (relative_to_absolute_path: string) =>
-    `[${this.shortId()}](${this.relativePathToOutputDocumentation(
-      relative_to_absolute_path
-    )})`;
 }
