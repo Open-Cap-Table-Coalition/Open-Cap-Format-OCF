@@ -196,6 +196,24 @@ describe("the validator over /samples", () => {
     expect(check([])).toEqual([": an OCF file is a JSON object"]);
   });
 
+  // A value that is not a string can be any size or depth, so it is not shown.
+  it("reports a type that is not a string without printing it", () => {
+    let deep: unknown = [];
+    for (let i = 0; i < 10_000; i++) deep = [deep];
+    expect(check({ file_type: deep })).toEqual([
+      expect.stringMatching(
+        /^\/file_type: must be a string that names an OCF file type: .*OCF_MANIFEST_FILE/
+      ),
+    ]);
+    const file = sample("Stakeholders", (file) => {
+      file.items = [{ object_type: deep }, null as any];
+    });
+    expect(check(file)).toEqual([
+      "/items/0/object_type: must be a string that names an OCF object type",
+      "/items/1: must be object",
+    ]);
+  });
+
   it("reports an object type no schema declares", () => {
     expect(
       check(
@@ -277,8 +295,10 @@ describe("the validator over /samples", () => {
       delete file.items[0].stakeholder_type;
     });
     expect(validator.check(file)).toHaveLength(1);
-    expect(ocfValidator(schemas, { allErrors: true }).check(file)).toHaveLength(
-      2
-    );
+    const all = ocfValidator(schemas, { allErrors: true });
+    expect(all.check(file)).toHaveLength(2);
+    // More errors than a function call takes arguments.
+    for (let i = 0; i < 200_000; i++) file.items[0][`extra_${i}`] = i;
+    expect(all.check(file)).toHaveLength(200_002);
   });
 });

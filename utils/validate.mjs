@@ -41,6 +41,11 @@ async function problemsFrom(find) {
   }
 }
 
+// A property name in a pointer, or the JSON a parser quotes, can hold a line
+// break, and the rest of the problem would then be printed without its file.
+const oneLine = (text) =>
+  text.replace(/[\r\n]/g, (c) => (c === "\n" ? "\\n" : "\\r"));
+
 const readJson = async (path) => JSON.parse((await readFile(path)).toString());
 
 /** The paths of the files under `path` that end in .ocf.json. */
@@ -79,7 +84,7 @@ async function validateOcfFiles(paths, verbose, test, show_all_errors) {
       }
       let valid = true;
       for (const { at, message, unlisted } of found) {
-        const line = `${path}${at && "#" + at}: ${message}`;
+        const line = oneLine(`${path}${at && "#" + at}: ${message}`);
         if (!unlisted) {
           errors.push(line);
           valid = false;

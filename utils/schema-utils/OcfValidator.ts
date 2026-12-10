@@ -82,6 +82,14 @@ export interface OcfProblem {
 type Json = { [key: string]: unknown };
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+/**
+ * Why `value` is not one of `kind`. Only a string is shown: any other value
+ * can be too large or too deep to print.
+ */
+const notNamed = (value: unknown, kind: string) =>
+  typeof value === "string"
+    ? `${JSON.stringify(value)} is not ${kind}`
+    : `must be a string that names ${kind}`;
 const inFolder = (schemas: RawSchemaJson[], folder: string) =>
   schemas.filter((schema) => schemaPath(schema.$id).startsWith(folder));
 
@@ -166,7 +174,7 @@ export function ocfValidator(
       return [
         {
           at: "/file_type",
-          message: `${JSON.stringify(type)} is not an OCF file type: ${[
+          message: `${notNamed(type, "an OCF file type")}: ${[
             ...fileSchemas.keys(),
           ].join(", ")}`,
         },
@@ -175,11 +183,16 @@ export function ocfValidator(
     if (validate(file)) return [];
 
     const problems: OcfProblem[] = [];
+    // One at a time: a call takes only so many arguments.
+    const report = (found: OcfProblem[]) =>
+      found.forEach((problem) => problems.push(problem));
     const sound: unknown[] = [];
     const items = Array.isArray(file.items) ? file.items : [];
     items.forEach((item, i) => {
       const at = `/items/${i}`;
-      const name = isObject(item) ? item.object_type : undefined;
+      if (!isObject(item))
+        return problems.push({ at, message: "must be object" });
+      const name = item.object_type;
       const id =
         typeof name === "string" && Object.hasOwn(objectSchemas, name)
           ? objectSchemas[name]
@@ -187,10 +200,10 @@ export function ocfValidator(
       if (!id)
         return problems.push({
           at: `${at}/object_type`,
-          message: `${JSON.stringify(name)} is not an OCF object type`,
+          message: notNamed(name, "an OCF object type"),
         });
       const record = compiled(registry[id]);
-      if (!record(item)) return problems.push(...errorsOf(record, at));
+      if (!record(item)) return report(errorsOf(record, at));
       if (accepts(schema)?.(item) === false)
         return problems.push({
           at,
@@ -201,7 +214,7 @@ export function ocfValidator(
     });
     // What is wrong with the file apart from the items reported above.
     const rest = problems.length ? { ...file, items: sound } : file;
-    if (!validate(rest)) problems.push(...errorsOf(validate, ""));
+    if (!validate(rest)) report(errorsOf(validate, ""));
     return problems;
   }
 
