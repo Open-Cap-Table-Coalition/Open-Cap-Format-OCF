@@ -48,9 +48,9 @@ import {
   versionRefsOf,
   versionShapeOwnerMap,
 } from "./SchemaComposer.js";
+import { schemaBasename } from "./SchemaIds.js";
 import {
   assignTypeNames,
-  basenameFromId,
   categoryFromId,
   toPascalCase,
 } from "./TypeScriptGenerator.js";
@@ -588,7 +588,7 @@ export function generatePython(
   for (const id of inOrder.filter((one) => sectionOf(one) === "primitives")) {
     const built = members.filter((member) => kindsOf(member).includes(id));
     if (!built.length) continue;
-    const name = `${typePrefix}Any${toPascalCase(basenameFromId(id))}`;
+    const name = `${typePrefix}Any${toPascalCase(schemaBasename(id))}`;
     if (taken.has(name)) {
       throw new Error(`The union ${name} would share a name with a schema.`);
     }

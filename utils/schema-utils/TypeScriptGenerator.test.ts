@@ -405,13 +405,19 @@ describe("TypeScriptGenerator", () => {
   describe("aggregates", () => {
     const { source } = generateTypeScript(AGG_INPUTS);
 
-    it("generates the same declarations from hosted release schema IDs", () => {
+    // A release names its schemas `<host>/v/<version>/<path>`, with no /schema/.
+    it.each([
+      "https://schema.opencaptablecoalition.com/v/1.2.0",
+      "https://example.test/ocf/v/1.2.0",
+    ])("generates the same declarations from the release at %s", (release) => {
       const hosted = JSON.parse(
-        JSON.stringify(AGG_INPUTS)
-          .split(BASE)
-          .join("https://schema.opencaptablecoalition.com/v/1.2.0")
+        JSON.stringify(AGG_INPUTS).split(BASE).join(release)
       ) as RawSchemaJson[];
-      expect(generateTypeScript(hosted).source).toBe(source);
+      const fromRelease = generateTypeScript(hosted);
+      expect(fromRelease.source).toBe(source);
+      // The aggregates and the omitted primitive depend on each schema's folder.
+      expect(fromRelease.source).toContain("export type AnyTransaction =");
+      expect(fromRelease.source).not.toContain("export interface OCFObject {");
     });
 
     it("emits all five aggregate declarations", () => {
