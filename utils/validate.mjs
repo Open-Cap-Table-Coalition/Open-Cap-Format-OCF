@@ -1,8 +1,25 @@
 #!/usr/bin/env node
 
+/**
+ * The command line of the repository's validator.
+ *
+ * What is checked lives in ./schema-utils/OcfValidator.ts, where it is tested.
+ * This file reads the files, prints what was found, and reports a failure to
+ * the shell and to GitHub Actions.
+ *
+ * It imports TypeScript, so run it through ts-node, as the npm scripts do:
+ *
+ *  node --loader ts-node/esm --no-warnings ./utils/validate.mjs <command>
+ *
+ *  validate-ocf-schema                         check the schemas themselves
+ *  validate-ocf-directory -p [directory]       check the OCF files in a directory
+ *  validate-ocf-file-instance -p [filepath]    check one OCF file
+ *  validate-all-objects-have-samples           check every object type has a sample
+ *
+ * Pass -h to any command for its options.
+ */
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
-import fs from "fs";
 import { readFile } from "fs/promises";
 
 // For GitHub actions integrations
@@ -13,7 +30,11 @@ import {
   nonSchemaFiles,
   readSchemas,
 } from "./schema-utils/Loaders.js";
-import { ocfValidator, schemaProblems } from "./schema-utils/OcfValidator.js";
+import {
+  objectTypesWithoutSamples,
+  ocfValidator,
+  schemaProblems,
+} from "./schema-utils/OcfValidator.js";
 
 /**
  * Ends a command. Prints each problem and fails the run if there is one: the
@@ -135,80 +156,38 @@ export function validateOcfFileAtPath(
 }
 
 /**
- * Loads all files from the samples directory, and searches within for
- * an occurrence of each value for the ObjectType enum (excluding deprecated object types).
- * This ensures when a new ObjectType is added, a new sample object must
- * be added as well, so that the new schema is verified by the AJV validator
+ * Checks that the samples hold a record of every object type, so that a new
+ * object type comes with a sample for the validator to check. See
+ * objectTypesWithoutSamples.
+ *
  * @param {boolean} verbose - if true, will output script progress to console
  * @param {boolean} test - if true, will trigger github actions core.setFailed on failure
+ * @param {string} dir - the folder that holds the samples
  * @returns true if validations pass, false if otherwise
  */
 export async function validateAllObjectsHaveSamples(
   verbose = false,
-  test = false
+  test = false,
+  dir = "./samples"
 ) {
-  if (verbose)
-    console.log("\n--- Loading ObjectType enum schema ---------------");
-
-  var buffer = fs.readFileSync("./schema/enums/ObjectType.schema.json");
-  const object_type_schema = JSON.parse(buffer.toString());
-
-  if (verbose)
-    console.log("\n--- Loading all OCF file samples ---------------");
-
-  const ocf_sample_paths = await getOcfFilesFromDir("./samples", verbose);
-  const ocf_sample_file_buffers = await Promise.all(
-    ocf_sample_paths.map((path) => readFile(path))
-  );
-
-  const deprecated_object_types = [
-    "TX_PLAN_SECURITY_ACCEPTANCE",
-    "TX_PLAN_SECURITY_CANCELLATION",
-    "TX_PLAN_SECURITY_EXERCISE",
-    "TX_PLAN_SECURITY_ISSUANCE",
-    "TX_PLAN_SECURITY_RELEASE",
-    "TX_PLAN_SECURITY_RETRACTION",
-    "TX_PLAN_SECURITY_TRANSFER",
-  ];
-
-  const errors = [];
-  for (const object_type of object_type_schema.enum) {
-    if (deprecated_object_types.includes(object_type)) {
-      continue;
-    }
-    if (verbose)
-      console.log(
-        `\n--- Searching sample files for "object_type": "${object_type}" ---------------`
-      );
-
-    let i = 0;
-    let object_type_sample_found = false;
-    while (!object_type_sample_found) {
+  const problems = await problemsFrom(async () => {
+    const samples = [];
+    const unread = [];
+    for (const path of await getOcfFilesFromDir(dir, verbose)) {
       try {
-        object_type_sample_found = ocf_sample_file_buffers[i]
-          .toString()
-          .includes(`"object_type": "${object_type}"`);
-        i++;
+        samples.push(await readJson(path));
       } catch (e) {
-        errors.push(
-          `ObjectType enum value ${object_type} does not appear in the sample OCF files`
-        );
-        break;
+        unread.push(`${path}: ${e.message}`);
       }
     }
-  }
-
-  if (errors.length > 0) {
-    if (test) {
-      core.setFailed(errors.join("\n"));
-    } else {
-      console.log(errors.join("\n"));
-    }
-    return false;
-  } else {
-    console.log("\n\t** ALL OBJECT TYPES HAVE SAMPLES **");
-    return true;
-  }
+    // The object types of a sample that cannot be read would all be reported.
+    if (unread.length) return unread;
+    return objectTypesWithoutSamples(await readSchemas(), samples).map(
+      (object_type) =>
+        `ObjectType enum value ${object_type} does not appear in the sample OCF files`
+    );
+  });
+  return finish(problems, "ALL OBJECT TYPES HAVE SAMPLES", test);
 }
 
 /**
@@ -235,20 +214,19 @@ export async function validateOcfSchemas(verbose, test, dir = "schema") {
   return finish(problems, "ALL SCHEMA FILES VALID OCF", test);
 }
 
-/**
- * Using Yargs to provide command line argument parsing.
- *
- * Two key commands here:
- *
- *  Validates the schemas themselves and make sure they follow JSONSchema spec
- *  node ./utils/validate.mjs schema
- *
- *  Validates an example file at [filepath]
- *  node ./utils/validate.mjs instance -p/--path [filepath]
- *
- *  pass -h to any command to get more details
- *
- */
+const verbose = {
+  describe: "Verbose outputs show detailed steps and errors",
+  alias: "v",
+  demandOption: false,
+  type: "boolean",
+};
+const test = {
+  describe: "Run as a test and trigger GitHub action failures accordingly",
+  alias: "t",
+  demandOption: false,
+  type: "boolean",
+};
+
 yargs(hideBin(process.argv))
   .command({
     command: "validate-ocf-schema",
@@ -256,19 +234,8 @@ yargs(hideBin(process.argv))
       "Check the schemas: OCF's approved patterns, valid JSON Schema, and every $ref",
     builder: {
       path: { describe: "Schema directory", alias: "p", default: "schema" },
-      verbose: {
-        describe: "Verbose outputs show detailed steps and errors",
-        alias: "v",
-        demandOption: false,
-        type: "boolean",
-      },
-      test: {
-        describe:
-          "Run as a test and trigger GitHub action failures accordingly",
-        alias: "t",
-        demandOption: false,
-        type: "boolean",
-      },
+      verbose,
+      test,
     },
     handler(argv) {
       validateOcfSchemas(argv.verbose, argv.test, argv.path);
@@ -284,15 +251,10 @@ yargs(hideBin(process.argv))
         demandOption: true,
         type: "string",
       },
-      verbose: {
-        describe: "Verbose outputs show detailed steps and errors",
-        alias: "v",
-        demandOption: false,
-        type: "boolean",
-      },
+      verbose,
       all_errors: {
         describe:
-          "Show every error. This is useful where schema loading fails and you need to trace why and where the schema files failed to parse. It is overwhelming when checking an instance of OCF",
+          "Show every error in a record, not just the first. It is overwhelming for a file with many records",
         alias: "a",
         demandOption: false,
         type: "boolean",
@@ -312,19 +274,8 @@ yargs(hideBin(process.argv))
         demandOption: true,
         type: "string",
       },
-      verbose: {
-        describe: "Verbose outputs show detailed steps and errors",
-        alias: "v",
-        demandOption: false,
-        type: "boolean",
-      },
-      test: {
-        describe:
-          "Run as a test and trigger GitHub action failures accordingly",
-        alias: "t",
-        demandOption: false,
-        type: "boolean",
-      },
+      verbose,
+      test,
     },
     handler(argv) {
       validateOcfDirectory(argv.path, argv.verbose, argv.test);
@@ -335,22 +286,12 @@ yargs(hideBin(process.argv))
     describe:
       "Validate OCF samples files, ensuring every non-deprecated type of object appears in at least one sample",
     builder: {
-      verbose: {
-        describe: "Verbose outputs show detailed steps and errors",
-        alias: "v",
-        demandOption: false,
-        type: "boolean",
-      },
-      test: {
-        describe:
-          "Run as a test and trigger GitHub action failures accordingly",
-        alias: "t",
-        demandOption: false,
-        type: "boolean",
-      },
+      path: { describe: "Samples directory", alias: "p", default: "./samples" },
+      verbose,
+      test,
     },
     handler(argv) {
-      validateAllObjectsHaveSamples(argv.verbose, argv.test);
+      validateAllObjectsHaveSamples(argv.verbose, argv.test, argv.path);
     },
   })
   .help()
