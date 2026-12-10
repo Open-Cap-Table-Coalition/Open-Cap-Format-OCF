@@ -182,7 +182,9 @@ export function ocfValidator(
     const report = (found: OcfProblem[]) =>
       found.forEach((problem) => problems.push(problem));
     const sound: unknown[] = [];
-    const items = Array.isArray(file.items) ? file.items : [];
+    // A file type without items, the manifest, holds no records to check.
+    const accept = accepts(schema);
+    const items = accept && Array.isArray(file.items) ? file.items : [];
     items.forEach((item, i) => {
       const at = `/items/${i}`;
       if (!isObject(item))
@@ -199,7 +201,7 @@ export function ocfValidator(
         });
       const record = compiled(registry[id]);
       if (!record(item)) return report(errorsOf(record, at));
-      if (accepts(schema)?.(item) === false)
+      if (accept?.(item) === false)
         return problems.push({
           at,
           message: `a valid ${name}, which ${type} does not accept among its items`,

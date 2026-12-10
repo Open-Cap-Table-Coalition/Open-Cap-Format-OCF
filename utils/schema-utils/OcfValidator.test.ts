@@ -251,6 +251,13 @@ describe("the validator over /samples", () => {
         })
       )
     ).toEqual(["/issuer/legal_name: must be string"]);
+    // It may not have items, so what they hold is not looked at.
+    const file = sample("Manifest", (file) => {
+      file.items = [null as any];
+    });
+    expect(check(file)).toEqual([
+      "/items: must NOT have additional properties",
+    ]);
   });
 
   it("reports a valid record in a file that does not hold its type", () => {
