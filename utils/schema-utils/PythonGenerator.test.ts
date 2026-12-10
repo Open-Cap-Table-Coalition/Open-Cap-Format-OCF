@@ -256,12 +256,13 @@ describe("generatePython", () => {
     expect(source).not.toMatch(/AnyObject = .*GrantV1/);
   });
 
-  it("generates the same module from hosted release schema IDs", () => {
-    // A tagged release identifies its schemas by the hosted URL, with no /schema/ in it.
+  // A release names its schemas `<host>/v/<version>/<path>`, with no /schema/.
+  it.each([
+    "https://schema.opencaptablecoalition.com/v/1.2.0",
+    "https://example.test/ocf/v/1.2.0",
+  ])("generates the same module from the release at %s", (release) => {
     const hosted = JSON.parse(
-      JSON.stringify(ALL)
-        .split(BASE)
-        .join("https://schema.opencaptablecoalition.com/v/1.2.0")
+      JSON.stringify(ALL).split(BASE).join(release)
     ) as RawSchemaJson[];
     const fromRelease = generatePython(hosted);
     expect(fromRelease.source).toBe(generatePython(ALL).source);

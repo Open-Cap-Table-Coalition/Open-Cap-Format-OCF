@@ -20,6 +20,15 @@ describe("reading a schema's place from its $id", () => {
     expect(schemaBasename(id)).toBe("StockIssuance.v2");
   });
 
+  it("keeps a folder named schema or v in the path", () => {
+    expect(schemaPath(`${release_url}/1.2.0/types/schema/A.schema.json`)).toBe(
+      "types/schema/A.schema.json"
+    );
+    expect(
+      schemaPath(main_schema_base.replace("/main/", "/v/next/") + path)
+    ).toBe(path);
+  });
+
   it("returns an $id of neither form whole", () => {
     expect(schemaPath("test://enums/A.schema.json")).toBe(
       "test://enums/A.schema.json"
