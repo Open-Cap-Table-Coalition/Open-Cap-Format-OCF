@@ -162,15 +162,26 @@ export function validateOcfFileAtPath(
  *
  * @param {boolean} verbose - if true, will output script progress to console
  * @param {boolean} test - if true, will trigger github actions core.setFailed on failure
+ * @param {string} dir - the folder that holds the samples
  * @returns true if validations pass, false if otherwise
  */
 export async function validateAllObjectsHaveSamples(
   verbose = false,
-  test = false
+  test = false,
+  dir = "./samples"
 ) {
   const problems = await problemsFrom(async () => {
-    const paths = await getOcfFilesFromDir("./samples", verbose);
-    const samples = await Promise.all(paths.map(readJson));
+    const samples = [];
+    const unread = [];
+    for (const path of await getOcfFilesFromDir(dir, verbose)) {
+      try {
+        samples.push(await readJson(path));
+      } catch (e) {
+        unread.push(`${path}: ${e.message}`);
+      }
+    }
+    // The object types of a sample that cannot be read would all be reported.
+    if (unread.length) return unread;
     return objectTypesWithoutSamples(await readSchemas(), samples).map(
       (object_type) =>
         `ObjectType enum value ${object_type} does not appear in the sample OCF files`
@@ -274,9 +285,13 @@ yargs(hideBin(process.argv))
     command: "validate-all-objects-have-samples",
     describe:
       "Validate OCF samples files, ensuring every non-deprecated type of object appears in at least one sample",
-    builder: { verbose, test },
+    builder: {
+      path: { describe: "Samples directory", alias: "p", default: "./samples" },
+      verbose,
+      test,
+    },
     handler(argv) {
-      validateAllObjectsHaveSamples(argv.verbose, argv.test);
+      validateAllObjectsHaveSamples(argv.verbose, argv.test, argv.path);
     },
   })
   .help()
