@@ -311,24 +311,23 @@ async function verifyExtensions(
     loaded.push({ files, schema, records, row });
   }
   // A dependency that leads back to the extension that declared it never
-  // resolves (OCIP-0001 §10).
-  for (const start of requires.keys()) {
-    const path = [start];
-    const visit = (id) => {
-      for (const next of requires.get(id) ?? []) {
-        if (next === start)
-          throw new Error(
-            "Circular requires_profiles dependency: " +
-              [...path, start].join(" → ")
-          );
-        if (path.includes(next)) continue;
-        path.push(next);
-        visit(next);
-        path.pop();
-      }
-    };
-    visit(start);
-  }
+  // resolves (OCIP-0001 §10). Each extension is walked once: one whose
+  // dependencies are known to end is not walked again.
+  const settled = new Set();
+  const visit = (id, path) => {
+    if (settled.has(id)) return;
+    const at = path.indexOf(id);
+    if (at >= 0)
+      throw new Error(
+        "Circular requires_profiles dependency: " +
+          [...path.slice(at), id].join(" → ")
+      );
+    path.push(id);
+    for (const next of requires.get(id) ?? []) visit(next, path);
+    path.pop();
+    settled.add(id);
+  };
+  for (const start of requires.keys()) visit(start, []);
   // References in an extension file may name core objects and the objects of
   // any included extension, so every file is read before references are checked.
   const found = [];

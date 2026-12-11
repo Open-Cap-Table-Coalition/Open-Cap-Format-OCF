@@ -278,6 +278,45 @@ test("extension declarations, files, and registry rows are cross-checked", async
   });
   assert.deepEqual(await check(chained), []);
   await rm(dirname(join(out, other)), { recursive: true });
+  // Many extensions that share dependencies are each walked once: forty
+  // rows that each require every later one, with one cycle at the far end.
+  const ids = Array.from({ length: 40 }, (_, i) => "ocf.dense-" + i);
+  const dense = (last) =>
+    ids.map((id, i) => ({
+      ...registered,
+      id,
+      requires_profiles: [
+        ...ids.slice(i + 1).map((id) => ({ id, version: ">=1.0.0" })),
+        ...(i === ids.length - 1 ? last : []),
+      ],
+    }));
+  for (const id of ids) {
+    const file = "profiles/" + id + "/data.json";
+    await mkdir(dirname(join(out, file)), { recursive: true });
+    await writeFile(join(out, file), await readFile(join(out, filepath)));
+  }
+  await extend(out, {
+    profiles: [example, ...ids.map((id) => ({ id, version: "1.0.0" }))],
+    profile_files: [
+      ...profile_files,
+      ...ids.map((id) => ({
+        ...profile_files[0],
+        filepath: "profiles/" + id + "/data.json",
+      })),
+    ],
+  });
+  assert.deepEqual(await check(await registryWith(t, {}, ...dense([]))), []);
+  await assert.rejects(
+    check(
+      await registryWith(t, {}, ...dense([{ id: ids[38], version: ">=1.0.0" }]))
+    ),
+    {
+      message:
+        "Circular requires_profiles dependency: ocf.dense-38 → ocf.dense-39 → ocf.dense-38",
+    }
+  );
+  for (const id of ids)
+    await rm(join(out, "profiles", id), { recursive: true });
   await extend(out);
   const outside = await registryWith(t, { schema: "../schema.json" });
   await assert.rejects(check(outside), /registry\.json \/profiles\/0\/schema/);
