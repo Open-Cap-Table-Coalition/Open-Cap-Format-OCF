@@ -72,17 +72,9 @@ function check(validate, data, source) {
 export function catalog(schemas) {
   const all = Object.values(schemas);
   const registry = buildSchemaRegistry(all);
-  const partition = (name) =>
-    Object.entries(schemas)
-      .filter(([path]) => path.startsWith(name + "/"))
-      .map(([, schema]) => schema);
-  const types = schemas["enums/ObjectType.schema.json"]?.enum;
-  if (!types)
-    throw new Error("Schema source is missing enums/ObjectType.schema.json");
-  const ids = buildObjectTypeSchemaMap(partition("objects"), types, {
-    registry,
-  });
   const validator = ocfValidator(all, AJV);
+  // The object types, and the schema each one's records are checked against.
+  const { objectTypes: types, objectSchemas: ids } = validator;
   function objectSchema(type) {
     if (typeof type !== "string" || !Object.hasOwn(ids, type))
       throw new Error("Unknown object_type: " + JSON.stringify(type));

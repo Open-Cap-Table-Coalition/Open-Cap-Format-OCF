@@ -161,6 +161,13 @@ export function ocfValidator(
 ): {
   /** The file types the schemas define. */
   fileTypes: string[];
+  /** The object types the schemas define: the values of enums/ObjectType. */
+  objectTypes: string[];
+  /**
+   * Each object_type, with the `$id` of the schema its records are checked
+   * against: for a versioned record, the dispatcher.
+   */
+  objectSchemas: { [objectType: string]: string };
   check(file: unknown): OcfProblem[];
   /** Checks one record against the schema of its `object_type`. */
   checkObject(record: unknown): OcfProblem[];
@@ -168,11 +175,10 @@ export function ocfValidator(
   const ajv = ocfAjv(schemas, options);
   const compiled = (schema: RawSchemaJson) => ajv.getSchema(schema.$id)!;
   const registry = buildSchemaRegistry(schemas);
-  // Each object_type, with the $id of the schema its records are checked
-  // against: for a versioned record, the dispatcher.
+  const objectTypes = objectTypesOf(schemas);
   const objectSchemas = buildObjectTypeSchemaMap(
     inFolder(schemas, "objects/"),
-    objectTypesOf(schemas),
+    objectTypes,
     { registry }
   );
   const fileSchemas = fileSchemasOf(schemas);
@@ -249,6 +255,8 @@ export function ocfValidator(
 
   return {
     fileTypes: [...fileSchemas.keys()],
+    objectTypes,
+    objectSchemas,
     check,
     checkObject: (record) => checkObject(record),
   };
