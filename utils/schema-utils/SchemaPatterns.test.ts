@@ -1051,25 +1051,30 @@ describe("bundled schemas", () => {
       expect(
         target((node) => (node.allOf[1].properties.object_id = { const: "1" }))
       ).toEqual([at("/allOf/1", "object_type")]);
+      // What is wrong with the type it names is reported where it is named.
+      const held = "/allOf/1/properties/object_type";
       expect(
         target((node) => (node.allOf[1].properties.object_type = {}))
-      ).toEqual([at("/allOf/1", "const")]);
+      ).toEqual([at(held, "const")]);
       expect(
         target(
           (node) =>
             (node.allOf[1].properties.object_type = { enum: ["A", "B"] })
         )
-      ).toEqual([at("/allOf/1", "const")]);
+      ).toEqual([at(held, "const")]);
       expect(
         target(
           (node) =>
             (node.allOf[1].properties.object_type = { anyOf: [{ const: "A" }] })
         )
-      ).toEqual([at("/allOf/1", "const")]);
+      ).toEqual([at(held, "const")]);
+      expect(
+        target((node) => (node.allOf[1].properties.object_type = { const: 7 }))
+      ).toEqual([at(held + "/const", "a string that is not empty")]);
       // A type has a name, as a constant anywhere does.
       expect(
         target((node) => (node.allOf[1].properties.object_type = { const: "" }))
-      ).toEqual([at("/allOf/1", "const")]);
+      ).toEqual([at(held + "/const", "a string that is not empty")]);
       expect(target((node) => (node.allOf[1].required = ["id"]))).toEqual([
         at("/allOf/1", "object_type"),
       ]);
