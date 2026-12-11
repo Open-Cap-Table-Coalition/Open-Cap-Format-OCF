@@ -161,6 +161,11 @@ export function ocfValidator(
 ): {
   /** The file types the schemas define. */
   fileTypes: string[];
+  /**
+   * What is wrong with a file. With `expected`, the file is checked as that
+   * file type, the one a package lists it under: a file that says it is
+   * another type is reported, and so is everything else wrong with it.
+   */
   /** The object types the schemas define: the values of enums/ObjectType. */
   objectTypes: string[];
   /**
@@ -168,7 +173,7 @@ export function ocfValidator(
    * against: for a versioned record, the dispatcher.
    */
   objectSchemas: { [objectType: string]: string };
-  check(file: unknown): OcfProblem[];
+  check(file: unknown, expected?: string): OcfProblem[];
   /** Checks one record against the schema of its `object_type`. */
   checkObject(record: unknown): OcfProblem[];
 } {
@@ -209,9 +214,18 @@ export function ocfValidator(
     return record(item) ? [] : errorsOf(record, at);
   }
 
-  function check(file: unknown): OcfProblem[] {
+  function check(file: unknown, expected?: string): OcfProblem[] {
     if (!isObject(file))
       return [{ at: "", message: "an OCF file is a JSON object" }];
+    if (expected !== undefined && file.file_type !== expected)
+      return [
+        {
+          at: "/file_type",
+          keyword: "const",
+          message: `must be equal to constant: ${JSON.stringify(expected)}`,
+        },
+        ...check({ ...file, file_type: expected }),
+      ];
     const type = file.file_type;
     const schema = typeof type === "string" ? fileSchemas.get(type) : undefined;
     if (!schema)

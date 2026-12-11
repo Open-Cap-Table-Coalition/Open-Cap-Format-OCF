@@ -364,7 +364,20 @@ export function checkSchemaPatterns(
     if (!isNode(node)) return report(at, "a schema is an object");
     if (options.bundle === "root" && "definitions" in node)
       use("bundled-definitions", at + pointer("definitions"), node);
-    switch (schemaKind(node)) {
+    const kind = schemaKind(node);
+    // A bundle's root describes a payload. Its other kinds of schema are
+    // entries of its definitions. (A root of no kind is reported below.)
+    if (
+      options.bundle === "root" &&
+      kind !== undefined &&
+      kind !== "object" &&
+      kind !== "version-dispatcher"
+    )
+      report(
+        at,
+        "a payload schema is an object schema, or a version dispatcher over one record"
+      );
+    switch (kind) {
       case "version-dispatcher":
         return dispatcher(node, at);
       case "object":
@@ -774,6 +787,7 @@ export function checkSchemaPatterns(
           !isNode(rule) ||
           Object.keys(rule).length !== 1 ||
           typeof rule.const !== "string" ||
+          !rule.const ||
           (required !== undefined &&
             !(isStringList(required) && required.join() === "object_type"))
         )

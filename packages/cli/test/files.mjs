@@ -87,11 +87,24 @@ test("a file checked as one type is refused if it says it is another", async () 
   const schemas = catalog(await localSchemas(schemaDir));
   const file = { file_type: "OCF_STAKEHOLDERS_FILE", items: [stakeholder] };
   schemas.checkFile("OCF_STAKEHOLDERS_FILE", file, "listed");
+  // Everything else wrong with it, as the listed type, is reported too.
   assert.throws(
     () => schemas.checkFile("OCF_STOCK_CLASSES_FILE", file, "listed"),
     {
-      message:
+      message: [
         'listed /file_type must be equal to constant: "OCF_STOCK_CLASSES_FILE"',
+        "listed /items/0 a valid STAKEHOLDER, which OCF_STOCK_CLASSES_FILE does not accept among its items",
+      ].join("\n"),
+    }
+  );
+  const nameless = { ...file, items: [{ ...stakeholder, name: {} }] };
+  assert.throws(
+    () => schemas.checkFile("OCF_STOCK_CLASSES_FILE", nameless, "listed"),
+    {
+      message: [
+        'listed /file_type must be equal to constant: "OCF_STOCK_CLASSES_FILE"',
+        "listed /items/0/name/legal_name must have required property 'legal_name'",
+      ].join("\n"),
     }
   );
   assert.throws(() => schemas.checkFile("OCF_NO_SUCH_FILE", file, "listed"), {
@@ -102,7 +115,10 @@ test("a file checked as one type is refused if it says it is another", async () 
     [[], "listed an OCF file is a JSON object"],
     [
       {},
-      'listed /file_type must be equal to constant: "OCF_STAKEHOLDERS_FILE"',
+      [
+        'listed /file_type must be equal to constant: "OCF_STAKEHOLDERS_FILE"',
+        "listed /items must have required property 'items'",
+      ].join("\n"),
     ],
   ])
     assert.throws(

@@ -972,6 +972,32 @@ describe("bundled schemas", () => {
     ]);
   });
 
+  // The root describes a payload. An enum or a string type is an entry of
+  // definitions, and a rename wrapper keeps an old name for one.
+  it("have a root that is an object schema or a version dispatcher", () => {
+    const payload =
+      /^: a payload schema is an object schema, or a version dispatcher/;
+    for (const schema of [
+      { type: "string", enum: ["A"], definitions: {} },
+      { type: "string", pattern: "^A" },
+      {
+        allOf: [{ $ref: "#/definitions/Reason" }],
+        properties: { object_type: { const: "OLD" } },
+        definitions: bundle().definitions,
+      },
+    ])
+      expect(root(schema)).toContainEqual(expect.stringMatching(payload));
+    expect(
+      root({
+        "x-ocf-version-dispatcher": true,
+        anyOf: [{ $ref: "#/definitions/Reason" }],
+        definitions: bundle().definitions,
+      })
+    ).toEqual([]);
+    // An entry of definitions is any kind of schema.
+    expect(definition({ type: "string", enum: ["A"] })).toEqual([]);
+  });
+
   it("keep definitions at the root of the file, one schema each", () => {
     const schema = bundle();
     schema.definitions.Reason.definitions = { Inner: { type: "string" } };
@@ -1039,6 +1065,10 @@ describe("bundled schemas", () => {
           (node) =>
             (node.allOf[1].properties.object_type = { anyOf: [{ const: "A" }] })
         )
+      ).toEqual([at("/allOf/1", "const")]);
+      // A type has a name, as a constant anywhere does.
+      expect(
+        target((node) => (node.allOf[1].properties.object_type = { const: "" }))
       ).toEqual([at("/allOf/1", "const")]);
       expect(target((node) => (node.allOf[1].required = ["id"]))).toEqual([
         at("/allOf/1", "object_type"),
