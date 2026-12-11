@@ -467,6 +467,13 @@ describe("checkSchemaPatterns", () => {
 
     it("use an enum only for the names of a renamed schema", () => {
       property({ enum: ["A", "B"] }, "/properties/name/enum", "object_type");
+      // Only an object is renamed, with a rename wrapper.
+      broken(
+        object,
+        (s) => (s.properties.file_type = { enum: ["OLD_FILE", "FILE"] }),
+        "/properties/file_type/enum",
+        "object_type only"
+      );
       broken(
         renamed,
         (s) => (s.properties.object_type.enum = ["A", "A"]),
@@ -566,6 +573,14 @@ describe("checkSchemaPatterns", () => {
       );
     });
 
+    it("rejects repeated null branches", () => {
+      union(
+        { oneOf: [ref("types/A"), { type: "null" }, { type: "null" }] },
+        "/properties/owner/oneOf/2",
+        "same branch a second time"
+      );
+    });
+
     it("use oneOf on a property", () => {
       union(
         { anyOf: [ref("types/A"), ref("types/B")] },
@@ -589,6 +604,75 @@ describe("checkSchemaPatterns", () => {
   });
 
   describe("rules", () => {
+    it("rejects duplicate oneOf branches regardless of object key order", () => {
+      broken(
+        object,
+        (s) =>
+          s.oneOf.push({
+            not: { required: ["uri"] },
+            required: ["path"],
+          }),
+        "/oneOf/2",
+        "same branch a second time"
+      );
+      broken(
+        object,
+        (s) =>
+          (s.oneOf[1].oneOf = [{ required: ["path"] }, { required: ["path"] }]),
+        "/oneOf/1/oneOf/1",
+        "same branch a second time"
+      );
+    });
+
+    // A branch requires or forbids a set of fields, so the order it names
+    // them in changes nothing.
+    it("rejects duplicate oneOf branches whatever order they name fields in", () => {
+      broken(
+        object,
+        (s) =>
+          (s.oneOf = [
+            { required: ["path", "uri"] },
+            { required: ["uri", "path"] },
+          ]),
+        "/oneOf/1",
+        "same branch a second time"
+      );
+      broken(
+        object,
+        (s) =>
+          (s.oneOf = [
+            { required: ["count"], not: { required: ["path", "uri"] } },
+            { not: { required: ["uri", "path"] }, required: ["count"] },
+          ]),
+        "/oneOf/1",
+        "same branch a second time"
+      );
+    });
+
+    // A branch that constrains nothing matches every record: in a oneOf it
+    // leaves no record a single match, and in an anyOf it makes the rule
+    // always pass.
+    it("constrain something in every branch", () => {
+      broken(
+        object,
+        (s) => (s.oneOf[0] = { required: [] }),
+        "/oneOf/0/required",
+        "one or more"
+      );
+      broken(
+        object,
+        (s) => (s.oneOf[0] = { $comment: "Anything.", properties: {} }),
+        "/oneOf/0/properties",
+        "one or more"
+      );
+      broken(
+        object,
+        (s) => (s.oneOf[1].anyOf[0] = { required: [] }),
+        "/oneOf/1/anyOf/0/required",
+        "one or more"
+      );
+    });
+
     it("only require or forbid fields, selected by const", () => {
       broken(
         object,
@@ -714,6 +798,13 @@ describe("checkSchemaPatterns", () => {
         "/properties",
         "const"
       );
+      // The tools read a wrapper by its object_type. No file has been renamed.
+      broken(
+        wrapper,
+        (s) => (s.properties = { file_type: { const: "OLD_FILE" } }),
+        "/properties",
+        "object_type"
+      );
       broken(wrapper, (s) => delete s.properties, "", "object_type");
       broken(
         wrapper,
@@ -743,6 +834,15 @@ describe("checkSchemaPatterns", () => {
         (s) => s.anyOf.push({ type: "object" }),
         "/anyOf/2",
         "bare $ref"
+      );
+    });
+
+    it("list each version once", () => {
+      broken(
+        dispatcher,
+        (s) => s.anyOf.push(ref("versions/Terms.v1")),
+        "/anyOf/2",
+        "versions/Terms.v1 a second time"
       );
     });
 

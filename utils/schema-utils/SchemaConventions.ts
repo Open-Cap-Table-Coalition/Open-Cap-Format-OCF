@@ -5,7 +5,8 @@
  * SchemaPatterns.ts checks what each schema may contain. This file adds the
  * rules that need more than one schema: what an allOf may reference, which
  * inherited properties a closed schema lists, what a rename wrapper wraps,
- * what a version dispatcher lists, and which schema owns each object_type.
+ * what a version dispatcher lists and where one is referenced, and which
+ * schema owns each object_type.
  * checkSchemaSet applies them to any set of schemas. checkSchemaConventions
  * applies them to /schema, with the rules that depend on its folders.
  *
@@ -25,6 +26,7 @@ import {
   isStringList,
   PATTERNS,
   pointer,
+  RENAMED,
   schemaKind,
   type Node,
   type SchemaKind,
@@ -49,6 +51,15 @@ export interface SchemaSet {
   /** The schemas to check. */
   docs: SchemaDoc[];
   /**
+   * The schemas `docs` sit among, such as the core schemas an extension
+   * builds on: read, but not checked. A version in `docs` may be listed by a
+   * dispatcher here, and a schema here may already declare an object_type
+   * one in `docs` declares. Each is the object `resolve` returns for it.
+   * Without them, a schema outside `docs` is known only by the `$ref`s that
+   * reach it.
+   */
+  context?: SchemaDoc[];
+  /**
    * The schema a `$ref` in `from` points to. It may lie outside `docs`, as a
    * core schema does for an extension. The same schema is always returned as
    * the same object.
@@ -70,6 +81,10 @@ export interface SchemaRef {
 }
 
 const VERSION_FILE = /\.v\d+\.schema\.json$/;
+const FILE_PRIMITIVE = "primitives/files/File.schema.json";
+// Where a schema lists a record: the items of one of its array properties,
+// alone or as one of a union. (A property named `items` is not that.)
+const LISTED_RECORD = /^\/properties\/[^/]+\/items(\/(anyOf|oneOf)\/\d+)?$/;
 const FOLDERS = [
   {
     field: "object_type",
@@ -85,11 +100,11 @@ const HEADER = ["$schema", "$id", "title", "description"];
 
 // The kinds of schema each folder of /schema holds.
 const FOLDER_KINDS: { [folder: string]: SchemaKind[] } = {
-  "enums/": ["enum", "version-dispatcher"],
+  "enums/": ["enum"],
   "files/": ["object"],
   "objects/": ["object", "rename-wrapper", "version-dispatcher"],
   "primitives/": ["object"],
-  "types/": ["object", "string-type", "version-dispatcher"],
+  "types/": ["object", "string-type"],
 };
 
 // A schema's path under /schema: lower case folders, then a file named for the
@@ -103,6 +118,13 @@ const pathOf = (id: unknown): string =>
     ? id.slice(main_schema_base.length)
     : id;
 const isPrimitive = (path: string) => path.startsWith("primitives/");
+// Where a schema holds a $ref it inherits from, in its allOf, and one it
+// lists, in its root anyOf or oneOf.
+const INHERITED = /^\/allOf\/\d+$/;
+const LISTED = /^\/(anyOf|oneOf)\/\d+$/;
+/** The properties a schema declares itself; none if it declares them badly. */
+const propertiesOf = (doc: SchemaDoc): Node =>
+  isNode(doc.node.properties) ? doc.node.properties : {};
 
 /** How a violation names a schema, or a keyword inside it. */
 export const locate = (doc: SchemaDoc, at = ""): string =>
@@ -128,6 +150,16 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     refs
       .map((ref) => set.resolve(ref, doc))
       .filter((target): target is SchemaDoc => target !== undefined);
+  // The $refs each schema holds, read once however many rules ask for them.
+  const held = new Map<SchemaDoc, { at: string; ref: string }[]>();
+  const refsOf = (doc: SchemaDoc) => {
+    if (!held.has(doc))
+      held.set(
+        doc,
+        checkSchemaPatterns(doc.node, { open: doc.primitive }).refs
+      );
+    return held.get(doc)!;
+  };
 
   // ---- Each schema by itself ----------------------------------------------
 
@@ -138,11 +170,12 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     });
     for (const { at, message } of found.violations) report(doc, at, message);
     for (const use of found.uses) uses.push({ ...use, doc });
+    held.set(doc, found.refs);
     for (const { at, ref } of found.refs) {
       const target = set.resolve(ref, doc);
       if (target) refs.push({ doc, at, target });
       if (!target) report(doc, at, `${ref} does not resolve`);
-      else if (target.primitive && !/^\/allOf\/\d+$/.test(at))
+      else if (target.primitive && !INHERITED.test(at))
         report(
           doc,
           at,
@@ -154,6 +187,18 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   }
   // A schema that is not an object has been reported, and has nothing to read.
   const docs = set.docs.filter((doc) => isNode(doc.node));
+  // The rules that relate schemas read the ones around the set too, and
+  // report what involves a schema of the set.
+  const checked = new Set(docs);
+  const known = [
+    ...new Set([
+      ...docs,
+      ...(set.context ?? []),
+      ...refs.map(({ target }) => target),
+    ]),
+  ].filter((doc) => isNode(doc.node));
+  const involves = (...each: SchemaDoc[]) =>
+    each.some((doc) => checked.has(doc));
 
   // ---- Inheritance and closed schemas -------------------------------------
 
@@ -162,8 +207,17 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   // the schemas that lead back to it. Composing or inlining such a schema
   // never ends. Each schema on the loop is reported.
   const referencedBy = new Map<SchemaDoc, SchemaDoc[]>();
-  for (const { doc, target } of refs)
-    referencedBy.set(doc, [...(referencedBy.get(doc) ?? []), target]);
+  const pending = [...docs];
+  while (pending.length) {
+    const doc = pending.pop()!;
+    if (referencedBy.has(doc) || !isNode(doc.node)) continue;
+    const targets = resolved(
+      doc,
+      refsOf(doc).map(({ ref }) => ref)
+    );
+    referencedBy.set(doc, targets);
+    pending.push(...targets);
+  }
   for (const doc of docs) {
     // The shortest way back to `doc`, breadth first.
     const from = new Map<SchemaDoc, SchemaDoc>();
@@ -201,7 +255,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     if (seen.has(doc)) return found;
     seen.add(doc);
     for (const parent of parentsOf(doc)) {
-      for (const name of Object.keys((parent.node.properties as Node) ?? {}))
+      for (const name of Object.keys(propertiesOf(parent)))
         if (!found.has(name)) found.set(name, parent);
       inherited(parent, found, seen);
     }
@@ -221,7 +275,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
           )} is not a primitive; an object schema inherits from primitives only, and a rename wrapper (allOf without a type) keeps an old name valid`
         );
     });
-    const own = isNode(doc.node.properties) ? doc.node.properties : {};
+    const own = propertiesOf(doc);
     const parents = inherited(doc);
     if (!doc.primitive)
       for (const [name, source] of parents)
@@ -246,24 +300,33 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
 
   const versionsOf = (doc: SchemaDoc): SchemaDoc[] =>
     resolved(doc, [...refsIn(doc, "anyOf"), ...refsIn(doc, "oneOf")]);
-  // Which dispatchers list each version.
+  // Which dispatchers list each version. (A dispatcher that lists a version
+  // twice is reported where it does.)
   const listedBy = new Map<SchemaDoc, SchemaDoc[]>();
-  for (const doc of docs) {
+  for (const doc of known)
+    if (kindOf(doc) === "version-dispatcher")
+      for (const version of new Set(versionsOf(doc)))
+        listedBy.set(version, [...(listedBy.get(version) ?? []), doc]);
+  for (const doc of known) {
     if (kindOf(doc) !== "version-dispatcher") continue;
     const versions = versionsOf(doc);
-    for (const version of versions)
-      listedBy.set(version, [...(listedBy.get(version) ?? []), doc]);
+    if (!involves(doc, ...versions)) continue;
     for (const key of ["anyOf", "oneOf"])
       entriesIn(doc, key).forEach(({ ref, i }) => {
         const version = set.resolve(ref, doc);
         const kind = version && kindOf(version);
-        if (kind === "version-dispatcher" || kind === "rename-wrapper")
+        if (
+          version &&
+          involves(doc, version) &&
+          (kind !== "object" ||
+            !discriminatorNames(version.node, RENAMED).length)
+        )
           report(
             doc,
             pointer(key, i),
-            `${locate(version!)} is another ${PATTERNS[
-              kind
-            ].toLowerCase()}; a version is an object schema, an enum or a string type`
+            `${locate(
+              version
+            )} is not a record; a version is an object schema that declares ${RENAMED}`
           );
       });
     for (const field of DISCRIMINATORS) {
@@ -285,7 +348,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     }
   }
   for (const [version, dispatchers] of listedBy)
-    if (dispatchers.length > 1)
+    if (dispatchers.length > 1 && involves(version, ...dispatchers))
       report(
         version,
         "",
@@ -299,8 +362,37 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   // A version is reached through its dispatcher, whose $id is the public one:
   // versions are added and withdrawn, and a build can leave one out. A rename
   // wrapper only keeps an old name valid, for the records that still use it.
+  const wrapperReference = (doc: SchemaDoc, at: string, target: SchemaDoc) => {
+    if (
+      kindOf(target) === "rename-wrapper" &&
+      !(LISTED.test(at) && kindOf(doc) === "version-dispatcher")
+    )
+      report(
+        doc,
+        at,
+        `${locate(
+          target
+        )} is a rename wrapper, which only keeps an old name valid; reference the schema it wraps`
+      );
+  };
   for (const { doc, at, target } of refs) {
-    const lists = /^\/(anyOf|oneOf)\/\d+$/.test(at);
+    const lists = LISTED.test(at);
+    // A dispatcher versions a record, and is reached where a record is: as
+    // the items of an array, alone or in a union, or through a rename wrapper.
+    // No property holds one, so nothing that compares what a property allows
+    // looks inside one.
+    if (
+      kindOf(target) === "version-dispatcher" &&
+      !LISTED_RECORD.test(at) &&
+      !(kindOf(doc) === "rename-wrapper" && INHERITED.test(at))
+    )
+      report(
+        doc,
+        at,
+        `${locate(
+          target
+        )} is a version dispatcher, which versions a record; list it in the items of an array of records, alone or in a union`
+      );
     const dispatchers = listedBy.get(target) ?? [];
     if (target.version)
       report(
@@ -318,17 +410,15 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
           dispatchers[0]
         )}; reference the dispatcher, which stays in place as versions are added and withdrawn`
       );
-    else if (
-      kindOf(target) === "rename-wrapper" &&
-      !(lists && kindOf(doc) === "version-dispatcher")
-    )
-      report(
-        doc,
-        at,
-        `${locate(
-          target
-        )} is a rename wrapper, which only keeps an old name valid; reference the schema it wraps`
-      );
+    else wrapperReference(doc, at, target);
+  }
+  // A schema around the set may reference a wrapper in it.
+  for (const doc of known) {
+    if (checked.has(doc)) continue;
+    for (const { at, ref } of refsOf(doc)) {
+      const target = set.resolve(ref, doc);
+      if (target && checked.has(target)) wrapperReference(doc, at, target);
+    }
   }
 
   // ---- Rename wrappers ----------------------------------------------------
@@ -339,8 +429,21 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       ? resolved(doc, refsIn(doc, "allOf")).find((target) => !target.primitive)
       : undefined;
 
-  for (const doc of docs) {
+  // A wrapper around the set still keeps its old name valid for a schema in
+  // it, so it is checked whenever it, what it wraps, or a version of that is.
+  for (const doc of known) {
     if (kindOf(doc) !== "rename-wrapper" || refsIn(doc, "allOf").length !== 1)
+      continue;
+    const targets = resolved(doc, refsIn(doc, "allOf"));
+    if (
+      !involves(
+        doc,
+        ...targets,
+        ...targets.flatMap((target) =>
+          kindOf(target) === "version-dispatcher" ? versionsOf(target) : []
+        )
+      )
+    )
       continue;
     const target = wrappedBy(doc);
     const kind = target && kindOf(target);
@@ -361,25 +464,22 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       );
       continue;
     }
-    for (const field of DISCRIMINATORS) {
-      const [oldName] = discriminatorNames(doc.node, field);
-      if (oldName === undefined) continue;
-      const shapes =
-        kind === "version-dispatcher" ? versionsOf(target) : [target];
-      for (const shape of shapes) {
-        const rule = isNode(shape.node.properties)
-          ? shape.node.properties[field]
-          : undefined;
-        const accepted = isNode(rule) ? rule.enum : undefined;
-        if (!isStringList(accepted) || !accepted.includes(oldName))
-          report(
-            doc,
-            "",
-            `wraps ${locate(
-              shape
-            )}, whose ${field} must be an enum that accepts ${oldName}`
-          );
-      }
+    const [oldName] = discriminatorNames(doc.node, RENAMED);
+    if (oldName === undefined) continue;
+    const shapes =
+      kind === "version-dispatcher" ? versionsOf(target) : [target];
+    for (const shape of shapes) {
+      if (!involves(doc, target, shape)) continue;
+      const rule = propertiesOf(shape)[RENAMED];
+      const accepted = isNode(rule) ? rule.enum : undefined;
+      if (!isStringList(accepted) || !accepted.includes(oldName))
+        report(
+          doc,
+          "",
+          `wraps ${locate(
+            shape
+          )}, whose ${RENAMED} must be an enum that accepts ${oldName}`
+        );
     }
   }
 
@@ -395,11 +495,9 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
   }
 
   for (const field of DISCRIMINATORS) {
-    const declarations = docs
+    const declarations = known
       .map((doc) => {
-        const rule = isNode(doc.node.properties)
-          ? doc.node.properties[field]
-          : undefined;
+        const rule = propertiesOf(doc)[field];
         return {
           doc,
           values: discriminatorNames(doc.node, field),
@@ -408,15 +506,18 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       })
       .filter(({ values }) => values.length);
 
+    // Each owner is named by one schema that declares the name, one of the
+    // set where it can be.
     const owners = new Map<string, Map<SchemaDoc, SchemaDoc>>();
     for (const { doc, values } of declarations)
       for (const value of values) {
         const byOwner = owners.get(value) ?? new Map<SchemaDoc, SchemaDoc>();
-        byOwner.set(ownerOf(doc), doc);
+        const owner = ownerOf(doc);
+        if (!byOwner.has(owner) || checked.has(doc)) byOwner.set(owner, doc);
         owners.set(value, byOwner);
       }
     for (const [value, byOwner] of owners)
-      if (byOwner.size > 1)
+      if (byOwner.size > 1 && involves(...byOwner.keys(), ...byOwner.values()))
         violations.push(
           `${value} is declared by ${[...byOwner.values()]
             .map((doc) => locate(doc))
@@ -427,14 +528,30 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
         );
 
     // An enum holds a renamed schema's current name and the old names its
-    // rename wrappers declare. One wrapper keeps each old name.
+    // rename wrappers declare. One wrapper keeps each old name. (Only an
+    // object is renamed; an enum elsewhere is reported with its schema.)
+    if (field !== RENAMED) continue;
     const wrappers = new Map<string, SchemaDoc[]>();
     for (const { doc, values } of declarations)
       if (kindOf(doc) === "rename-wrapper")
         for (const value of values)
           wrappers.set(value, [...(wrappers.get(value) ?? []), doc]);
     for (const [value, both] of wrappers)
-      if (both.length > 1)
+      if (
+        both.length > 1 &&
+        involves(
+          ...both,
+          ...both.flatMap((wrapper) => {
+            const owner = ownerOf(wrapper);
+            return [
+              owner,
+              ...(kindOf(owner) === "version-dispatcher"
+                ? versionsOf(owner)
+                : []),
+            ];
+          })
+        )
+      )
         violations.push(
           `${value} is the old name in more than one rename wrapper: ${both
             .map((doc) => locate(doc))
@@ -452,7 +569,12 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       }
     for (const { doc, values, viaEnum } of declarations) {
       if (!viaEnum) continue;
-      const wrapped = oldNames.get(ownerOf(doc)) ?? new Set<string>();
+      const owner = ownerOf(doc);
+      const relatedWrappers = [...wrappers.values()]
+        .flat()
+        .filter((wrapper) => ownerOf(wrapper) === owner);
+      if (!involves(doc, owner, ...relatedWrappers)) continue;
+      const wrapped = oldNames.get(owner) ?? new Set<string>();
       const current = values.filter((value) => !wrapped.has(value));
       if (values.length < 2)
         report(
@@ -475,48 +597,268 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
 
   // The values an enum accepts; for a dispatcher of enums, those of any version.
   const valuesOf = (doc: SchemaDoc): string[] | undefined => {
-    const enums =
-      kindOf(doc) === "version-dispatcher" ? versionsOf(doc) : [doc];
-    return enums.length && enums.every((each) => kindOf(each) === "enum")
-      ? enums.flatMap(({ node }) => (isStringList(node.enum) ? node.enum : []))
+    return kindOf(doc) === "enum" && isStringList(doc.node.enum)
+      ? doc.node.enum
       : undefined;
   };
   // What a property holds: its own definition, or the one it inherits.
   const definition = (
     doc: SchemaDoc,
-    name: string
+    name: string,
+    seen = new Set<SchemaDoc>()
   ): { doc: SchemaDoc; node: Node } | undefined => {
-    const own = isNode(doc.node.properties) ? doc.node.properties : {};
+    if (seen.has(doc)) return undefined;
+    seen.add(doc);
+    const own = propertiesOf(doc);
     const node = Object.hasOwn(own, name) ? own[name] : undefined;
     if (isNode(node) && Object.keys(node).length) return { doc, node };
     const parent = inherited(doc).get(name);
-    return parent && definition(parent, name);
+    return parent && definition(parent, name, seen);
   };
   const referenced = (from: { doc: SchemaDoc; node: Node }) =>
     typeof from.node.$ref === "string"
       ? set.resolve(from.node.$ref, from.doc)
       : undefined;
 
-  // What a property allows, apart from what it is called and described as.
+  // What a property defines, apart from what it is called and described as;
+  // and what it allows, which its default and deprecation do not change.
   const NOTES = ["title", "description", "$comment"];
-  const allows = (node: Node) =>
-    JSON.stringify(
-      Object.keys(node)
-        .filter((key) => !NOTES.includes(key))
+  const ANNOTATIONS = [...NOTES, "default", "deprecated"];
+  const identities = new WeakMap<SchemaDoc, number>();
+  let nextIdentity = 0;
+  const identity = (doc: SchemaDoc): number => {
+    let value = identities.get(doc);
+    if (value === undefined) {
+      value = nextIdentity++;
+      identities.set(doc, value);
+    }
+    return value;
+  };
+  const normalizeData = (current: unknown): unknown => {
+    if (Array.isArray(current))
+      return current.map((item) => normalizeData(item));
+    if (!isNode(current)) return current;
+    return Object.fromEntries(
+      Object.keys(current)
         .sort()
-        .map((key) => [key, node[key]])
+        .map((key) => [key, normalizeData(current[key])])
     );
+  };
+  const canonicalData = (value: unknown) =>
+    JSON.stringify(normalizeData(value)) ?? "undefined";
+  const canonical = (
+    value: unknown,
+    from: SchemaDoc,
+    ignored: string[] = []
+  ): string => {
+    const normalize = (current: unknown, root = false): unknown => {
+      if (Array.isArray(current)) return current.map((item) => normalize(item));
+      if (!isNode(current)) return current;
+      const entries = Object.keys(current)
+        .filter((key) => !(root && ignored.includes(key)))
+        .sort()
+        .map((key) => {
+          const value = current[key];
+          if (key === "$ref" && typeof value === "string") {
+            const target = set.resolve(value, from);
+            return [
+              key,
+              target ? { target: identity(target) } : { unresolved: value },
+            ];
+          }
+          const normalized = ["const", "default", "enum", "examples"].includes(
+            key
+          )
+            ? normalizeData(value)
+            : normalize(value);
+          if (
+            ["allOf", "anyOf", "enum", "oneOf", "required", "type"].includes(
+              key
+            ) &&
+            Array.isArray(normalized)
+          )
+            normalized.sort((left, right) =>
+              JSON.stringify(left).localeCompare(JSON.stringify(right))
+            );
+          return [key, normalized];
+        });
+      return Object.fromEntries(entries);
+    };
+    return JSON.stringify(normalize(value, true)) ?? "undefined";
+  };
+  const defines = (node: Node, doc: SchemaDoc) => canonical(node, doc, NOTES);
+  const allows = (node: Node, doc: SchemaDoc) =>
+    canonical(node, doc, ANNOTATIONS);
   const branches = (node: Node): unknown[] | undefined =>
     [node.oneOf, node.anyOf].find(Array.isArray);
+  const branchKeyword = (node: Node) =>
+    Array.isArray(node.oneOf) ? "oneOf" : "anyOf";
+
+  const finiteValues = (
+    node: unknown,
+    from: SchemaDoc,
+    seen = new Set<SchemaDoc>()
+  ): unknown[] | undefined => {
+    if (!isNode(node)) return undefined;
+    if (Object.hasOwn(node, "const")) return [node.const];
+    if (Array.isArray(node.enum)) return node.enum;
+    if (typeof node.$ref !== "string") return undefined;
+    const target = set.resolve(node.$ref, from);
+    if (!target || seen.has(target)) return undefined;
+    seen.add(target);
+    return finiteValues(target.node, target, seen);
+  };
+  const jsonType = (value: unknown): string =>
+    value === null
+      ? "null"
+      : Array.isArray(value)
+      ? "array"
+      : typeof value === "object"
+      ? "object"
+      : typeof value === "number"
+      ? Number.isInteger(value)
+        ? "integer"
+        : "number"
+      : typeof value;
+  const typesOf = (
+    node: unknown,
+    from: SchemaDoc,
+    seen = new Set<SchemaDoc>()
+  ): string[] | undefined => {
+    if (!isNode(node)) return undefined;
+    if (typeof node.type === "string") return [node.type];
+    if (isStringList(node.type)) return node.type;
+    if (typeof node.$ref === "string") {
+      const target = set.resolve(node.$ref, from);
+      if (!target || seen.has(target)) return undefined;
+      seen.add(target);
+      return typesOf(target.node, target, seen);
+    }
+    const values = finiteValues(node, from);
+    return values ? [...new Set(values.map(jsonType))] : undefined;
+  };
+  const requiredAlternatives = (
+    node: unknown,
+    from: SchemaDoc,
+    seen = new Set<SchemaDoc>(),
+    memo = new Map<SchemaDoc, Set<string>[] | undefined>()
+  ): Set<string>[] | undefined => {
+    if (!isNode(node)) return undefined;
+    if (typeof node.$ref === "string" && Object.keys(node).length === 1) {
+      const target = set.resolve(node.$ref, from);
+      if (!target || seen.has(target)) return undefined;
+      if (memo.has(target)) return memo.get(target);
+      seen.add(target);
+      const result = requiredAlternatives(target.node, target, seen, memo);
+      memo.set(target, result);
+      return result;
+    }
+    let alternatives = [
+      new Set(isStringList(node.required) ? node.required : []),
+    ];
+    for (const key of ["allOf", "anyOf", "oneOf"]) {
+      if (!Array.isArray(node[key])) continue;
+      const listed = node[key] as unknown[];
+      if (!listed.length) return undefined;
+      const branchAlternatives = listed.map((branch) =>
+        requiredAlternatives(branch, from, new Set(seen), memo)
+      );
+      if (branchAlternatives.some((each) => !each)) return undefined;
+      const choices =
+        key === "allOf"
+          ? (branchAlternatives as Set<string>[][]).reduce<Set<string>[]>(
+              (combined, next) => {
+                const result = combined.flatMap((left) =>
+                  next.map((right) => new Set([...left, ...right]))
+                );
+                return result.length <= 64 ? result : [];
+              },
+              [new Set()]
+            )
+          : (branchAlternatives as Set<string>[][]).flat();
+      if (!choices.length) return undefined;
+      alternatives = alternatives.flatMap((left) =>
+        choices.map((right) => new Set([...left, ...right]))
+      );
+      if (alternatives.length > 64) return undefined;
+    }
+    return alternatives;
+  };
+  const closedObjectProperties = (
+    node: unknown,
+    from: SchemaDoc,
+    seen = new Set<SchemaDoc>()
+  ): Set<string> | undefined => {
+    if (!isNode(node)) return undefined;
+    if (typeof node.$ref === "string" && Object.keys(node).length === 1) {
+      const target = set.resolve(node.$ref, from);
+      if (!target || seen.has(target)) return undefined;
+      seen.add(target);
+      return closedObjectProperties(target.node, target, seen);
+    }
+    if (
+      node.type !== "object" ||
+      node.additionalProperties !== false ||
+      isNode(node.patternProperties)
+    )
+      return undefined;
+    return new Set(isNode(node.properties) ? Object.keys(node.properties) : []);
+  };
+  const disjoint = (
+    left: unknown,
+    leftDoc: SchemaDoc,
+    right: unknown,
+    rightDoc: SchemaDoc
+  ): boolean => {
+    const leftValues = finiteValues(left, leftDoc);
+    const rightValues = finiteValues(right, rightDoc);
+    if (leftValues && rightValues)
+      return leftValues.every(
+        (value) =>
+          !rightValues.some(
+            (other) => canonicalData(value) === canonicalData(other)
+          )
+      );
+    const leftTypes = leftValues
+      ? [...new Set(leftValues.map(jsonType))]
+      : typesOf(left, leftDoc);
+    const rightTypes = rightValues
+      ? [...new Set(rightValues.map(jsonType))]
+      : typesOf(right, rightDoc);
+    const typesOverlap = (a: string, b: string) =>
+      a === b ||
+      (a === "integer" && b === "number") ||
+      (a === "number" && b === "integer");
+    if (
+      leftTypes &&
+      rightTypes &&
+      !leftTypes.some((a) => rightTypes.some((b) => typesOverlap(a, b)))
+    )
+      return true;
+    const leftProperties = closedObjectProperties(left, leftDoc);
+    const rightProperties = closedObjectProperties(right, rightDoc);
+    if (!leftProperties || !rightProperties) return false;
+    const excludesRequired = (required: Set<string>[], allowed: Set<string>) =>
+      required.every((branch) =>
+        [...branch].some((name) => !allowed.has(name))
+      );
+    const leftRequired = requiredAlternatives(left, leftDoc);
+    const rightRequired = requiredAlternatives(right, rightDoc);
+    return (
+      (!!leftRequired && excludesRequired(leftRequired, rightProperties)) ||
+      (!!rightRequired && excludesRequired(rightRequired, leftProperties))
+    );
+  };
   // What is wrong with `own` as an override of `from`, if anything. Three
   // overrides allow only what `from` allows: a const or a rename enum that
   // names values of the enum `from` references, and a union of some of the
   // schemas `from` lists.
   const widening = (
     own: Node,
+    ownDoc: SchemaDoc,
     from: { doc: SchemaDoc; node: Node }
   ): string | undefined => {
-    if (allows(own) === allows(from.node)) return undefined;
+    if (allows(own, ownDoc) === allows(from.node, from.doc)) return undefined;
     const names =
       typeof own.const === "string"
         ? [own.const]
@@ -526,8 +868,8 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     const target = referenced(from);
     const values = target && valuesOf(target);
     const [fewer, all] = [branches(own), branches(from.node)];
-    const listed = (branch: unknown) =>
-      all?.some((other) => JSON.stringify(other) === JSON.stringify(branch));
+    const listed = (branch: unknown, other: unknown) =>
+      canonical(branch, ownDoc) === canonical(other, from.doc);
     if (names && values) {
       const missing = names.filter((name) => !values.includes(name));
       return missing.length
@@ -536,7 +878,25 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
           )} references`
         : undefined;
     }
-    return fewer && all && fewer.every(listed)
+    const remaining = fewer && all ? [...all] : undefined;
+    let matched = Boolean(remaining);
+    if (remaining && fewer)
+      for (const branch of fewer) {
+        const index = remaining.findIndex((other) => listed(branch, other));
+        if (index < 0) {
+          matched = false;
+          break;
+        }
+        remaining.splice(index, 1);
+      }
+    const safelyNarrowed =
+      matched &&
+      remaining &&
+      (branchKeyword(from.node) !== "oneOf" ||
+        fewer!.every((branch) =>
+          remaining.every((other) => disjoint(branch, ownDoc, other, from.doc))
+        ));
+    return safelyNarrowed
       ? undefined
       : `changes what ${locate(
           from.doc
@@ -550,9 +910,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
     const given = new Map<string, { doc: SchemaDoc; node: Node }>();
     for (const parent of parentsOf(doc))
       for (const name of new Set([
-        ...Object.keys(
-          isNode(parent.node.properties) ? parent.node.properties : {}
-        ),
+        ...Object.keys(propertiesOf(parent)),
         ...inherited(parent).keys(),
       ])) {
         const from = definition(parent, name);
@@ -561,7 +919,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
         if (!other) given.set(name, from);
         else if (
           other.doc !== from.doc &&
-          allows(other.node) !== allows(from.node)
+          defines(other.node, other.doc) !== defines(from.node, from.doc)
         )
           report(
             doc,
@@ -573,19 +931,21 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       }
     // A schema may narrow a property it inherits, and never widen or replace
     // it: allOf applies the inherited definition as well.
-    for (const [name, node] of Object.entries(
-      isNode(doc.node.properties) ? doc.node.properties : {}
-    )) {
+    for (const [name, node] of Object.entries(propertiesOf(doc))) {
       const from = given.get(name);
       if (!isNode(node) || !Object.keys(node).length || !from) continue;
-      const problem = widening(node, from);
+      const problem = doc.primitive
+        ? defines(node, doc) === defines(from.node, from.doc)
+          ? undefined
+          : `${locate(doc)} and ${locate(
+              from.doc
+            )} define ${name} differently; a property has one definition`
+        : widening(node, doc, from);
       if (problem) report(doc, pointer("properties", name), problem);
     }
     // A default on a reference is one of the values of the enum it references.
     // (A default on a value is checked with the value.)
-    for (const [name, node] of Object.entries(
-      isNode(doc.node.properties) ? doc.node.properties : {}
-    )) {
+    for (const [name, node] of Object.entries(propertiesOf(doc))) {
       if (!isNode(node) || !("$ref" in node) || !("default" in node)) continue;
       const target = referenced({ doc, node });
       const values = target && valuesOf(target);
@@ -628,6 +988,10 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
                 ? `${JSON.stringify(chosen)} is not a value of ${locate(
                     target!
                   )}, which ${name} holds`
+                : property.node.type === "boolean"
+                ? `${JSON.stringify(
+                    chosen
+                  )} is not a boolean literal, which a rule needs to select on ${name}`
                 : `a rule selects on a boolean or on a reference to an enum, with one of its values; ${name} is neither`
             );
         }
@@ -673,6 +1037,14 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
   const docs = [...byPath.values()];
   const report = (path: string, at: string, message: string) =>
     violations.push(`${at ? `${path}#${at}` : path}: ${message}`);
+  // Whether a violation is already reported at a place, or with `inside`
+  // anywhere within it. A second one there would say the same thing twice.
+  const reported = (path: string, at: string, inside = false) =>
+    violations.some(
+      (found) =>
+        found.startsWith(`${path}#${at}: `) ||
+        (inside && found.startsWith(`${path}#${at}/`))
+    );
   const isDispatcher = (doc: SchemaDoc) =>
     schemaKind(doc.node) === "version-dispatcher";
   const listed = (doc: SchemaDoc): unknown[] =>
@@ -716,9 +1088,9 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
   // only a file schema holds objects. Nothing holds a file.
   // (A reference already reported, as one to a version is, is left at that.)
   for (const { doc, at, target } of refs) {
-    if (/^\/(allOf|anyOf|oneOf)\/\d+$/.test(at)) continue;
-    if (violations.some((found) => found.startsWith(`${doc.name}#${at}: `)))
-      continue;
+    const composition = INHERITED.test(at) || LISTED.test(at);
+    if (composition && !target.name.startsWith("files/")) continue;
+    if (reported(doc.name, at)) continue;
     if (target.name.startsWith("files/"))
       report(
         doc.name,
@@ -736,18 +1108,48 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
       );
   }
 
+  // A file schema is a schema built on the common file primitive. Merely
+  // placing an otherwise valid object schema in files/ does not make it one.
+  for (const doc of docs) {
+    if (!doc.name.startsWith("files/")) continue;
+    const seen = new Set<SchemaDoc>();
+    const inherits = (from: SchemaDoc): boolean => {
+      if (seen.has(from)) return false;
+      seen.add(from);
+      return (
+        from.name === FILE_PRIMITIVE ||
+        refs.some(
+          ({ doc: owner, at, target }) =>
+            owner === from && INHERITED.test(at) && inherits(target)
+        )
+      );
+    };
+    const inheritsFile = inherits(doc);
+    if (!inheritsFile)
+      report(
+        doc.name,
+        pointer("allOf"),
+        `a file schema inherits ${FILE_PRIMITIVE}`
+      );
+  }
+
   // A file's items are its objects.
   for (const doc of docs) {
-    const items =
-      doc.name.startsWith("files/") && isNode(doc.node.properties)
-        ? doc.node.properties.items
-        : undefined;
+    const items = propertiesOf(doc).items;
     const at = pointer("properties", "items");
-    if (
-      !isNode(items) ||
-      violations.some((found) => found.startsWith(`${doc.name}#${at}`))
-    )
+    if (!doc.name.startsWith("files/")) continue;
+    if (reported(doc.name, at, true)) continue;
+    if (!isNode(items)) {
+      if (
+        !discriminatorNames(doc.node, "file_type").includes("OCF_MANIFEST_FILE")
+      )
+        report(
+          doc.name,
+          at,
+          "a file's items is an array of objects, each a $ref"
+        );
       continue;
+    }
     const held = refs.filter(
       (ref) => ref.doc === doc && ref.at.startsWith(at + "/items")
     );
@@ -809,9 +1211,7 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
     const declared = new Set<string>();
     for (const doc of docs) {
       const path = doc.name;
-      const rule = isNode(doc.node.properties)
-        ? doc.node.properties[field]
-        : undefined;
+      const rule = propertiesOf(doc)[field];
       const at = pointer("properties", field);
       if (!isNode(rule) || !("const" in rule || "enum" in rule)) {
         if (path.startsWith(folder) && !isDispatcher(doc))
@@ -829,10 +1229,7 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
       for (const value of discriminatorNames(doc.node, field)) {
         declared.add(value);
         // (An inherited object_type that misses the enum is reported above.)
-        if (
-          !allowed.has(value) &&
-          !violations.some((found) => found.startsWith(`${path}#${at}: `))
-        )
+        if (!allowed.has(value) && !reported(path, at))
           report(path, at, `${value} is not in ${names}`);
       }
     }

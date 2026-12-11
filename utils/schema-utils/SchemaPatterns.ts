@@ -114,6 +114,12 @@ const isRefList = (value: unknown) =>
 
 /** The fields that name a schema's type, and so identify its records. */
 export const DISCRIMINATORS = ["object_type", "file_type"];
+/**
+ * The field a rename keeps the old name of. The tools recognize a rename
+ * wrapper by its object_type (isBackwardsCompatibleWrapper); no file has been
+ * renamed.
+ */
+export const RENAMED = "object_type";
 const DRAFT = "http://json-schema.org/draft-07/schema";
 /** The values `format` may take. Both validators load them from ajv-formats. */
 export const FORMATS = ["date", "date-time", "email"];
@@ -231,16 +237,38 @@ export function checkSchemaPatterns(
     refs.push({ at, ref: value.$ref });
     return true;
   };
-  // A list of $refs names each schema once. A schema listed twice in a oneOf
-  // can never match it.
-  const distinct = (list: unknown[], at: string) =>
+  // A branch listed twice in a oneOf can never be its only match. Branches
+  // are compared whatever order they list their keys in, and whatever order
+  // they name the fields they require or forbid, which are a set. (The CLI
+  // builds this file without Node's types, so it compares strings.)
+  const canonical = (value: unknown): string =>
+    Array.isArray(value)
+      ? `[${value.map(canonical).join(",")}]`
+      : isNode(value)
+      ? `{${Object.keys(value)
+          .sort()
+          .map(
+            (key) =>
+              JSON.stringify(key) +
+              ":" +
+              (key === "required" && isStringList(value[key])
+                ? JSON.stringify([...(value[key] as string[])].sort())
+                : canonical(value[key]))
+          )
+          .join(",")}}`
+      : JSON.stringify(value);
+  const distinct = (list: unknown[], at: string) => {
+    const forms = list.map(canonical);
     list.forEach((entry, i) => {
-      if (
-        isBareRef(entry) &&
-        list.findIndex((e) => isBareRef(e) && e.$ref === entry.$ref) < i
-      )
-        report(at + pointer(i), `lists ${entry.$ref} a second time`);
+      if (forms.indexOf(forms[i]) < i)
+        report(
+          at + pointer(i),
+          isBareRef(entry)
+            ? `lists ${entry.$ref} a second time`
+            : "lists the same branch a second time"
+        );
     });
+  };
   // A minLength above the maxLength leaves no string that fits.
   const lengths = (node: Node, at: string) => {
     const { minLength: least, maxLength: most } = node;
@@ -460,8 +488,7 @@ export function checkSchemaPatterns(
 
   function wrapper(node: Node, at: string) {
     use("rename-wrapper", at, node);
-    const only =
-      "a rename wrapper declares only object_type (or file_type), as a const holding the old name";
+    const only = `a rename wrapper declares only ${RENAMED}, as a const holding the old name`;
     keywords(node, at, "a rename wrapper", {
       ...HEADER,
       allOf: (value, at) => {
@@ -475,7 +502,7 @@ export function checkSchemaPatterns(
         const [name, rule] = entries[0] ?? [];
         if (
           entries.length !== 1 ||
-          !DISCRIMINATORS.includes(name) ||
+          name !== RENAMED ||
           !isNode(rule) ||
           typeof rule.const !== "string" ||
           !Object.keys(rule).every((key) =>
@@ -497,6 +524,7 @@ export function checkSchemaPatterns(
         if (!bareRef(entry, at + pointer(i)))
           report(at + pointer(i), "a version is listed as a bare $ref");
       });
+      distinct(value, at);
     };
     keywords(node, at, "a version dispatcher", {
       ...HEADER,
@@ -535,12 +563,36 @@ export function checkSchemaPatterns(
       if (!Array.isArray(value) || value.length === 0)
         return report(at, "a rule has one or more branches");
       value.forEach((branch, i) => ruleBranch(branch, at + pointer(i), own));
+      if (at.endsWith("/oneOf")) {
+        const withoutComments = (entry: unknown): unknown =>
+          Array.isArray(entry)
+            ? entry.map(withoutComments).sort((a, b) => {
+                const left = canonical(a);
+                const right = canonical(b);
+                return left < right ? -1 : left > right ? 1 : 0;
+              })
+            : isNode(entry)
+            ? Object.fromEntries(
+                Object.entries(entry)
+                  .filter(([key]) => key !== "$comment")
+                  .map(([key, value]) => [key, withoutComments(value)])
+              )
+            : entry;
+        distinct(value.map(withoutComments), at);
+      }
     };
   function ruleBranch(branch: unknown, at: string, own: Node) {
     if (!isNode(branch)) return report(at, "a rule branch is an object");
     keywords(branch, at, "a rule branch", {
       $comment: text,
-      required: names(own),
+      required: (value, at) => {
+        if (Array.isArray(value) && value.length === 0)
+          return report(
+            at,
+            "a rule branch requires one or more fields; a branch that requires none matches every record"
+          );
+        names(own)(value, at);
+      },
       not: (value, at) => {
         if (
           !isNode(value) ||
@@ -552,6 +604,11 @@ export function checkSchemaPatterns(
       },
       properties: (value, at) => {
         if (!isNode(value)) return report(at, "must map names to selectors");
+        if (Object.keys(value).length === 0)
+          return report(
+            at,
+            "a rule branch selects one or more values; a branch that selects none matches every record"
+          );
         for (const [name, selector] of Object.entries(value)) {
           declared(own, name, at + pointer(name));
           if (
@@ -602,10 +659,10 @@ export function checkSchemaPatterns(
       use("rename-enum", at, node);
       return keywords(node, at, "a rename enum", {
         enum: (value, at) => {
-          if (!DISCRIMINATORS.includes(name))
+          if (name !== RENAMED)
             report(
               at,
-              "an enum in a property lists the names of a renamed schema, on object_type or file_type only; a list of allowed values is an enum schema of its own, referenced with $ref"
+              `an enum in a property lists the names of a renamed schema, on ${RENAMED} only; a list of allowed values is an enum schema of its own, referenced with $ref`
             );
           else if (!isDistinctStrings(value))
             report(at, "enum must list distinct strings, none of them empty");

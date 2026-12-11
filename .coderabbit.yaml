@@ -1,0 +1,389 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit review settings for Open Cap Format.
+#
+# CodeRabbit runs as a GitHub App, not as a workflow in .github/workflows: once the App is
+# installed on this repository it reviews each pull request and reads this file from the
+# base branch. For a pull request from a fork it never reads the fork's copy.
+#
+# The rules live in the docs listed under knowledge_base.code_guidelines. The instructions
+# below summarize them so a review applies the right rules to the right folder. When a rule
+# changes, change the doc first, then the summary here.
+
+language: en-US
+tone_instructions: >-
+  Be brief and concrete. Name the rule a finding breaks and the doc section that states it.
+  Many contributors are new to OCF: say what to write instead, not only what is wrong.
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  poem: false
+  in_progress_fortune: false
+  # Lists the files a review skipped and the guideline docs it read.
+  review_details: true
+
+  auto_review:
+    enabled: true
+    drafts: false
+    # Without this, only pull requests into main are reviewed. Work here is often a stack
+    # of pull requests, each based on the branch below it. Entries are regular expressions.
+    base_branches:
+      - ".*"
+    ignore_usernames:
+      - "dependabot[bot]"
+
+  # Every entry starts with "!". An entry without it turns the list into an allowlist.
+  path_filters:
+    # Written by `npm run docs:generate`. The Check Generated Docs workflow compares it.
+    - "!docs/schema_markdown/**"
+    - "!**/package-lock.json"
+    - "!docs/images/**"
+    - "!**/*.zip"
+    - "!**/*.tgz"
+
+  suggested_labels: true
+  auto_apply_labels: false
+  labeling_instructions:
+    - label: bug
+      instructions: >-
+        The pull request fixes a schema, a sample or a tool that accepts or rejects the
+        wrong data, or documentation that states something false.
+    - label: enhancement
+      instructions: >-
+        The pull request adds a schema, a property, an enum value or a tool feature.
+    - label: documentation
+      instructions: >-
+        The pull request changes only files under docs/ or README and LICENSE text.
+    - label: "Validation / Test"
+      instructions: >-
+        The pull request changes the validators, the approved-patterns checker, the tests
+        or the workflows in .github/workflows, and no schema.
+    - label: "Vesting Model"
+      instructions: >-
+        The pull request changes vesting terms, vesting conditions or the vesting
+        transactions, or the documentation that explains them.
+
+  path_instructions:
+    - path: "schema/**/*.schema.json"
+      instructions: |
+        These files are the OCF standard. They are JSON Schema draft-07. Review each change
+        against docs/explainers/DesignPatterns.md, section "Approved Patterns", and
+        docs/development/versioning.md. Those two documents are authoritative: if this
+        summary and a document disagree, follow the document and say that this summary is
+        out of date.
+
+        What CI already checks. Do not repeat a finding these report; do tell the author
+        which command reproduces it locally:
+        - `npm run schema:validate-ocf-file-schemas` compiles every schema with AJV and
+          runs the approved-patterns check.
+        - `npm test` runs SchemaPatterns.test.ts and SchemaConventions.test.ts against
+          every file in /schema, and against the `--experimental none` and
+          `--experimental unstable` builds.
+        - `npm run schema:validate-example-ocf-files` validates /samples.
+        - `npm run schema:validate-all-objects-have-samples` requires a sample for every
+          object type that is not deprecated.
+        - `npm run schema:gen-types -- --fail-on-warnings` and the Python generator must
+          still read every schema.
+        - `npm run docs:generate` rewrites docs/schema_markdown, which is committed.
+        - `npm run schema:enforce-copyright-notices` writes the root `$comment` notice.
+        - `npm run lint` checks Prettier formatting.
+
+        Spend the review on what those cannot judge: whether the change is backward
+        compatible, whether it models the cap table concept correctly, whether names and
+        descriptions are clear, and whether the author chose the right pattern.
+
+        The pattern list is closed. A schema uses the approved patterns and nothing else,
+        even where JSON Schema allows more. Flag each of these and name the approved form:
+        - `if`, `then`, `else`: write a rule, a root `oneOf` or `anyOf` whose branches use
+          `required`, `not` holding only `required`, and `properties` holding one `const`.
+          The Technical Working Group decided against conditionals.
+        - A `dependencies` entry whose value is a schema: list property names, or write a
+          rule.
+        - An object defined inside a property or inside `items`: give it its own file and
+          reference it.
+        - `{}` or `{ "type": "object" }` for "any object". `{}` is only for a property the
+          schema inherits from a primitive.
+        - A list of allowed values on a property: make an enum schema in /schema/enums and
+          reference it. `enum` on a property is only the rename enum on `object_type`.
+        - `"type": "number"`: reference `Numeric`, a decimal string. Floating point loses
+          precision. A date references `Date`.
+        - `"type": ["string", "null"]`: write a union, `oneOf` of `{ "type": "null" }` and
+          a `$ref`.
+        - `allOf` anywhere but the schema root, or with an entry that is not a bare `$ref`.
+        - `not` outside a rule branch.
+        - `definitions` or `$defs`: one schema per file.
+        - `anyOf` for a property that takes one of several schemas: a property uses
+          `oneOf`. Only an array's `items` may use `anyOf`, when an item can match more
+          than one branch.
+        - `patternProperties`, `propertyNames`, `contains`, `maxItems` and any other
+          keyword no pattern uses.
+        - A schema that refers back to itself, directly or through others.
+        - Keywords beside a `$ref`. draft-07 ignores them, so a constraint written there
+          does nothing. Only annotations and `default` may sit beside a `$ref`.
+
+        A change that needs something outside the list needs a Technical Working Group
+        decision first. Ask for the link to it. See "Adding a Pattern" and "Allowing
+        Something New in an Existing Pattern".
+
+        Corner cases that reviewers miss:
+        - draft-07 `additionalProperties: false` does not see properties that arrive
+          through `allOf`. A closed schema must list every inherited property as `{}`. A
+          missing one makes every valid record fail.
+        - Every schema outside /schema/primitives sets `"additionalProperties": false`. A
+          primitive never sets it.
+        - `required`, rules and `dependencies` may name only properties the schema lists.
+        - A schema may narrow a property it inherits: a `const` or rename enum naming
+          values of the primitive's enum, or a union of some of the primitive's union. It
+          never widens or replaces one.
+        - `oneOf` rule branches must be distinct. A branch holding only an empty
+          `required`, an empty `properties` or annotations matches every record.
+        - A rule branch selects on a boolean, or on a property that references an enum,
+          and names a value that enum has.
+        - A `default` on a reference is a value of the enum it references. `deprecated` is
+          the boolean `true`, not the string.
+        - Every `$ref` is the full `$id` of a schema in /schema. A property never
+          references a primitive, a version file, a rename wrapper, a file schema or a
+          version dispatcher. Outside a file schema it never references an object: objects
+          point to each other with a string holding the other's `id`.
+        - `$id` is the base URL followed by the file's path under /schema. On main the
+          base is
+          https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/.
+          A copied file that keeps the old `$id` publishes over the original.
+        - File names start with a capital and use letters and digits only, ending
+          `.schema.json`. Folder names are lower case. Property names are lower case words
+          joined by underscores.
+        - Every schema states `$schema`, `$id`, `title` and `description`.
+        - A new `format` must be supplied by `ajv-formats` or registered in both
+          validators, utils/validate.mjs and packages/cli. Otherwise nothing enforces it.
+
+        Backward compatibility. /schema/files and /schema/objects are the public API. A
+        change that makes a previously valid file or object fail validation is breaking,
+        including when it is made in an enum, type or primitive that a file or object
+        uses. Treat each of these as breaking and ask whether the Technical Working Group
+        approved it:
+        - a new entry in `required`, or a new rule or `dependencies` entry;
+        - a removed or renamed property, or a removed enum value;
+        - a tighter `pattern`, `format`, `minLength`, `maxLength`, `minimum`, `minItems`
+          or `uniqueItems`;
+        - a changed type, or a union that lost a branch;
+        - a changed `$id` or a removed `object_type` or `file_type` name in files or
+          objects.
+        When a pull request makes one of these changes and its description neither says
+        the change is breaking nor links a Technical Working Group decision or issue, say
+        so in the review summary.
+        The approved ways to avoid a break are in versioning.md: keep the old property
+        with a `oneOf` of `required` and `not`, keep an old name with a rename wrapper
+        and a rename enum, or change a record's shape with a version dispatcher. A shape
+        flagged `alpha` or `beta` with `x-ocf-stability` may still change.
+
+    - path: "schema/primitives/**"
+      instructions: |
+        A primitive holds shared properties and `required` fields, and nothing else. It
+        is inherited through a root `allOf` and never referenced by a property.
+        - It never sets `additionalProperties`.
+        - It carries no rule (`oneOf`, `anyOf`) and no `dependencies`. The tools that
+          flatten a schema copy only a primitive's properties and required fields, so a
+          rule here is silently dropped by some tools. It goes on each schema built on
+          the primitive.
+        - Its path mirrors the schemas built from it, such as
+          schema/primitives/objects/transactions/issuance for schema/objects/transactions/issuance.
+        - Two primitives never define the same property differently, not even with
+          different defaults.
+        - A new property or a new `required` entry on a primitive changes every schema
+          built on it. Each closed schema must then list the property as `{}`, and a new
+          `required` entry is a breaking change for all of them. Check that the pull
+          request updates every schema that inherits from the primitive.
+
+    - path: "schema/objects/**"
+      instructions: |
+        Objects are the records of a cap table and part of the public API.
+        - Every object inherits from schema/primitives/objects/Object.schema.json, which
+          supplies the required `id`, and lists `id` and `comments` as `{}`.
+        - Every object declares `object_type` as a `const`, or as a rename enum when it
+          was renamed. Each name is listed in schema/enums/ObjectType.schema.json and
+          belongs to one schema. A new object adds its name there in the same pull
+          request.
+        - A new object needs at least one record in /samples.
+        - A new object is referenced by the file schema that holds it. For a transaction
+          that is the `oneOf` in the `items` of schema/files/TransactionsFile.schema.json.
+          A record that is not listed there fails when a file is validated against its
+          file schema, even though its own schema and its sample pass. Check this by
+          reading the file schema: no CI check reports it.
+        - A rename wrapper has one `allOf` entry, a bare `$ref`, no `type`, and only the
+          old `object_type` as a `const`. It is an alias for one shape. Nothing references
+          a wrapper, and the renamed schema accepts both names with a rename enum.
+        - To change a record's shape use a version dispatcher, described under
+          schema/**/versions/**.
+        - Transactions inherit the chain of transaction primitives. Check that a new
+          transaction inherits every primitive its group shares, for example `Issuance`
+          as well as `SecurityTransaction` and `Transaction`.
+
+    - path: "schema/**/versions/**"
+      instructions: |
+        A version file is one shape of a versioned record. Its dispatcher sits one folder
+        up with the public `$id`.
+        - The file is named `<Name>.vN.schema.json` and has its own `$id`.
+        - It is a whole record: an object schema that declares `object_type`, lists all of
+          its properties, inherited ones as `{}`, and sets `additionalProperties: false`.
+        - All versions of one dispatcher declare the same `object_type` names.
+        - Only the dispatcher references a version file. Any other `$ref` to it breaks the
+          `--experimental none` and `unstable` builds, which remove version files.
+        - The dispatcher sets `"x-ocf-version-dispatcher": true` and holds only `anyOf`,
+          never `oneOf`: during the overlap a record often matches more than one version.
+          It has no `properties`, `type` or `additionalProperties`.
+        - Exactly one dispatcher lists each version file, once.
+        - Only records are versioned. A dispatcher for a type or an enum, a property that
+          holds a dispatcher, and a dispatcher that lists another dispatcher or a rename
+          wrapper are not approved.
+        - Stability is flagged on the version file with `x-ocf-stability`: `stable`,
+          `beta`, `alpha`, `planned_deprecation` or `deprecated`. Flag a schema together
+          with everything that depends on it. A schema that stays in a build cannot
+          inherit from, hold or wrap one the build leaves out.
+        - A `stable` version follows the same compatibility rules as any object. A
+          change that would break it is a new version file instead.
+
+    - path: "schema/files/**"
+      instructions: |
+        A file schema describes one OCF file and is part of the public API.
+        - It declares `file_type` as a `const` listed in schema/enums/FileType.schema.json.
+        - `items` is an array of objects from /schema/objects, declared once in the
+          schema's own `properties`. The validator and the CLI find a file's records
+          there, so `items` never moves into a `oneOf` or `anyOf` branch.
+        - A file is never versioned as a whole. Version the record and list its
+          dispatcher in the array's `items`.
+        - A file cannot be renamed yet: the tools recognize a rename wrapper by
+          `object_type` only.
+
+    - path: "schema/enums/**"
+      instructions: |
+        An enum is `"type": "string"` with an `enum` of distinct, non-empty strings, plus
+        annotations and `x-ocf-stability`. Nothing else.
+        - Values are upper case words joined by underscores, as the existing enums use.
+        - Removing or renaming a value is a breaking change wherever a file or object
+          uses the enum. Adding a value is not.
+        - ObjectType.schema.json and FileType.schema.json must match the schemas: every
+          name in them is declared by some schema, and every declared name is listed.
+        - Rules select on enum values with `const`. When a value is added or removed,
+          check the rules in schemas that reference this enum.
+
+    - path: "schema/types/**"
+      instructions: |
+        A type is a structure without an `id`, held inside an object.
+        - It is an object schema, or a string type: `"type": "string"` with a `pattern`
+          or a `format`, optionally `minLength` and `maxLength`. The formats in use are
+          `date`, `date-time` and `email`.
+        - A type never declares `object_type` and never holds an object. It refers to an
+          object with a string holding the object's `id`.
+        - The flavors of one primitive each declare `type` as a `const`, so a validator
+          can tell them apart. Check that a new flavor has one. Where the primitive
+          defines `type` by an enum, check that the value is added to that enum.
+        - A type is never versioned with a dispatcher.
+
+    - path: "samples/**"
+      instructions: |
+        These are the example OCF files that CI validates with
+        `npm run schema:validate-example-ocf-files`.
+        - A sample changes with the schema it shows. A pull request that adds an object
+          type adds a record of it here.
+        - Check that the data is coherent, which validation cannot: ids that other
+          records point to exist, dates are in a plausible order, quantities and prices
+          are decimal strings, and transactions refer to securities issued earlier.
+        - Do not ask for properties the schema does not define. Final schemas are closed.
+
+    - path: "docs/**/*.md"
+      instructions: |
+        Prettier formats Markdown with a tab width of 4, a print width of 100 and
+        `proseWrap: always`. Do not suggest other list indentation or line wrapping.
+        - docs/explainers/DesignPatterns.md has one section per entry of `PATTERNS` in
+          utils/schema-utils/SchemaPatterns.ts, with the same title. A test fails when
+          they differ. A change to an approved pattern changes both.
+        - Check that statements about a schema, a command or a workflow match the
+          repository. Check that examples follow the approved patterns.
+        - docs/schema_markdown is generated and is not reviewed.
+
+    - path: "utils/schema-utils/Schema{Patterns,Conventions}*.ts"
+      instructions: |
+        These two files are the approved-patterns check. SchemaPatterns.ts holds what one
+        schema may contain. SchemaConventions.ts holds the rules that need more than one
+        schema.
+        - The check lists what is approved and rejects everything else. Do not suggest
+          rewriting it to reject particular shapes instead.
+        - A new pattern, format or keyword changes the standard and needs a Technical
+          Working Group decision. When the pull request description does not link one,
+          ask for the link in the review summary.
+        - A change here comes with a section in docs/explainers/DesignPatterns.md, a test
+          that the new thing is accepted where allowed, a test that breaks it, and a
+          schema in /schema that uses it. Only add what a schema is about to use.
+        - Give a keyword the narrowest check that fits.
+        - Error messages name the schema, say what was found and say what to write
+          instead.
+
+    - path: "utils/**"
+      instructions: |
+        These are the validator (utils/validate.mjs), the documentation generator
+        (utils/generate-docs) and the composer and type generators (utils/schema-utils).
+        They run under Node with ts-node as ES modules.
+        - Four tools read the schemas: the validator, the documentation generator, the
+          type generators and the CLI in packages/cli. A change to how one reads a
+          pattern, such as a version dispatcher, a rename wrapper or an inherited
+          property, must keep the others in agreement. Ask which of the others were
+          checked.
+        - A new or changed behavior has a Jest test beside the file, `Name.test.ts`.
+        - Contributors work on Windows. Match line endings with `\r?\n`. Build URLs and
+          `$id`s with `path.posix` or forward slashes. Prefer JavaScript to Bash for
+          scripts.
+
+    - path: "packages/cli/**"
+      instructions: |
+        This is the OCF authoring CLI, published as @open-captable/cli. It has its own
+        package.json and lockfile, and its tests run with `npm test` in this folder.
+        - It is a second validator. Like `ocfAjv` in utils/schema-utils/OcfValidator.ts,
+          which utils/validate.mjs uses, it registers `ajv-formats` and the `x-ocf-*`
+          keywords. The keywords come from `ANNOTATION_KEYWORDS` in
+          utils/schema-utils/SchemaComposer.ts, the one list both read. Flag a keyword
+          defined in the CLI alone.
+        - It ships as a packed tarball that scripts/smoke-pack.sh tests. A new runtime
+          file must be included in the package.
+        - A version bump changes package.json and package-lock.json together.
+
+    - path: "packages/ocf-types*/**"
+      instructions: |
+        These are the published TypeScript and Python type packages. Their generated
+        output, index.d.ts and ocf_types/__init__.py, is built at release time and never
+        committed. Flag a pull request that commits either. Types change by changing the
+        generators in utils/schema-utils.
+
+    - path: ".github/workflows/**"
+      instructions: |
+        - Every workflow sets `permissions` at the top, and they are the least the jobs
+          need. A job that publishes asks for its extra permission on the job.
+        - A workflow that runs on `pull_request` receives no secrets for a pull request
+          from a fork, and must still pass. Do not suggest `pull_request_target` with a
+          checkout of the pull request's code.
+        - A step that reports a problem must exit with a non-zero status. Flag a check
+          that only prints.
+
+  tools:
+    # Prettier formats Markdown here with 4-space list indents, which markdownlint reports.
+    markdownlint:
+      enabled: false
+    # Reads the results of the repository's own workflows into the review.
+    github-checks:
+      enabled: true
+    actionlint:
+      enabled: true
+    gitleaks:
+      enabled: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - docs/explainers/DesignPatterns.md
+      - docs/development/versioning.md
+      - docs/CONTRIBUTING.md
+      - docs/explainers/DeveloperInfo.md
+      - docs/explainers/Architecture.md

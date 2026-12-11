@@ -1,9 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "url";
 
-import SchemaReader from "./SchemaReader.js";
 import SchemaWriter from "./SchemaWriter.js";
-import ExamplesReader from "./ExamplesReader.js";
 import SupplementalsReader from "./SupplementalsReader.js";
 import Supplementals from "./Supplementals.js";
 import Examples, { ExampleJson } from "./Examples.js";
@@ -17,9 +15,13 @@ import {
   ExperimentalMode,
   hasVersionSuffix,
   isVersionWrapper,
-  RawSchemaJson,
   versionShapeOwnerMap,
 } from "../../schema-utils/SchemaComposer.js";
+import {
+  getOcfFilepaths,
+  readJson,
+  readSchemas,
+} from "../../schema-utils/Loaders.js";
 
 export type { SchemaNodeJson };
 export type { ExampleJson };
@@ -36,7 +38,8 @@ export default class Schema {
   static generateDocs = async (
     experimental: ExperimentalMode = "compatibility"
   ) => {
-    const schemaNodeJsons = await SchemaReader.read(
+    const schemaNodeJsons = await readSchemas(
+      false,
       path.join(REPO_ROOT, "schema")
     );
     // Resolve version dispatchers per the experimental policy before rendering.
@@ -44,11 +47,11 @@ export default class Schema {
     // versioned shape (others removed), so its page documents just that shape;
     // `compatibility` keeps the dispatcher so its versions fold into one page.
     const resolvedJsons = applyExperimentalMode(
-      schemaNodeJsons as unknown as RawSchemaJson[],
+      schemaNodeJsons,
       experimental
     ) as unknown as SchemaNodeJson[];
-    const exampleJsons = await ExamplesReader.read(
-      path.join(REPO_ROOT, "samples")
+    const exampleJsons: ExampleJson[] = await Promise.all(
+      (await getOcfFilepaths(path.join(REPO_ROOT, "samples"))).map(readJson)
     );
     const supplementalMarkdowns = await SupplementalsReader.read(
       path.join(REPO_ROOT, "docs", "supplemental")
@@ -127,10 +130,6 @@ export default class Schema {
   findSchemaNodeBySchemaRelativeId = (partialId: string) => {
     const parentType = partialId.split("/")[0];
     const candidates = this.filterSchemaNodesByParentType(parentType);
-    if (partialId === "enums/ObjectType.schema.json") {
-      console.log(parentType);
-      console.log(candidates.map((c) => c.id()).join("\n"));
-    }
     const schemaNode = candidates.find((node) => node.id().endsWith(partialId));
 
     if (!schemaNode) {

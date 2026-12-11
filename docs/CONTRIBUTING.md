@@ -88,6 +88,29 @@ our code base.
     [git documentation on addressing merge conflicts](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/addressing-merge-conflicts/resolving-a-merge-conflict-on-github)
     to help you resolve merge conflicts and other issues.
 
+#### b) Sign the Contributor License Agreement
+
+Before we can merge your pull request, you need to sign the Open Cap Table Format
+[Contributor License Agreement](https://gist.github.com/JSv4/3eed824b347c4c4ba99d5bcc5edc46b4)
+(CLA). By signing, you agree that the Open Cap Table Coalition may publish your contributions as
+part of OCF or elsewhere. Schema files and their documentation are published under the
+[OCF Schema and Documentation License](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/LICENSE.md).
+Code Components (sample implementations, sample OCF JSON files and programming code) are published
+under the [Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
+[CLA Assistant](https://cla-assistant.io) checks every pull request. If you haven't signed yet, it
+comments on your PR with a link: sign in with GitHub, accept the agreement, and the `license/cla`
+check passes. You can also sign ahead of time at
+[cla-assistant.io/Open-Cap-Table-Coalition/Open-Cap-Format-OCF](https://cla-assistant.io/Open-Cap-Table-Coalition/Open-Cap-Format-OCF).
+You sign once; if the agreement text changes, CLA Assistant asks you to sign the new version.
+
+CLA Assistant matches commits to signers by commit email. If a commit's author email isn't linked to
+your GitHub account, add the email to your account or amend the commit author, then push again.
+
+The gist above is the text you sign;
+[`CLA.md`](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/CLA.md) in this
+repository is a copy for reference.
+
 ## Caveats for Windows
 
 This project can be developed on Windows, however a few potential gotchas need to be kept in mind:

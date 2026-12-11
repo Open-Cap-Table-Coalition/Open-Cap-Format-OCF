@@ -1,6 +1,9 @@
 docs/schema_markdown
 LICENSE.md
+# Verbatim copy of the CLA gist signed through CLA Assistant; keep byte-identical
+CLA.md
 
 # Generated OCF types output (auto-generated; not hand-formatted)
 packages/ocf-types/index.d.ts
 /packages/cli/build/
+/build/

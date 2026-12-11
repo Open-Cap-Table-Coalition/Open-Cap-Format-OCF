@@ -1,0 +1,348 @@
+import { beforeAll, describe, expect, it } from "@jest/globals";
+import { readdir, readFile } from "node:fs/promises";
+
+import { readSchemas } from "./Loaders.js";
+import {
+  objectTypesWithoutSamples,
+  ocfAjv,
+  ocfValidator,
+  schemaProblems,
+} from "./OcfValidator.js";
+import { release_url } from "./Constants.js";
+import { main_schema_base, rebaseRefs } from "./RefRebase.js";
+import type { RawSchemaJson } from "./SchemaComposer.js";
+
+const STAKEHOLDER = "objects/Stakeholder.schema.json";
+
+describe("schemaProblems", () => {
+  let schemas: RawSchemaJson[];
+  // The schemas of /schema, with one of them changed.
+  const changed = (path: string, change: (schema: RawSchemaJson) => void) =>
+    schemas.map((schema) => {
+      if (schema.$id !== main_schema_base + path) return schema;
+      const copy = structuredClone(schema);
+      change(copy);
+      return copy;
+    });
+
+  beforeAll(async () => {
+    schemas = await readSchemas();
+  });
+
+  it("finds nothing wrong with /schema", () => {
+    expect(schemaProblems(schemas)).toEqual([]);
+  });
+
+  // Ajv accepts this schema, and validates data against it. Only the
+  // conventions say OCF does not write a requirement this way.
+  it("reports a schema that is valid JSON Schema and breaks an approved pattern", () => {
+    const problems = schemaProblems(
+      changed(STAKEHOLDER, (schema) => {
+        schema.if = { required: ["name"] };
+        schema.then = { required: ["issuer_assigned_id"] };
+      })
+    );
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toMatch(/^objects\/Stakeholder\.schema\.json#\/if: /);
+    expect(problems[1]).toMatch(/^objects\/Stakeholder\.schema\.json#\/then: /);
+  });
+
+  it("reports a $ref no schema answers, as a pattern and as a schema that does not compile", () => {
+    const problems = schemaProblems(
+      changed(STAKEHOLDER, (schema) => {
+        schema.properties!.name.$ref = main_schema_base + "types/Nope.json";
+      })
+    );
+    expect(problems).toContainEqual(
+      expect.stringMatching(/Stakeholder\.schema\.json#.* does not resolve$/)
+    );
+    expect(problems).toContainEqual(
+      expect.stringMatching(
+        /objects\/Stakeholder\.schema\.json does not compile: can't resolve reference .*types\/Nope\.json/
+      )
+    );
+    // A file schema that holds the stakeholder does not compile either.
+    expect(problems).toContainEqual(
+      expect.stringMatching(/files\/StakeholdersFile\.schema\.json does not/)
+    );
+  });
+
+  // docs:generate-release renames every schema for the release, and the
+  // release branch is then checked with the same command.
+  describe("on a release branch", () => {
+    const base = `${release_url}/9.9.9/`;
+    const released = (from: RawSchemaJson[]) =>
+      from.map((schema) => ({
+        ...rebaseRefs(schema, base),
+        $id: schema.$id.replace(main_schema_base, base),
+      }));
+
+    it("finds nothing wrong with /schema", () => {
+      expect(schemaProblems(released(schemas))).toEqual([]);
+    });
+
+    it("checks an OCF file against the schemas of the release", async () => {
+      const { check } = ocfValidator(released(schemas));
+      const sample = await readFile("samples/Stakeholders.ocf.json");
+      const file = JSON.parse(sample.toString());
+      expect(check(file)).toEqual([]);
+      delete file.items[0].name;
+      expect(check(file)).toMatchObject([{ at: "/items/0/name" }]);
+    });
+
+    it("reports a broken pattern as it does on main", () => {
+      const problems = schemaProblems(
+        released(
+          changed(STAKEHOLDER, (schema) => {
+            schema.properties!.name.type = "object";
+          })
+        )
+      );
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toMatch(
+        /^objects\/Stakeholder\.schema\.json#\/properties\/name\/type: /
+      );
+    });
+  });
+
+  it("reports a schema that is not valid JSON Schema", () => {
+    expect(
+      schemaProblems(
+        changed(STAKEHOLDER, (schema) => {
+          (schema as { required: unknown }).required = "name";
+        })
+      )
+    ).toContainEqual(
+      expect.stringMatching(/^the schemas do not load: schema is invalid: /)
+    );
+  });
+});
+
+describe("ocfAjv", () => {
+  it("knows OCF's formats and annotation keywords", () => {
+    const schema = {
+      $id: "test://A",
+      type: "string",
+      format: "date",
+      "x-ocf-stability": "alpha",
+    };
+    const validate = ocfAjv([schema]).getSchema("test://A")!;
+    expect(validate("2026-01-31")).toBe(true);
+    expect(validate("31 January")).toBe(false);
+  });
+
+  // Ajv checks a keyword's value when it compiles the schema that holds it,
+  // which is why schemaProblems compiles every schema.
+  it.each([
+    ["x-ocf-stability", "shaky"],
+    ["x-ocf-version-dispatcher", "yes"],
+  ])("rejects %s: %j when the schema is compiled", (keyword, value) => {
+    const ajv = ocfAjv([{ $id: "test://A", type: "string", [keyword]: value }]);
+    expect(() => ajv.getSchema("test://A")).toThrow(keyword);
+  });
+});
+
+type OcfFile = { file_type: string; items: { [key: string]: any }[] };
+
+describe("the validator over /samples", () => {
+  let schemas: RawSchemaJson[];
+  let validator: ReturnType<typeof ocfValidator>;
+  const samples: { [name: string]: OcfFile } = {};
+  const check = (file: unknown) =>
+    validator.check(file).map(({ at, message }) => `${at}: ${message}`);
+  // A copy of a sample, changed.
+  const sample = (name: string, change: (file: OcfFile) => void = () => {}) => {
+    const copy = structuredClone(samples[name]);
+    change(copy);
+    return copy;
+  };
+
+  beforeAll(async () => {
+    schemas = await readSchemas();
+    validator = ocfValidator(schemas);
+    for (const name of await readdir("samples"))
+      samples[name.replace(".ocf.json", "")] = JSON.parse(
+        (await readFile(`samples/${name}`)).toString()
+      );
+  });
+
+  it("finds a schema for every file type from the schemas themselves", () => {
+    expect(validator.fileTypes.sort()).toEqual(
+      schemas
+        .find((schema) => schema.$id.endsWith("enums/FileType.schema.json"))!
+        .enum.sort()
+    );
+  });
+
+  it("refuses two schemas that declare one file type", () => {
+    const file = "files/StakeholdersFile.schema.json";
+    const copy = schemas.find(({ $id }) => $id === main_schema_base + file)!;
+    expect(() =>
+      ocfValidator([...schemas, { ...copy, $id: copy.$id + "2" }])
+    ).toThrow(
+      `${copy.$id} and ${copy.$id}2 both declare OCF_STAKEHOLDERS_FILE`
+    );
+  });
+
+  it("accepts every sample", () => {
+    for (const [name, file] of Object.entries(samples))
+      expect([name, validator.check(file)]).toEqual([name, []]);
+  });
+
+  it("reports a file type no schema declares, where no file was checked before", () => {
+    expect(check({ file_type: "OCF_BOGUS_FILE", stuff: [] })).toEqual([
+      expect.stringMatching(
+        /^\/file_type: "OCF_BOGUS_FILE" is not an OCF file type: .*OCF_MANIFEST_FILE/
+      ),
+    ]);
+    expect(check([])).toEqual([": an OCF file is a JSON object"]);
+  });
+
+  // A value that is not a string can be any size or depth, so it is not shown.
+  it("reports a type that is not a string without printing it", () => {
+    let deep: unknown = [];
+    for (let i = 0; i < 10_000; i++) deep = [deep];
+    expect(check({ file_type: deep })).toEqual([
+      expect.stringMatching(
+        /^\/file_type: must be a string that names an OCF file type: .*OCF_MANIFEST_FILE/
+      ),
+    ]);
+    const file = sample("Stakeholders", (file) => {
+      file.items = [{ object_type: deep }, null as any];
+    });
+    expect(check(file)).toEqual([
+      "/items/0/object_type: must be a string that names an OCF object type",
+      "/items/1: must be object",
+    ]);
+  });
+
+  it("reports an object type no schema declares", () => {
+    expect(
+      check(
+        sample("Stakeholders", (file) => {
+          file.items[1].object_type = "NOT_A_TYPE";
+        })
+      )
+    ).toEqual(['/items/1/object_type: "NOT_A_TYPE" is not an OCF object type']);
+  });
+
+  it("reports what is wrong with a record against the schema of its own type", () => {
+    expect(
+      check(
+        sample("Stakeholders", (file) => {
+          delete file.items[0].name;
+          file.items[2].nickname = "Bo";
+          file.items[3].stakeholder_type = "ROBOT";
+        })
+      )
+    ).toEqual([
+      "/items/0/name: must have required property 'name'",
+      "/items/2/nickname: must NOT have additional properties",
+      '/items/3/stakeholder_type: must be equal to one of the allowed values: ["INDIVIDUAL","INSTITUTION"]',
+    ]);
+  });
+
+  it("reports what is wrong with the file around its items", () => {
+    expect(
+      check(
+        sample("Stakeholders", (file) => {
+          Object.assign(file, { surprise: true });
+        })
+      )
+    ).toEqual(["/surprise: must NOT have additional properties"]);
+    expect(check({ file_type: "OCF_STAKEHOLDERS_FILE" })).toEqual([
+      "/items: must have required property 'items'",
+    ]);
+    // Both are reported when a record is wrong too.
+    expect(
+      check(
+        sample("Stakeholders", (file) => {
+          Object.assign(file, { surprise: true });
+          delete file.items[0].name;
+        })
+      )
+    ).toEqual([
+      "/items/0/name: must have required property 'name'",
+      "/surprise: must NOT have additional properties",
+    ]);
+  });
+
+  it("checks a file without items, the manifest, against its schema", () => {
+    expect(
+      check(
+        sample("Manifest", (file) => {
+          (file as { [key: string]: any }).issuer.legal_name = 7;
+        })
+      )
+    ).toEqual(["/issuer/legal_name: must be string"]);
+    // It may not have items, so what they hold is not looked at.
+    const file = sample("Manifest", (file) => {
+      file.items = [null as any];
+    });
+    expect(check(file)).toEqual([
+      "/items: must NOT have additional properties",
+    ]);
+  });
+
+  it("reports a valid record in a file that does not hold its type", () => {
+    const file = sample("Stakeholders", (file) => {
+      file.items = [samples.StockClasses.items[0]];
+    });
+    expect(check(file)).toEqual([
+      "/items/0: a valid STOCK_CLASS, which OCF_STAKEHOLDERS_FILE does not accept among its items",
+    ]);
+  });
+
+  it("reports every error in a record when asked to", () => {
+    const file = sample("Stakeholders", (file) => {
+      delete file.items[0].name;
+      delete file.items[0].stakeholder_type;
+    });
+    expect(validator.check(file)).toHaveLength(1);
+    const all = ocfValidator(schemas, { allErrors: true });
+    expect(all.check(file)).toHaveLength(2);
+    // More errors than a function call takes arguments.
+    for (let i = 0; i < 200_000; i++) file.items[0][`extra_${i}`] = i;
+    expect(all.check(file)).toHaveLength(200_002);
+  });
+
+  describe("objectTypesWithoutSamples", () => {
+    const without = (files: unknown[]) =>
+      objectTypesWithoutSamples(schemas, files);
+
+    it("finds a sample for every object type", () => {
+      expect(without(Object.values(samples))).toEqual([]);
+    });
+
+    it("names the object type whose samples are gone", () => {
+      const rest = Object.entries(samples)
+        .filter(([name]) => name !== "Valuations")
+        .map(([, file]) => file);
+      expect(without(rest)).toEqual(["VALUATION"]);
+    });
+
+    it("finds the issuer, which the manifest holds outside items", () => {
+      const rest = Object.entries(samples)
+        .filter(([name]) => name !== "Manifest")
+        .map(([, file]) => file);
+      expect(without(rest)).toEqual(["ISSUER"]);
+    });
+
+    it("needs no sample for the old name a rename wrapper keeps", () => {
+      expect(without([])).not.toContain("TX_PLAN_SECURITY_ISSUANCE");
+      expect(without([])).toContain("TX_EQUITY_COMPENSATION_ISSUANCE");
+    });
+
+    // The related_objects of a document name the types of other objects.
+    it("does not count a reference to an object as a sample of it", () => {
+      const reference = { object_type: "VALUATION", object_id: "x" };
+      const document = {
+        object_type: "DOCUMENT",
+        related_objects: [reference],
+      };
+      expect(
+        without([{ file_type: "OCF_DOCUMENTS_FILE", items: [document] }])
+      ).toContain("VALUATION");
+    });
+  });
+});

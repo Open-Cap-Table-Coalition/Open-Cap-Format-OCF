@@ -13,6 +13,8 @@
  * doc generator (validation tooling, downstream codegen, etc.).
  */
 
+import { schemaBasename } from "./SchemaIds.js";
+
 export type RawSchemaJson = {
   $id: string;
   title?: string;
@@ -161,6 +163,20 @@ export const STABILITY_NOTE: { [k in Stability]: string } = {
  */
 export const VERSION_DISPATCHER_KEYWORD = "x-ocf-version-dispatcher";
 
+/**
+ * OCF's annotation keywords, as the definitions Ajv takes in `addKeyword`.
+ * Ajv's strict mode rejects a keyword it does not know, so every validator
+ * registers these: Ajv then checks each one's value and applies nothing to the
+ * data. The repository's validator and the CLI's read this one list.
+ */
+export const ANNOTATION_KEYWORDS = [
+  {
+    keyword: STABILITY_KEYWORD,
+    metaSchema: { type: "string", enum: [...STABILITY_LEVELS] },
+  },
+  { keyword: VERSION_DISPATCHER_KEYWORD, metaSchema: { type: "boolean" } },
+];
+
 /** Read the `x-ocf-stability` flag off a schema, defaulting to `stable`. */
 export function stabilityOf(json: RawSchemaJson | undefined | null): Stability {
   const raw = json && (json as Record<string, unknown>)[STABILITY_KEYWORD];
@@ -178,13 +194,6 @@ export function stabilityOf(json: RawSchemaJson | undefined | null): Stability {
  */
 const VERSION_SUFFIX_RE = /\.(v\d+)$/;
 
-/** The trailing path segment of a schema `$id`/`$ref`, with the
- *  `.schema.json` extension stripped (so `.v#` becomes the basename suffix). */
-function versionShapeBasename(idOrRef: string): string {
-  const last = idOrRef.split("/").pop() ?? "";
-  return last.replace(/\.schema\.json$/, "");
-}
-
 /** Whether a schema `$id`/`$ref` (or a schema object carrying one) follows the
  *  `.v#` versioned-shape filename convention. */
 export function hasVersionSuffix(
@@ -195,13 +204,13 @@ export function hasVersionSuffix(
       ? idOrJson
       : (idOrJson as Record<string, unknown> | null | undefined)?.["$id"];
   if (typeof id !== "string") return false;
-  return VERSION_SUFFIX_RE.test(versionShapeBasename(id));
+  return VERSION_SUFFIX_RE.test(schemaBasename(id));
 }
 
 /** The `v#` label extracted from a versioned-shape `$id`/`$ref`/basename
  *  (e.g. `v1`), or `null` when there is no `.v#` suffix. */
 export function versionLabelOf(idOrRef: string): string | null {
-  const match = versionShapeBasename(idOrRef).match(VERSION_SUFFIX_RE);
+  const match = schemaBasename(idOrRef).match(VERSION_SUFFIX_RE);
   return match ? match[1] : null;
 }
 
@@ -302,8 +311,8 @@ export function versionShapeOwnerMap(
 }
 
 /**
- * The literal `object_type` values a schema's `object_type` property declares,
- * via either a `const` string or an `enum` array. Returns `[]` for anything
+ * The literal values a discriminator property (`object_type` or `file_type`)
+ * declares, via either a `const` string or an `enum` array. Returns `[]` for anything
  * else (missing, a `$ref`, a non-string const, etc.) so callers never
  * dereference an absent `const`. The single reader of this shape, shared by the
  * validator's object-type map, the object doc node, and the version dispatcher.
