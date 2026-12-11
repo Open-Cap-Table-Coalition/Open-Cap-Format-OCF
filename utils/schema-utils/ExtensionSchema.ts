@@ -11,7 +11,13 @@
  * tool that gates a registry: there is one reader, as there is one checker.
  */
 import type { SchemaRegistry } from "./SchemaComposer.js";
-import { checkSchemaSet, locate, type SchemaDoc } from "./SchemaConventions.js";
+import {
+  checkSchemaSet,
+  INHERITED,
+  locate,
+  propertiesOf,
+  type SchemaDoc,
+} from "./SchemaConventions.js";
 import { schemaFolder, schemaPath } from "./SchemaIds.js";
 import {
   discriminatorNames,
@@ -51,8 +57,6 @@ export interface ExtensionSchema {
 }
 
 const OBJECT_TYPE = "enums/ObjectType.schema.json";
-// Where a schema holds a $ref it inherits from.
-const INHERITED = /^\/allOf\/\d+$/;
 
 type Doc = SchemaDoc & { core?: boolean };
 const names = (doc: Doc) => discriminatorNames(doc.node, "object_type");
@@ -163,8 +167,6 @@ export function readExtensionSchema(
       .filter((doc): doc is Doc => doc !== undefined);
   // Core schemas hold core records, which an extension's file never does.
   const versions = (doc: Doc) => refs(doc.node.anyOf).filter((v) => !v.core);
-  const propertiesOf = (node: Node): Node =>
-    isNode(node.properties) ? node.properties : {};
 
   // ---- Records -------------------------------------------------------------
 
@@ -206,7 +208,7 @@ export function readExtensionSchema(
         Array.isArray(node.required) ? node.required : []
       )
     );
-    const stringId = chain.some(({ node }) => isString(propertiesOf(node).id));
+    const stringId = chain.some((part) => isString(propertiesOf(part).id));
     if (!stringId || !required.has("id") || !required.has("object_type"))
       report(
         doc,
@@ -226,9 +228,9 @@ export function readExtensionSchema(
       ? versions(doc).flatMap(names)
       : names(doc);
   // The records each array of a schema holds, by the array's property name.
-  function arrays(node: Node): [string, Doc][] {
+  function arrays(holder: Doc): [string, Doc][] {
     const found: [string, Doc][] = [];
-    for (const [field, property] of Object.entries(propertiesOf(node))) {
+    for (const [field, property] of Object.entries(propertiesOf(holder))) {
       const items =
         isNode(property) && property.type === "array" && property.items;
       if (!isNode(items)) continue;
@@ -251,7 +253,7 @@ export function readExtensionSchema(
       // this extension that holds no arrays of records.
       if (
         refs(payload.node.anyOf).some(
-          (version) => !types(version).length || arrays(version.node).length
+          (version) => !types(version).length || arrays(version).length
         )
       )
         report(
@@ -263,7 +265,7 @@ export function readExtensionSchema(
       break;
     case "object":
       if (types(payload).length) locations.push(whole());
-      for (const [field, doc] of arrays(payload.node))
+      for (const [field, doc] of arrays(payload))
         locations.push({
           field,
           types: new Set(types(doc)),

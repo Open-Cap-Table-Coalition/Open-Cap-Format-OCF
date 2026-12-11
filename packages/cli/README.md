@@ -122,40 +122,23 @@ https://example.org/profiles/ocf.example/1.0.0/schema.json#/properties/holds/ite
 ```
 
 An extension schema is one file. Its root describes the payload, and `definitions` at the root holds
-every other schema:
+every other schema.
+[Extension Schemas](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/docs/explainers/DesignPatterns.md#extension-schemas)
+in the design patterns says how to write one: how to define a record or an enum, build on a core
+schema, rename or version a record, and require a field only for some values. The CLI reads three
+things from it:
 
--   **One schema per definition.** Define each record, each other object and each enum as an entry
-    of `definitions`, and use it with `{ "$ref": "#/definitions/<Name>" }`. A property or an array's
-    `items` never defines an object or lists allowed values itself. A `$ref` names a definition or a
-    core schema's URL, and no definition refers back to itself.
--   **Core schemas.** An extension holds core types and enums. It inherits from core primitives, and
-    points to a core object with an `ObjectReference` rather than holding the object. It references
-    a versioned core schema by its dispatcher's URL, never by a `versions/` file.
--   **Records.** A record is an object schema that declares `object_type`. It requires `id` and
-    `object_type`, and its `id` is a string, declared directly or inherited from the core `Object`
-    primitive. Declare the type with a string `const`. A record has no `object_id` property: that
-    belongs to a reference.
+-   **Records.** A record is an object schema that declares `object_type` with a string `const`, or
+    with the `enum` of a rename. It requires `id` and `object_type`, and its `id` is a string:
+    declared so, a reference to a string type, or inherited from the core `Object` primitive. A
+    record has no `object_id` property: that belongs to a reference.
 -   **Where records sit.** A referenceable record is the payload root, or an item of an array in the
-    payload's own `properties`. The array's `items` is a `$ref` to the record, or a `oneOf` or
-    `anyOf` of `$ref`s. A record nested anywhere else is not found by references.
--   **Renames.** To rename a record type, list the old and new names in the record's `enum` and add
-    a rename wrapper: an `allOf` with one `$ref` to the record, and the old name as a `const`.
-    Either name then identifies the same records. An `enum` is only for this. Arrays keep listing
-    the record; nothing references the wrapper.
--   **Versions.** To change a record's shape, define each version, list them in a version
-    dispatcher, and reference the dispatcher from the array's `items`. A payload that is one record
-    can be a dispatcher over that record. A payload that holds arrays of records is never versioned
-    as a whole; register a new extension version instead.
--   **References.** A reference is a `$ref` to the core `ObjectReference`. To require one target
-    type, narrow it:
-    `{ "allOf": [{ "$ref": ".../types/ObjectReference.schema.json" }, { "properties": { "object_type": { "const": "TX_STOCK_TRANSFER" } } }] }`.
-    This is the only way to narrow a reference. When the type belongs to another extension, list
-    that extension in `requires_profiles`.
--   **Requirements.** Extension schemas do not use `if`, `then` or `else`. To require a field only
-    for some values, write a rule: a `oneOf` or `anyOf` at the root of the record whose branches
-    select a value with `const` and list what it requires. A branch selects on a boolean, or on a
-    property that references an enum, and names one of its values. A `dependencies` entry lists
-    property names. `required`, rules and `dependencies` name only properties the schema lists.
+    payload's own `properties`. The array's `items` is a `$ref` to the record or to its version
+    dispatcher, or a `oneOf` or `anyOf` of such `$ref`s. A record nested anywhere else is not found
+    by references. Either name of a renamed record identifies the same records.
+-   **References.** A reference is a `$ref` to the core `ObjectReference`. A narrowed reference
+    names the one type it may point to. When that type belongs to another extension, list that
+    extension in `requires_profiles`.
 
 Every type name a schema declares is reserved, even if no record uses it. Type names must be
 distinct across included extensions and core. Graduation is the one exception (OCIP-0001 §5, §9): a

@@ -153,7 +153,7 @@ export function catalog(schemas) {
       return records;
     },
     // Only the compiler for extension payloads sees the package's extension names.
-    compileExtension(schema, extensionTypes = [], records) {
+    compileExtension(schema, extensionTypes, records) {
       const objectType = "enums/ObjectType.schema.json";
       // A fresh compiler: different registries may reuse a profile $id.
       const compiler = ocfAjv(
@@ -167,10 +167,6 @@ export function catalog(schemas) {
         AJV
       );
       const rebased = rebaseExtension(schema);
-      if (!records) {
-        const validate = compiler.compile(rebased);
-        return (data, source) => check(validate, data, source);
-      }
       compiler.addSchema(rebased, records.root);
       const validate = compiler.getSchema(records.root);
       const locations = records.locations.map((location) => ({
