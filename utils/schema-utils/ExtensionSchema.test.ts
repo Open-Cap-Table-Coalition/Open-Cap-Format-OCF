@@ -158,6 +158,24 @@ describe("readExtensionSchema", () => {
       },
       /versions one record; declare arrays of records in the payload's own properties/
     );
+    // Nor can the version of a record in an array.
+    rejects(
+      payload(ref("Outer"), {
+        Outer: {
+          "x-ocf-version-dispatcher": true,
+          anyOf: [ref("OuterV1")],
+        },
+        OuterV1: {
+          ...record("TX_OUTER"),
+          properties: {
+            ...record("TX_OUTER").properties,
+            children: { type: "array", items: ref("Hold") },
+          },
+        },
+        Hold: hold,
+      }),
+      /#\/definitions\/Outer: .*a version holds no arrays of records/
+    );
     // A core version comes and goes, and a release can leave it out. Its
     // dispatcher's $id is the one that stays.
     rejects(
@@ -233,6 +251,20 @@ describe("readExtensionSchema", () => {
       },
       /\$id: .*fragment/
     );
+    // A relative $id names nothing without the URL it is beside.
+    rejects(
+      { ...payload(ref("Hold"), { Hold: hold }), $id: "schema.json" },
+      /#\/\$id: an \$id is a URL without a fragment/
+    );
+    const named = read({
+      ...payload(ref("Hold"), { Hold: hold }),
+      $id: "https://example.test/schema.json#",
+    });
+    expect(named.violations).toEqual([]);
+    expect(named.root).toBe("https://example.test/schema.json");
+    expect(named.locations[0].uri).toBe(
+      "https://example.test/schema.json#/definitions/Hold"
+    );
     rejects(
       payload({ oneOf: 5 }, { Hold: hold }),
       /#\/properties\/holds\/items/
@@ -248,6 +280,19 @@ describe("readExtensionSchema", () => {
       }),
       /#\/definitions\/Code\/pattern: .*regular expression/
     );
+  });
+
+  // Graduation lets a profile share a core name, from one OCF release on. The
+  // registry entry and the package say whether it may, so the caller decides.
+  it("lists a name the core schemas declare too, for the caller to judge", () => {
+    const found = read({
+      type: "object",
+      properties: { holds: { type: "array", items: ref("Hold") } },
+      additionalProperties: false,
+      definitions: { Hold: record("STAKEHOLDER") },
+    });
+    expect(found.violations).toEqual([]);
+    expect([...found.names]).toEqual(["STAKEHOLDER"]);
   });
 
   // The profile schema of OCIP-0001's worked example, with its reasons as an
