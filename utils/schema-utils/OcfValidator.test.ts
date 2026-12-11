@@ -3,6 +3,8 @@ import { readdir, readFile } from "node:fs/promises";
 
 import { readSchemas } from "./Loaders.js";
 import {
+  errorsOf,
+  fileSchemasOf,
   objectTypesWithoutSamples,
   ocfAjv,
   ocfValidator,
@@ -304,6 +306,113 @@ describe("the validator over /samples", () => {
     // More errors than a function call takes arguments.
     for (let i = 0; i < 200_000; i++) file.items[0][`extra_${i}`] = i;
     expect(all.check(file)).toHaveLength(200_002);
+  });
+
+  it("checks a record on its own as it checks a file's item", () => {
+    const [record] = samples.Stakeholders.items;
+    expect(validator.checkObject(record)).toEqual([]);
+    // The keyword is the schema's, for a tool that sorts problems by it.
+    expect(validator.checkObject({ ...record, name: undefined })).toEqual([
+      {
+        at: "/name",
+        keyword: "required",
+        message: "must have required property 'name'",
+      },
+    ]);
+    expect(
+      validator.checkObject({ ...record, object_type: "NOT_A_TYPE" })
+    ).toEqual([
+      {
+        at: "/object_type",
+        message: '"NOT_A_TYPE" is not an OCF object type',
+      },
+    ]);
+    for (const value of [null, [], "STAKEHOLDER", 7])
+      expect(validator.checkObject(value)).toEqual([
+        { at: "", message: "must be object" },
+      ]);
+  });
+
+  it("checks a file as the type a package lists it under", () => {
+    const file = sample("Stakeholders");
+    expect(validator.check(file, "OCF_STAKEHOLDERS_FILE")).toEqual([]);
+    // What it says it is, and everything else wrong with it as that type.
+    expect(
+      validator
+        .check(file, "OCF_STOCK_CLASSES_FILE")
+        .slice(0, 2)
+        .map(({ at, message }) => `${at}: ${message}`)
+    ).toEqual([
+      '/file_type: must be equal to constant: "OCF_STOCK_CLASSES_FILE"',
+      "/items/0: a valid STAKEHOLDER, which OCF_STOCK_CLASSES_FILE does not accept among its items",
+    ]);
+    delete file.items[0].name;
+    expect(validator.check(file, "OCF_STOCK_CLASSES_FILE")[1]).toEqual({
+      at: "/items/0/name",
+      keyword: "required",
+      message: "must have required property 'name'",
+    });
+    expect(validator.check(null, "OCF_STAKEHOLDERS_FILE")).toEqual([
+      { at: "", message: "an OCF file is a JSON object" },
+    ]);
+  });
+
+  it("says which schema each object type's records are checked against", () => {
+    expect(validator.objectTypes).toContain("STAKEHOLDER");
+    expect(validator.objectSchemas.STAKEHOLDER).toBe(
+      main_schema_base + "objects/Stakeholder.schema.json"
+    );
+    // A versioned record is checked against its dispatcher.
+    expect(validator.objectSchemas.VESTING_TERMS).toBe(
+      main_schema_base + "objects/VestingTerms.schema.json"
+    );
+    expect(Object.keys(validator.objectSchemas).sort()).toEqual(
+      [...validator.objectTypes].sort()
+    );
+  });
+
+  it("reads each file type's schema in one place", () => {
+    const files = fileSchemasOf(schemas);
+    expect([...files.keys()].sort()).toEqual(validator.fileTypes.sort());
+    expect(files.get("OCF_STAKEHOLDERS_FILE")!.$id).toBe(
+      main_schema_base + "files/StakeholdersFile.schema.json"
+    );
+  });
+
+  it("takes the options a tool gives its own Ajv", () => {
+    // An inherited property is not the object's own.
+    const inherited = Object.create({ nickname: "Bo" });
+    Object.assign(inherited, samples.Stakeholders.items[0]);
+    expect(validator.checkObject(inherited)).not.toEqual([]);
+    const own = ocfValidator(schemas, { ownProperties: true });
+    expect(own.checkObject(inherited)).toEqual([]);
+  });
+
+  it("reads Ajv's errors at the value each is about, with the keyword that failed", () => {
+    const validate = ocfAjv([]).compile({
+      type: "object",
+      properties: { name: { type: "string" }, kind: { const: "A" } },
+      required: ["name"],
+      additionalProperties: false,
+    });
+    expect(validate({})).toBe(false);
+    expect(errorsOf(validate)).toEqual([
+      {
+        at: "/name",
+        keyword: "required",
+        message: "must have required property 'name'",
+      },
+    ]);
+    expect(validate({ name: "Bo", kind: "B" })).toBe(false);
+    expect(errorsOf(validate, "/items/3")).toEqual([
+      {
+        at: "/items/3/kind",
+        keyword: "const",
+        message: 'must be equal to constant: "A"',
+      },
+    ]);
+    expect(validate({ name: "Bo" })).toBe(true);
+    expect(errorsOf(validate)).toEqual([]);
   });
 
   describe("objectTypesWithoutSamples", () => {

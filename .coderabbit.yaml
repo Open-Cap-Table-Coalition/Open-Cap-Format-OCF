@@ -156,8 +156,9 @@ reviews:
           `.schema.json`. Folder names are lower case. Property names are lower case words
           joined by underscores.
         - Every schema states `$schema`, `$id`, `title` and `description`.
-        - A new `format` must be supplied by `ajv-formats` or registered in both
-          validators, utils/validate.mjs and packages/cli. Otherwise nothing enforces it.
+        - A new `format` must be supplied by `ajv-formats` or registered in `ocfAjv`
+          (utils/schema-utils/OcfValidator.ts), which the validator and the CLI both
+          use. Otherwise nothing enforces it.
 
         Backward compatibility. /schema/files and /schema/objects are the public API. A
         change that makes a previously valid file or object fail validation is breaking,
@@ -340,11 +341,13 @@ reviews:
       instructions: |
         This is the OCF authoring CLI, published as @open-captable/cli. It has its own
         package.json and lockfile, and its tests run with `npm test` in this folder.
-        - It is a second validator. Like `ocfAjv` in utils/schema-utils/OcfValidator.ts,
-          which utils/validate.mjs uses, it registers `ajv-formats` and the `x-ocf-*`
-          keywords. The keywords come from `ANNOTATION_KEYWORDS` in
-          utils/schema-utils/SchemaComposer.ts, the one list both read. Flag a keyword
-          defined in the CLI alone.
+        - It validates with utils/schema-utils/OcfValidator.ts, which utils/validate.mjs
+          uses too: `ocfValidator` checks a file or a record, `ocfAjv` builds every Ajv
+          instance, and `errorsOf` reads every validation error. Flag an Ajv instance, a
+          format, a keyword or an error format defined in the CLI alone.
+        - Its tsconfig.json compiles the files it shares from utils/schema-utils into
+          build/. A shared file that imports a package resolves it from this folder's
+          node_modules, through `paths`: the CLI is built without the root install.
         - It ships as a packed tarball that scripts/smoke-pack.sh tests. A new runtime
           file must be included in the package.
         - A version bump changes package.json and package-lock.json together.
