@@ -214,7 +214,9 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
       refsOf(doc).map(({ ref }) => ref)
     );
     referencedBy.set(doc, targets);
-    pending.push(...targets);
+    // One at a time: a call takes only so many arguments, and a schema may
+    // hold more references than that.
+    for (const target of targets) pending.push(target);
   }
   for (const doc of docs) {
     // The shortest way back to `doc`, breadth first.
@@ -1023,7 +1025,7 @@ export function checkSchemaConventions(schemas: RawSchemaJson[]): string[] {
     docs: all,
     resolve: (ref) => byId.get(ref),
   });
-  violations.push(...unnamed);
+  for (const each of unnamed) violations.push(each);
   const docs = [...byPath.values()];
   const report = (path: string, at: string, message: string) =>
     violations.push(`${at ? `${path}#${at}` : path}: ${message}`);

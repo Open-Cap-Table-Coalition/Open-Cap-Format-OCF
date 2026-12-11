@@ -282,6 +282,80 @@ describe("readExtensionSchema", () => {
     );
   });
 
+  it("holds a record to a type it declares, and to a string id it requires", () => {
+    const payload = (Hold: Schema, definitions: Schema = {}) => ({
+      type: "object",
+      properties: { holds: { type: "array", items: ref("Hold") } },
+      additionalProperties: false,
+      definitions: { Hold, ...definitions },
+    });
+    const changed = (change: (hold: Schema) => void) => {
+      const hold = record("TX_HOLD");
+      change(hold);
+      return hold;
+    };
+    // The type is declared on the record itself, with a const.
+    for (const object_type of [
+      { type: "string" },
+      { $ref: main_schema_base + "enums/ObjectType.schema.json" },
+    ])
+      rejects(
+        payload(changed((hold) => (hold.properties.object_type = object_type))),
+        /#\/definitions\/Hold\/properties\/object_type: declare a record's object_type with a string const/
+      );
+    // References point to an id, so a record has one, and it is a string.
+    for (const change of [
+      (hold: Schema) => (hold.required = ["object_type"]),
+      (hold: Schema) => (hold.required = ["id"]),
+      (hold: Schema) => (hold.properties.id = { type: "integer" }),
+      (hold: Schema) => delete hold.properties.id,
+      (hold: Schema) => (hold.properties.id = ref("Kind")),
+    ])
+      rejects(
+        payload(changed(change), { Kind: { type: "string", enum: ["A"] } }),
+        /#\/definitions\/Hold: a record declares a string id, and requires id and object_type/
+      );
+    // An id may reference a string type, as any property may.
+    expect(
+      read(
+        payload(
+          changed((hold) => (hold.properties.id = ref("HoldId"))),
+          { HoldId: { type: "string", pattern: "^h" } }
+        )
+      ).violations
+    ).toEqual([]);
+    // A record built on OCF's Object inherits its id and what it requires.
+    const inherited = read(
+      payload({
+        type: "object",
+        allOf: [
+          { $ref: main_schema_base + "primitives/objects/Object.schema.json" },
+        ],
+        properties: {
+          id: {},
+          comments: {},
+          object_type: { const: "TX_HOLD" },
+        },
+        additionalProperties: false,
+      })
+    );
+    expect(inherited.violations).toEqual([]);
+    expect([...inherited.names]).toEqual(["TX_HOLD"]);
+  });
+
+  // A registry's schema is any JSON at all, however large.
+  it("reads a schema with more references than a call takes arguments", () => {
+    const properties: Schema = {};
+    for (let i = 0; i < 200_000; i++) properties[`p${i}`] = ref("Kind");
+    const found = read({
+      type: "object",
+      properties,
+      additionalProperties: false,
+      definitions: { Kind: { type: "string", enum: ["A"] } },
+    });
+    expect(found.violations).toEqual([]);
+  });
+
   // Graduation lets a profile share a core name, from one OCF release on. The
   // registry entry and the package say whether it may, so the caller decides.
   it("lists a name the core schemas declare too, for the caller to judge", () => {
