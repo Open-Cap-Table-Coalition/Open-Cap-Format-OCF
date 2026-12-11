@@ -1787,6 +1787,71 @@ describe("checkSchemaSet", () => {
     );
   });
 
+  // An extension publishes one file. Its root and each of its definitions is
+  // a schema of the set, and is held to the same rules among the core schemas.
+  it("checks a bundle's root and its definitions as schemas of one file", () => {
+    const record: Schema = {
+      type: "object",
+      properties: { id: { type: "string" }, terms: ref(TERMS) },
+      required: ["id"],
+      additionalProperties: false,
+    };
+    const root = headed({
+      $id: EXTENSION,
+      type: "object",
+      properties: {
+        things: { type: "array", items: { $ref: "#/definitions/Thing" } },
+      },
+      additionalProperties: false,
+      definitions: { Thing: record },
+    });
+    const violations = (bundled: boolean) => {
+      const file = { name: EXTENSION, primitive: false };
+      const docs: SchemaDoc[] = [
+        { ...file, at: "", node: root, bundle: bundled ? "root" : undefined },
+        {
+          ...file,
+          at: "/definitions/Thing",
+          node: record,
+          bundle: bundled ? "definition" : undefined,
+        },
+      ];
+      const context: SchemaDoc[] = (baseline() as Schema[]).map((node) => ({
+        name: node.$id,
+        at: "",
+        node,
+        primitive: node.$id.startsWith(id("primitives/")),
+      }));
+      const byId = new Map(context.map((each) => [each.name, each]));
+      return checkSchemaSet({
+        docs,
+        context,
+        resolve: (ref) =>
+          ref === "#/definitions/Thing" ? docs[1] : byId.get(ref),
+      }).violations;
+    };
+    // A property never holds a dispatcher, in a definition as in a file.
+    one(
+      violations(true),
+      `${EXTENSION}#/definitions/Thing/properties/terms: ${id(
+        TERMS
+      )} is a version dispatcher`
+    );
+    record.properties.terms = ref(TERMS_V1);
+    one(
+      violations(true),
+      `${EXTENSION}#/definitions/Thing/properties/terms: ${id(
+        TERMS_V1
+      )} is a version of ${id(TERMS)}; reference the dispatcher`
+    );
+    delete record.properties.terms;
+    expect(violations(true)).toEqual([]);
+    // Outside a bundle, a file holds one schema.
+    expect(violations(false).join("\n")).toContain(
+      `${EXTENSION}#/definitions: `
+    );
+  });
+
   // The schemas around the set are checked on their own.
   it("reports nothing that involves only the schemas around it", () => {
     const core: Schema[] = [
