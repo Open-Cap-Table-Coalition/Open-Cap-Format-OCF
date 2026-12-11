@@ -839,10 +839,13 @@ and adds no constraint of its own, so a schema accepts the same data with or wit
 `title`, `description` and `$comment` are annotations too, but Ajv knows them. These two it does
 not, and in strict mode, its default, it refuses a schema that uses an unknown keyword:
 `strict mode: unknown keyword: "x-ocf-stability"`. `ANNOTATION_KEYWORDS` in
-`utils/schema-utils/SchemaComposer.ts` lists both, each with the check its value must pass. `ocfAjv`
+`utils/schema-utils/SchemaComposer.ts` lists both, each with the kind of value Ajv accepts. `ocfAjv`
 in `utils/schema-utils/OcfValidator.ts`, which `utils/validate.mjs` uses, and the CLI register that
-list, so the two validators accept the same keywords and both reject a bad value, such as
-`"x-ocf-stability": "shaky"`, when the schema is compiled.
+list, so the two validators accept the same keywords and both reject a value of the wrong kind, such
+as `"x-ocf-stability": "shaky"` or `"x-ocf-version-dispatcher": "yes"`, when the schema is compiled.
+Ajv checks only that the marker is a boolean. That it is `true` is the rule of the
+[version dispatcher](#version-dispatcher) pattern, which the approved-patterns check applies. That
+check runs in the repository's validator and not in the CLI.
 
 Another tool that compiles OCF schemas with Ajv registers them too.
 `ajv.addKeyword("x-ocf-stability")` and `ajv.addKeyword("x-ocf-version-dispatcher")` are enough to
