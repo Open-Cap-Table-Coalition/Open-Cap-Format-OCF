@@ -208,11 +208,18 @@ async function verifyExtensions(
   // Core object types, then those of each included extension.
   const coreTypes = new Set(schemas.objectTypes);
   const owners = new Map();
+  // How each extension type name is looked up: as a type of its extension, or
+  // as the core type it was promoted to.
   const extensionKeys = new Map();
   function referenceKey(type, id) {
     const key = extensionKeys.get(type);
-    return key ? JSON.stringify([...key, id]) : schemas.referenceKey(type, id);
+    if (!key) return schemas.referenceKey(type, id);
+    return key.core
+      ? schemas.referenceKey(key.core, id)
+      : JSON.stringify(["extension", key.id, key.name, id]);
   }
+  // The declared extensions each one requires.
+  const requires = new Map();
   const index = await load("registry.json");
   // The registry publishes the schema of its index beside it. The index is
   // checked against it before anything is read from the index.
@@ -264,6 +271,10 @@ async function verifyExtensions(
       if (!other || !satisfies(other.version, needed.version))
         throw new Error(name + " requires " + needed.id + " " + needed.version);
     }
+    requires.set(
+      id,
+      (row.requires_profiles ?? []).map((needed) => needed.id)
+    );
     // Normalize the schema path against a registry URL to catch escapes.
     const base = registryAt("main");
     const url = new URL(row.schema, base).href;
@@ -271,23 +282,52 @@ async function verifyExtensions(
       throw new Error("Extension schema outside the registry: " + row.schema);
     const schema = await load(url.slice(base.length));
     const records = schemas.extensionRecords(schema);
+    // A graduation pointer names the types its OCF release promoted. From
+    // that release on, each is one type with the core type of that name
+    // (OCIP-0001 §5, §9). A pointer that names none promoted fields only.
     const graduation = row.superseded_by;
-    const graduated =
+    const promoted = new Set(
       graduation?.ocf &&
       semver.valid(release(graduation.version)) &&
-      semver.gte(release(manifest.ocf_version), release(graduation.version));
+      semver.gte(release(manifest.ocf_version), release(graduation.version))
+        ? graduation.object_types
+        : []
+    );
     for (const type of records.names) {
-      if (owners.has(type) || (coreTypes.has(type) && !graduated))
+      if (owners.has(type) || (coreTypes.has(type) && !promoted.has(type)))
         throw new Error(name + " redefines object type " + type);
       owners.set(type, id);
-      if (!coreTypes.has(type))
-        extensionKeys.set(type, [
-          "extension",
-          id,
-          records.aliases.get(type) ?? type,
-        ]);
+      if (coreTypes.has(type)) continue;
+      // The names of a renamed record identify the same records. If one of
+      // them is a promoted core type, they are all that type.
+      const current = records.aliases.get(type) ?? type;
+      const core = [...records.names].find(
+        (other) =>
+          coreTypes.has(other) &&
+          (records.aliases.get(other) ?? other) === current
+      );
+      extensionKeys.set(type, core ? { core } : { id, name: current });
     }
     loaded.push({ files, schema, records, row });
+  }
+  // A dependency that leads back to the extension that declared it never
+  // resolves (OCIP-0001 §10).
+  for (const start of requires.keys()) {
+    const path = [start];
+    const visit = (id) => {
+      for (const next of requires.get(id) ?? []) {
+        if (next === start)
+          throw new Error(
+            "Circular requires_profiles dependency: " +
+              [...path, start].join(" → ")
+          );
+        if (path.includes(next)) continue;
+        path.push(next);
+        visit(next);
+        path.pop();
+      }
+    };
+    visit(start);
   }
   // References in an extension file may name core objects and the objects of
   // any included extension, so every file is read before references are checked.

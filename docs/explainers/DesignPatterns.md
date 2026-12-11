@@ -578,7 +578,8 @@ On an `ObjectReference`, `object_type` names the type of the object that `object
 
 An extension's schema follows the same patterns as `/schema`, so a record means the same thing
 wherever it is defined and every tool reads it the same way. `ocf validate --include-extensions`
-checks each registered extension schema against this list before it reads any data.
+checks the schema of each extension a package declares against this list, before it reads any of the
+package's extension files.
 [OCIP-0001](https://github.com/Open-Cap-Table-Coalition/OCF-Extensions-DRAFT/blob/main/OCIP/proposals/0001-ocf-extension-architecture.md)
 governs extensions; this section covers only how their schemas are written.
 

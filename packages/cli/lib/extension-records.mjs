@@ -26,7 +26,12 @@ export function extensionRecords(schema, core, base) {
     try {
       const url = new URL(schema.$id, root);
       if (url.hash) badId = true;
-      else root = url.href;
+      else {
+        // An $id may end in "#", as draft-07's own does. It names the same
+        // schema, and a record's location is a fragment added to this.
+        url.hash = "";
+        root = url.href;
+      }
     } catch {
       badId = true;
     }
@@ -63,13 +68,21 @@ export function extensionRecords(schema, core, base) {
             ? { ...core[ref], enum: [...core[ref].enum, ...own] }
             : core[ref],
         primitive: ref.startsWith(base + "primitives/"),
-        version: /\/versions\/[^/]+\.v\d+\.schema\.json$/.test(ref),
         core: true,
       });
     return external.get(ref);
   }
 
-  const { violations, uses, refs: held } = checkSchemaSet({ docs, resolve });
+  // The core dispatchers say which core schemas are versions, so a reference
+  // to one is reported as it is in /schema.
+  const context = Object.keys(core)
+    .filter((id) => schemaKind(core[id]) === "version-dispatcher")
+    .map(resolve);
+  const {
+    violations,
+    uses,
+    refs: held,
+  } = checkSchemaSet({ docs, context, resolve });
   const report = (doc, at, message) =>
     violations.push(locate(doc, at) + ": " + message);
   if (badId)
@@ -109,6 +122,12 @@ export function extensionRecords(schema, core, base) {
     seen.add(doc);
     return [doc, ...refs(doc.node.allOf).flatMap((p) => parts(p, seen))];
   }
+  // An id is a string: declared so, or a reference to a string type.
+  const isString = (property) =>
+    isNode(property) &&
+    (property.type === "string" ||
+      (typeof property.$ref === "string" &&
+        schemaKind(resolve(property.$ref)?.node) === "string-type"));
   for (const doc of docs) {
     if (kind(doc) !== "object" || !isNode(doc.node.properties)) continue;
     if (!Object.hasOwn(doc.node.properties, "object_type")) continue;
@@ -130,9 +149,7 @@ export function extensionRecords(schema, core, base) {
       );
     const chain = parts(doc);
     const required = new Set(chain.flatMap(({ node }) => node.required ?? []));
-    const stringId = chain.some(
-      ({ node }) => node.properties?.id?.type === "string"
-    );
+    const stringId = chain.some(({ node }) => isString(node.properties?.id));
     if (!stringId || !required.has("id") || !required.has("object_type"))
       report(
         doc,

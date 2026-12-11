@@ -44,8 +44,6 @@ export interface SchemaDoc {
   primitive: boolean;
   /** Set when the schema is the root of a bundle, or one of its definitions. */
   bundle?: "root" | "definition";
-  /** Set when a dispatcher outside the set lists the schema as a version. */
-  version?: boolean;
 }
 export interface SchemaSet {
   /** The schemas to check. */
@@ -394,15 +392,7 @@ export function checkSchemaSet(set: SchemaSet): SchemaSetReport {
         )} is a version dispatcher, which versions a record; list it in the items of an array of records, alone or in a union`
       );
     const dispatchers = listedBy.get(target) ?? [];
-    if (target.version)
-      report(
-        doc,
-        at,
-        `${locate(
-          target
-        )} is a version; reference its dispatcher, which stays in place as versions are added and withdrawn`
-      );
-    else if (dispatchers.length && !(lists && dispatchers.includes(doc)))
+    if (dispatchers.length && !(lists && dispatchers.includes(doc)))
       report(
         doc,
         at,

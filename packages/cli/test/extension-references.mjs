@@ -432,11 +432,57 @@ test("a record declares its type with a const, an id, and an enum only for a ren
     (hold) => (hold.required = ["object_type"]),
     (hold) => (hold.properties.id = { type: "integer" }),
     (hold) => delete hold.properties.id,
+    // An id that references a schema references a string type.
+    (hold, root) => {
+      root.definitions.Kind = { type: "string", enum: ["A", "B"] };
+      hold.properties.id = ref("Kind");
+    },
+    (hold) =>
+      (hold.properties.id = {
+        $ref: main_schema_base + "types/Monetary.schema.json",
+      }),
   ])
     await assert.rejects(
       check(change),
       at("", "a record declares a string id")
     );
+  // A string type is a schema of its own here, as it is in /schema.
+  assert.deepEqual(
+    await check((hold, root) => {
+      root.definitions.HoldId = { type: "string", pattern: "^h" };
+      hold.properties.id = {
+        description: "Starts with h.",
+        ...ref("HoldId"),
+      };
+    }),
+    []
+  );
+});
+
+test("a schema $id may end in an empty fragment", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const payload = (object_id) => ({
+    date: "2024-01-01",
+    holds: [hold],
+    about: { object_type: hold.object_type, object_id },
+  });
+  // draft-07's own $id ends in "#", and many schemas copy the habit.
+  schema.$id += "#";
+  await writeFile(path, JSON.stringify(schema));
+  await extend(out, { payload: payload(hold.id) });
+  assert.deepEqual(await checkRegistry(out, dir), []);
+  await extend(out, { payload: payload("h2") });
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /references missing object TX_EXAMPLE_HOLD:h2/
+  );
+  schema.$id += "/definitions/Hold";
+  await writeFile(path, JSON.stringify(schema));
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /#\/\$id: an \$id is a URL without a fragment/
+  );
 });
 
 // Extension schemas follow the approved patterns of DesignPatterns.md.
@@ -834,32 +880,86 @@ test("a registered extension absent from the manifest supplies no targets", asyn
   );
 });
 
-test("a graduated profile shares the core type's ID namespace from the graduation release", async (t) => {
+test("a graduated profile shares the ID namespace of the core types it promoted, from the graduation release", async (t) => {
   const out = await exported(t, current);
   const { dir } = await registryWithHolds(t, { type: "STAKEHOLDER" });
   const file = join(dir, "registry.json");
   const registry = JSON.parse(await readFile(file));
   const row = registry.profiles[0];
   row.status = "superseded";
-  row.superseded_by = { ocf: true, version: "9.0.0" };
-  await writeFile(file, JSON.stringify(registry));
+  const graduate = (version, object_types) => {
+    row.superseded_by = { ocf: true, version, object_types };
+    return writeFile(file, JSON.stringify(registry));
+  };
   const payload = (id) => ({
     date: "2024-01-01",
     holds: [{ object_type: "STAKEHOLDER", id }],
     about: { object_type: "STAKEHOLDER", object_id: id },
   });
   await extend(out, { payload: payload("p2") });
-  await assert.rejects(
-    checkRegistry(out, dir),
-    /redefines object type STAKEHOLDER/
-  );
-  row.superseded_by.version = "1.2.0";
-  await writeFile(file, JSON.stringify(registry));
+  const redefines = /redefines object type STAKEHOLDER/;
+  // Before the graduation release the core type is not the profile's.
+  await graduate("9.0.0", ["STAKEHOLDER"]);
+  await assert.rejects(checkRegistry(out, dir), redefines);
+  // Only the types the graduation pointer names were promoted (OCIP-0001 §5,
+  // §9). A pointer that names none, or another, promoted fields only.
+  for (const object_types of [undefined, [], ["STOCK_CLASS"]]) {
+    await graduate("1.2.0", object_types);
+    await assert.rejects(checkRegistry(out, dir), redefines);
+  }
+  await graduate("1.2.0", ["STAKEHOLDER"]);
   assert.match((await checkRegistry(out, dir))[0], /superseded/);
   await extend(out, { payload: payload("p1") });
   await assert.rejects(
     checkRegistry(out, dir),
     /duplicate object STAKEHOLDER:p1/
+  );
+});
+
+test("a graduated record keeps one identity under its old name and its core name", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const old = "TX_OLD_STAKEHOLDER";
+  schema.definitions = {
+    Hold: {
+      ...record("STAKEHOLDER"),
+      properties: {
+        object_type: { enum: ["STAKEHOLDER", old] },
+        id: { type: "string" },
+      },
+    },
+    OldHold: {
+      allOf: [ref("Hold")],
+      properties: { object_type: { const: old } },
+    },
+  };
+  await writeFile(path, JSON.stringify(schema));
+  const file = join(dir, "registry.json");
+  const registry = JSON.parse(await readFile(file));
+  Object.assign(registry.profiles[0], {
+    status: "superseded",
+    superseded_by: {
+      ocf: true,
+      version: "1.2.0",
+      object_types: ["STAKEHOLDER"],
+    },
+  });
+  await writeFile(file, JSON.stringify(registry));
+  const payload = (id, stored, referenced) => ({
+    date: "2024-01-01",
+    holds: [{ object_type: stored, id }],
+    about: { object_type: referenced, object_id: id },
+  });
+  // Stored under the old name, and found by the core name and by its own.
+  for (const referenced of ["STAKEHOLDER", old]) {
+    await extend(out, { payload: payload("p2", old, referenced) });
+    assert.match((await checkRegistry(out, dir))[0], /superseded/);
+  }
+  // p1 is a stakeholder of the core file: the old name is the same type.
+  await extend(out, { payload: payload("p1", old, old) });
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /duplicate object TX_OLD_STAKEHOLDER:p1/
   );
 });
 
@@ -962,7 +1062,7 @@ test("a payload schema is an object schema, or a dispatcher over one of its reco
         Hold: record("TX_HOLD"),
       },
     },
-    /#\/definitions\/Outer\/anyOf\/0: .*#\/definitions\/Inner is another version dispatcher/
+    /#\/definitions\/Outer\/anyOf\/0: .*#\/definitions\/Inner is not a record; a version is an object schema/
   );
 });
 
@@ -1015,7 +1115,7 @@ test("the reader rejects what it would otherwise misread", () => {
         },
       }
     ),
-    /#\/definitions\/Hold\/properties\/terms: .*VestingTerms\.v1\.schema\.json is a version; reference its dispatcher/
+    /#\/definitions\/Hold\/properties\/terms: .*VestingTerms\.v1\.schema\.json is a version of .*objects\/VestingTerms\.schema\.json; reference the dispatcher/
   );
   // A core object is pointed to, never held.
   rejects(

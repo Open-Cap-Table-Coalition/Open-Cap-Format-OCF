@@ -80,6 +80,7 @@ with a warning on stderr. Entries with status `vendor` validate without a warnin
 option requires `--include-extensions`. The package's `ocf_version` must satisfy the entry's
 `min_ocf_version` and `requires_ocf`, and the manifest must declare every profile in
 `requires_profiles`; these compare release numbers only, so `1.2.1-alpha+main` satisfies `>=1.2.1`.
+The declared extensions' `requires_profiles` must not lead back to the extension that lists them.
 Each listed extension file must satisfy its registered schema. Rules defined only in a profile's
 specification, such as lifecycle rules, require separate validation.
 
@@ -110,9 +111,10 @@ Does not require or check:
 
 An extension's schema follows OCF's
 [approved patterns](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/docs/explainers/DesignPatterns.md#approved-patterns),
-the same closed list that core schemas follow. Before it reads any data, the CLI checks each
-registered schema against that list. It reports every violation with the schema location and what to
-write instead:
+the same closed list that core schemas follow. The CLI checks the manifest and the core files first.
+Then, before it reads any extension file, it checks the schema of each extension the manifest
+declares against that list. It reports every violation with the schema location and what to write
+instead:
 
 ```text
 https://example.org/profiles/ocf.example/1.0.0/schema.json#/definitions/Hold/if: OCF schemas do not use if/then/else; state a conditional requirement as a rule (DesignPatterns.md, Approved Patterns)
@@ -156,8 +158,10 @@ every other schema:
     property names. `required`, rules and `dependencies` name only properties the schema lists.
 
 Every type name a schema declares is reserved, even if no record uses it. Type names must be
-distinct across included extensions and core, except when a profile has graduated to the selected
-core release under OCIP-0001 §5.
+distinct across included extensions and core. Graduation is the one exception (OCIP-0001 §5, §9): a
+type that a profile's registry entry lists in `superseded_by.object_types` is the core type of that
+name, from the OCF release the entry names. Its records share the core type's IDs, under any name
+the profile's schema gives the record. A core name the entry does not list is still an error.
 
 ## Select schemas
 
