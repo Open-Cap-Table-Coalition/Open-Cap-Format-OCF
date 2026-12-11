@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { verifyDirectory } from "../lib/export.mjs";
+import { catalog, localSchemas } from "../lib/schema.mjs";
 import { run } from "./support/cli.mjs";
 import { main_schema_base } from "../build/RefRebase.js";
 import { extend, filepath } from "./support/extend.mjs";
@@ -135,6 +136,35 @@ test("references accept the object types of included extensions, in extension fi
   assert.throws(
     () => schemas.validate(document("TX_EXAMPLE_HOLD"), "document"),
     /related_objects\/0\/object_type must be equal to one of the allowed/
+  );
+});
+
+test("extension type names are accepted whatever file the schema source keeps ObjectType in", async (t) => {
+  // A schema is known by its $id. One stored under another file name is the
+  // same schema.
+  const renamed = Object.fromEntries(
+    Object.entries(await localSchemas(current[1])).map(([path, schema]) => [
+      path === "enums/ObjectType.schema.json"
+        ? "enums/ObjectTypes.schema.json"
+        : path,
+      schema,
+    ])
+  );
+  const out = await exported(t, current);
+  const { dir } = await registryWithHolds(t, {});
+  await extend(out, {
+    payload: {
+      date: "2024-01-01",
+      holds: [hold],
+      about: { object_type: hold.object_type, object_id: hold.id },
+    },
+  });
+  assert.deepEqual(
+    await verifyDirectory(out, catalog(renamed), {
+      includeExtensions: true,
+      registryDir: dir,
+    }),
+    []
   );
 });
 

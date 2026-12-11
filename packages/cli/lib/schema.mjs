@@ -14,6 +14,7 @@ import {
   ocfValidator,
 } from "../build/OcfValidator.js";
 import { rebaseRefs } from "../build/RefRebase.js";
+import { schemaPath } from "../build/SchemaIds.js";
 import { dereferenceSchema } from "../build/SchemaDereferencer.js";
 
 export async function localSchemas(root, prefix = "") {
@@ -137,18 +138,15 @@ export function catalog(schemas) {
     },
     // Only the compiler for extension payloads sees the package's extension names.
     compileExtension(schema, extensionTypes, records) {
-      const objectType = "enums/ObjectType.schema.json";
-      // A fresh compiler: different registries may reuse a profile $id.
-      const compiler = ocfAjv(
-        Object.values({
-          ...schemas,
-          [objectType]: {
-            ...schemas[objectType],
-            enum: [...types, ...extensionTypes],
-          },
-        }),
-        AJV
+      // The enum is found as the validator finds it, by its $id: a schema
+      // source may store it under any file name.
+      const widened = all.map((each) =>
+        schemaPath(each.$id) === "enums/ObjectType.schema.json"
+          ? { ...each, enum: [...types, ...extensionTypes] }
+          : each
       );
+      // A fresh compiler: different registries may reuse a profile $id.
+      const compiler = ocfAjv(widened, AJV);
       const rebased = rebaseExtension(schema);
       compiler.addSchema(rebased, records.root);
       const validate = compiler.getSchema(records.root);
