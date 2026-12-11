@@ -845,7 +845,7 @@ list, so the two validators accept the same keywords and both reject a value of 
 as `"x-ocf-stability": "shaky"` or `"x-ocf-version-dispatcher": "yes"`, when the schema is compiled.
 Ajv checks only that the marker is a boolean. That it is `true` is the rule of the
 [version dispatcher](#version-dispatcher) pattern, which the approved-patterns check applies. That
-check runs in the repository's validator and not in the CLI.
+check runs only in `validate-ocf-schema`, not in the CLI.
 
 Another tool that compiles OCF schemas with Ajv registers them too.
 `ajv.addKeyword("x-ocf-stability")` and `ajv.addKeyword("x-ocf-version-dispatcher")` are enough to
