@@ -333,6 +333,30 @@ describe("the validator over /samples", () => {
       ]);
   });
 
+  it("checks a file as the type a package lists it under", () => {
+    const file = sample("Stakeholders");
+    expect(validator.check(file, "OCF_STAKEHOLDERS_FILE")).toEqual([]);
+    // What it says it is, and everything else wrong with it as that type.
+    expect(
+      validator
+        .check(file, "OCF_STOCK_CLASSES_FILE")
+        .slice(0, 2)
+        .map(({ at, message }) => `${at}: ${message}`)
+    ).toEqual([
+      '/file_type: must be equal to constant: "OCF_STOCK_CLASSES_FILE"',
+      "/items/0: a valid STAKEHOLDER, which OCF_STOCK_CLASSES_FILE does not accept among its items",
+    ]);
+    delete file.items[0].name;
+    expect(validator.check(file, "OCF_STOCK_CLASSES_FILE")[1]).toEqual({
+      at: "/items/0/name",
+      keyword: "required",
+      message: "must have required property 'name'",
+    });
+    expect(validator.check(null, "OCF_STAKEHOLDERS_FILE")).toEqual([
+      { at: "", message: "an OCF file is a JSON object" },
+    ]);
+  });
+
   it("says which schema each object type's records are checked against", () => {
     expect(validator.objectTypes).toContain("STAKEHOLDER");
     expect(validator.objectSchemas.STAKEHOLDER).toBe(

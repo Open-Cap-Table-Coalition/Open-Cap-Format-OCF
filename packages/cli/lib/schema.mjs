@@ -110,28 +110,11 @@ export function catalog(schemas) {
       return version;
     },
     routes,
-    // Checks a file as the type it is listed or named as. A file that says
-    // it is another type is not that type's file, however valid.
+    // Checks a file as the type it is listed or named as.
     checkFile(expectedType, data, source) {
       if (!files.has(expectedType))
         throw new Error(source + " unknown file type " + expectedType);
-      const named =
-        data && typeof data === "object" && !Array.isArray(data)
-          ? data.file_type
-          : expectedType;
-      fail(
-        named === expectedType
-          ? validator.check(data)
-          : [
-              {
-                at: "/file_type",
-                keyword: "const",
-                message:
-                  "must be equal to constant: " + JSON.stringify(expectedType),
-              },
-            ],
-        source
-      );
+      fail(validator.check(data, expectedType), source);
     },
     objectTypes: types,
     // Identifies an object for reference lookups. A compatibility wrapper

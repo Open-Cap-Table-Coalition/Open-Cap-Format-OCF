@@ -47,7 +47,14 @@ export interface ExtensionSchema {
   violations: string[];
   /** The URI the schema is known by: its `$id`, without a fragment. */
   root: string;
-  /** Every object_type name the schema declares. Each is reserved. */
+  /**
+   * Every object_type name the schema declares. Each is reserved.
+   *
+   * A name the core schemas declare too is listed here, and is not a
+   * violation: whether a profile may share it depends on the graduation
+   * pointer of its registry entry and on the OCF release of the package
+   * (OCIP-0001 §5, §9), which the caller knows and this reader does not.
+   */
   names: Set<string>;
   /** Each name of a renamed record, with the record's current name. */
   aliases: Map<string, string>;
@@ -76,10 +83,12 @@ export function readExtensionSchema(
   let root = "https://extension.invalid/schema";
   let badId = false;
   const id = isNode(schema) ? schema.$id : undefined;
-  // (An $id that is not a string is reported with the root.)
+  // An $id is a URL of its own: one that only means something beside another
+  // URL names nothing here. (An $id that is not a string is reported with
+  // the root.)
   if (typeof id === "string")
     try {
-      const url = new URL(id, root);
+      const url = new URL(id);
       if (url.hash) badId = true;
       else {
         // An $id may end in "#", as draft-07's own does. It names the same
@@ -272,16 +281,23 @@ export function readExtensionSchema(
           uri: root + "#" + doc.at,
         });
       break;
-    case undefined:
-      // Reported above as not an approved kind of schema.
-      break;
     default:
-      report(
-        payload,
-        "",
-        "a payload schema is an object schema, or a version dispatcher over one record"
-      );
+    // Any other root is reported above: as not an approved kind of schema,
+    // or as a kind that is not a payload.
   }
+  // Version one record at a time. A version of a record in an array holds no
+  // arrays of records either: give those records a dispatcher of their own.
+  for (const doc of docs)
+    if (
+      doc !== payload &&
+      kind(doc) === "version-dispatcher" &&
+      versions(doc).some((version) => arrays(version).length)
+    )
+      report(
+        doc,
+        "",
+        "a version dispatcher versions one record, and a version holds no arrays of records; declare arrays of records in the payload's own properties, and version each record in its array's items"
+      );
 
   if (violations.length)
     return {
