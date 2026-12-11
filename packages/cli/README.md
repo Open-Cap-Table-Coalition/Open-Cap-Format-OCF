@@ -83,6 +83,62 @@ option requires `--include-extensions`. The package's `ocf_version` must satisfy
 Each listed extension file must satisfy its registered schema. Rules defined only in a profile's
 specification, such as lifecycle rules, require separate validation.
 
+With registry checks enabled, the CLI checks object references: any object with a string
+`object_type` and a string `object_id`.
+
+Requires:
+
+-   Each reference in an extension file matches a record in the package by type and ID: the issuer,
+    a core object, or a record of an included extension. Either name of a renamed core type matches,
+    so `TX_PLAN_SECURITY_ISSUANCE` finds a record stored as `TX_EQUITY_COMPENSATION_ISSUANCE`.
+
+Prohibits:
+
+-   In an extension, a reference to a type that is neither core nor declared by an included
+    extension.
+-   In a core file, a reference to an extension type.
+
+Does not require or check:
+
+-   That an extension contains references, or that its references point to core objects.
+-   Plain ID fields, such as `"stakeholder_id": "s1"`.
+-   Whether references in core files point to existing records.
+
+### Extension schemas
+
+An extension's schema follows OCF's
+[approved patterns](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/docs/explainers/DesignPatterns.md#approved-patterns),
+the same closed list that core schemas follow. The CLI checks the manifest and the core files first.
+Then, before it reads any extension file, it checks the schema of each extension the manifest
+declares against that list. It reports every violation with the schema location and what to write
+instead:
+
+```text
+https://example.org/profiles/ocf.example/1.0.0/schema.json#/definitions/Hold/if: OCF schemas do not use if/then/else; state a conditional requirement as a rule (DesignPatterns.md, Approved Patterns)
+https://example.org/profiles/ocf.example/1.0.0/schema.json#/properties/holds/items: array items are a $ref, a union of $refs, or { "type": "string" }; define an object as its own schema and reference it with $ref
+```
+
+An extension schema is one file. Its root describes the payload, and `definitions` at the root holds
+every other schema.
+[Extension Schemas](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/docs/explainers/DesignPatterns.md#extension-schemas)
+in the design patterns says how to write one: how to define a record or an enum, build on a core
+schema, rename or version a record, and require a field only for some values. The CLI reads three
+things from it:
+
+-   **Records.** A record is an object schema that declares `object_type` with a string `const`, or
+    with the `enum` of a rename. It requires `id` and `object_type`, and its `id` is a string:
+    declared so, a reference to a string type, or inherited from the core `Object` primitive. A
+    record has no `object_id` property: that belongs to a reference.
+-   **Where records sit.** A referenceable record is the payload root, or an item of an array in the
+    payload's own `properties`. The array's `items` is a `$ref` to the record or to its version
+    dispatcher, or a `oneOf` or `anyOf` of such `$ref`s. A record nested anywhere else is not found
+    by references. Either name of a renamed record identifies the same records.
+-   **References.** A reference is a `$ref` to the core `ObjectReference`. A narrowed reference
+    names the one type it may point to.
+
+Every type name a schema declares is reserved, even if no record uses it. Type names must be
+distinct across included extensions and core.
+
 ## Select schemas
 
 ```sh
