@@ -333,6 +333,20 @@ describe("the validator over /samples", () => {
       ]);
   });
 
+  it("says which schema each object type's records are checked against", () => {
+    expect(validator.objectTypes).toContain("STAKEHOLDER");
+    expect(validator.objectSchemas.STAKEHOLDER).toBe(
+      main_schema_base + "objects/Stakeholder.schema.json"
+    );
+    // A versioned record is checked against its dispatcher.
+    expect(validator.objectSchemas.VESTING_TERMS).toBe(
+      main_schema_base + "objects/VestingTerms.schema.json"
+    );
+    expect(Object.keys(validator.objectSchemas).sort()).toEqual(
+      [...validator.objectTypes].sort()
+    );
+  });
+
   it("reads each file type's schema in one place", () => {
     const files = fileSchemasOf(schemas);
     expect([...files.keys()].sort()).toEqual(validator.fileTypes.sort());
