@@ -601,6 +601,7 @@ table names a keyword and the check its value must pass.
 | Another keyword on one kind of property, such as a constraint on an integer | The table for that kind in `property()`                                                                      | That property's section                                                         |
 | Another annotation, on every property and at the root of every schema       | `NOTES`                                                                                                      | [Properties](#properties), and each section under [Schema Kinds](#schema-kinds) |
 | Another keyword at the root of every schema, and nowhere else               | `HEADER`                                                                                                     | Each section under [Schema Kinds](#schema-kinds)                                |
+| Another keyword of OCF's own, such as `x-ocf-stability`                     | `ANNOTATION_KEYWORDS` in `utils/schema-utils/SchemaComposer.ts`, and the table where it may appear           | [Annotation Keywords](#annotation-keywords)                                     |
 | Another keyword at the root of one kind of schema                           | The table for that kind: `object()`, `wrapper()`, `dispatcher()`, or the enum or string type in `schemaAt()` | That kind's section                                                             |
 | Another keyword in a [rule](#rule) branch                                   | The table in `ruleBranch()`                                                                                  | [Rule](#rule)                                                                   |
 | Another kind of schema in a folder of `/schema`                             | `FOLDER_KINDS` in `utils/schema-utils/SchemaConventions.ts`                                                  | The folder table under [Schema Kinds](#schema-kinds)                            |
@@ -824,6 +825,34 @@ it, as for [a new pattern](#adding-a-pattern). Approving it means allowing the k
 (`FOLDER_KINDS`), allowing the version kind and the place it is referenced (both in
 `utils/schema-utils/SchemaConventions.ts`), saying how an inherited property that holds one is
 narrowed, and adding a schema in `/schema` that uses it.
+
+## Annotation Keywords
+
+OCF adds two keywords of its own to JSON Schema. Both start with `x-ocf-`. Each describes a schema
+and adds no constraint of its own, so a schema accepts the same data with or without them.
+
+| Keyword                    | Value                                                            | Meaning                                                                         |
+| -------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `x-ocf-stability`          | `stable`, `beta`, `alpha`, `planned_deprecation` or `deprecated` | How final a schema is. See [Stability Flags](#stability-flags-x-ocf-stability). |
+| `x-ocf-version-dispatcher` | `true`                                                           | Marks a [version dispatcher](#version-dispatcher).                              |
+
+`title`, `description` and `$comment` are annotations too, but Ajv knows them. These two it does
+not, and in strict mode, its default, it refuses a schema that uses an unknown keyword:
+`strict mode: unknown keyword: "x-ocf-stability"`. `ANNOTATION_KEYWORDS` in
+`utils/schema-utils/SchemaComposer.ts` lists both, each with the check its value must pass. `ocfAjv`
+in `utils/schema-utils/OcfValidator.ts`, which `utils/validate.mjs` uses, and the CLI register that
+list, so the two validators accept the same keywords and both reject a bad value, such as
+`"x-ocf-stability": "shaky"`, when the schema is compiled.
+
+Another tool that compiles OCF schemas with Ajv registers them too.
+`ajv.addKeyword("x-ocf-stability")` and `ajv.addKeyword("x-ocf-version-dispatcher")` are enough to
+get past the error, though a keyword registered by name alone has its value left unchecked.
+
+A new keyword of this kind is a new pattern:
+[raise it with the Technical Working Group](#adding-a-pattern), allow it in the checker as
+[Allowing Something New in an Existing Pattern](#allowing-something-new-in-an-existing-pattern)
+describes, and add its definition to `ANNOTATION_KEYWORDS`. Without that last step the checker
+accepts the keyword and the validator reports each schema that uses it as one that does not compile.
 
 ## Stability Flags (`x-ocf-stability`)
 
