@@ -991,4 +991,23 @@ test("a graduated record keeps one identity under its old name and its core name
     checkRegistry(out, dir),
     /duplicate object TX_OLD_STAKEHOLDER:p1/
   );
+
+  // One record cannot be two core types, even if both were promoted: its
+  // records would have two identities.
+  const two = structuredClone(schema);
+  two.definitions.Hold.properties.object_type = {
+    enum: ["STAKEHOLDER", "STOCK_CLASS"],
+  };
+  two.definitions.OldHold.properties.object_type = { const: "STOCK_CLASS" };
+  await writeFile(path, JSON.stringify(two));
+  registry.profiles[0].superseded_by.object_types = [
+    "STAKEHOLDER",
+    "STOCK_CLASS",
+  ];
+  await writeFile(file, JSON.stringify(registry));
+  await extend(out, { payload: payload("p2", "STOCK_CLASS", "STAKEHOLDER") });
+  await assert.rejects(checkRegistry(out, dir), {
+    message:
+      "ocf.example 1.0.0 gives one record the names of different core object types: STAKEHOLDER, STOCK_CLASS",
+  });
 });

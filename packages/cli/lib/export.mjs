@@ -297,16 +297,26 @@ async function verifyExtensions(
       if (owners.has(type) || (coreTypes.has(type) && !promoted.has(type)))
         throw new Error(name + " redefines object type " + type);
       owners.set(type, id);
-      if (coreTypes.has(type)) continue;
       // The names of a renamed record identify the same records. If one of
-      // them is a promoted core type, they are all that type.
+      // them is a promoted core type, they are all that type, so they cannot
+      // be the names of two.
       const current = records.aliases.get(type) ?? type;
-      const core = [...records.names].find(
+      const cores = [...records.names].filter(
         (other) =>
           coreTypes.has(other) &&
           (records.aliases.get(other) ?? other) === current
       );
-      extensionKeys.set(type, core ? { core } : { id, name: current });
+      if (new Set(cores.map((core) => schemas.referenceKey(core, ""))).size > 1)
+        throw new Error(
+          name +
+            " gives one record the names of different core object types: " +
+            cores.join(", ")
+        );
+      if (!coreTypes.has(type))
+        extensionKeys.set(
+          type,
+          cores.length ? { core: cores[0] } : { id, name: current }
+        );
     }
     loaded.push({ files, schema, records, row });
   }
