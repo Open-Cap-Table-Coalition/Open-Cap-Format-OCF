@@ -1,15 +1,21 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "esModuleInterop": true,
     "outDir": "build",
     "types": [],
     "strict": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": {
+      "ajv": ["./node_modules/ajv"],
+      "ajv-formats": ["./node_modules/ajv-formats"]
+    }
   },
   "files": [
     "../../utils/schema-utils/ObjectTypeSchemaMap.ts",
+    "../../utils/schema-utils/OcfValidator.ts",
     "../../utils/schema-utils/RefRebase.ts",
     "../../utils/schema-utils/SchemaDereferencer.ts"
   ]
