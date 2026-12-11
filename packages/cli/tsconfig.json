@@ -9,9 +9,9 @@
     "skipLibCheck": true
   },
   "files": [
+    "../../utils/schema-utils/ExtensionSchema.ts",
     "../../utils/schema-utils/ObjectTypeSchemaMap.ts",
     "../../utils/schema-utils/RefRebase.ts",
-    "../../utils/schema-utils/SchemaConventions.ts",
     "../../utils/schema-utils/SchemaDereferencer.ts"
   ]
 }

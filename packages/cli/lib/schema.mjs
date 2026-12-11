@@ -1,6 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { extensionRecords } from "./extension-records.mjs";
 import { remoteSchemas } from "./remote.mjs";
 import Ajv from "ajv";
 import addFormats from "ajv-formats";
@@ -9,6 +8,7 @@ import {
   buildSchemaRegistry,
   isBackwardsCompatibleWrapper,
 } from "../build/SchemaComposer.js";
+import { readExtensionSchema } from "../build/ExtensionSchema.js";
 import { buildObjectTypeSchemaMap } from "../build/ObjectTypeSchemaMap.js";
 import { rebaseRefs } from "../build/RefRebase.js";
 import { dereferenceSchema } from "../build/SchemaDereferencer.js";
@@ -144,8 +144,13 @@ export function catalog(schemas) {
         : schema?.$id ?? type;
       return JSON.stringify([schema ? "core" : "extension", kind, id]);
     },
+    // What an extension's schema declares. Refuses a schema that does not
+    // follow the approved patterns, naming every place it does not.
     extensionRecords(schema) {
-      return extensionRecords(rebaseExtension(schema), registry, base);
+      const records = readExtensionSchema(rebaseExtension(schema), registry);
+      if (records.violations.length)
+        throw new Error(records.violations.join("\n"));
+      return records;
     },
     // Only the compiler for extension payloads sees the package's extension names.
     compileExtension(schema, extensionTypes = [], records) {

@@ -677,8 +677,9 @@ validator, the documentation generator, the type generators and the CLI each hav
 
 A pattern that only an extension's schema may use goes in `BUNDLE_PATTERNS` instead, with its
 section under [Extension Schemas](#extension-schemas). No schema in `/schema` uses those, so add a
-test of the pattern to `SchemaPatterns.test.ts`, and of what the CLI reads from it to
-`packages/cli/test/extension-references.mjs`.
+test of the pattern to `SchemaPatterns.test.ts`, and of what a tool reads from it to
+`ExtensionSchema.test.ts`. `ExtensionSchema.ts` is the one reader of an extension's schema: the CLI
+uses it, and so can any tool that gates a registry.
 
 ### Allowing Something New in an Existing Pattern
 
