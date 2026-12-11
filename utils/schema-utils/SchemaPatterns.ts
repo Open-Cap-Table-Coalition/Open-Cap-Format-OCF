@@ -780,18 +780,29 @@ export function checkSchemaPatterns(
         } = isNode(fragment) ? fragment : { type: null };
         const names = isNode(properties) ? Object.keys(properties) : [];
         const rule = isNode(properties) ? properties.object_type : undefined;
+        // Each part is reported where it is wrong: the fragment, the one
+        // property it fixes, or the name it fixes it to.
+        const held = at + pointer(1, "properties", "object_type");
         if (
           type !== "object" ||
           Object.keys(rest).length ||
           names.length !== 1 ||
-          !isNode(rule) ||
-          Object.keys(rule).length !== 1 ||
-          typeof rule.const !== "string" ||
-          !rule.const ||
+          rule === undefined ||
           (required !== undefined &&
             !(isStringList(required) && required.join() === "object_type"))
         )
           report(at + pointer(1), NARROWED);
+        else if (
+          !isNode(rule) ||
+          Object.keys(rule).length !== 1 ||
+          !("const" in rule)
+        )
+          report(held, NARROWED);
+        else if (typeof rule.const !== "string" || !rule.const)
+          report(
+            held + pointer("const"),
+            "a constant holds a string that is not empty"
+          );
       },
       ...notes,
     });
