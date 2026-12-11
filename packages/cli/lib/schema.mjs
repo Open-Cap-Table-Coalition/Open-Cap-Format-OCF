@@ -1,15 +1,18 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { remoteSchemas } from "./remote.mjs";
-import Ajv from "ajv";
-import addFormats from "ajv-formats";
 import {
-  ANNOTATION_KEYWORDS,
   buildSchemaRegistry,
   isBackwardsCompatibleWrapper,
 } from "../build/SchemaComposer.js";
 import { readExtensionSchema } from "../build/ExtensionSchema.js";
 import { buildObjectTypeSchemaMap } from "../build/ObjectTypeSchemaMap.js";
+import {
+  errorsOf,
+  fileSchemasOf,
+  ocfAjv,
+  ocfValidator,
+} from "../build/OcfValidator.js";
 import { rebaseRefs } from "../build/RefRebase.js";
 import { dereferenceSchema } from "../build/SchemaDereferencer.js";
 
@@ -43,20 +46,36 @@ export async function loadSchemas(options, reportSha) {
   );
 }
 
-function schemaCompiler(schemas) {
-  const ajv = new Ajv({
-    schemas: Object.values(schemas),
-    allErrors: true,
-    strictTypes: false,
-    ownProperties: true,
-  });
-  for (const keyword of ANNOTATION_KEYWORDS) ajv.addKeyword(keyword);
-  addFormats(ajv);
-  return ajv;
+// The CLI validates with the repository's validator (OcfValidator.ts), so a
+// file or a record is valid here exactly when it is valid there. It reports
+// every error, and reads only an object's own properties.
+const AJV = { allErrors: true, ownProperties: true };
+
+// Refuses `source` if anything is wrong with it, one problem a line.
+function fail(problems, source) {
+  if (!problems.length) return;
+  const errors = problems.map(({ at, keyword, message }) => ({
+    source,
+    path: at,
+    keyword,
+    message,
+  }));
+  throw Object.assign(
+    new Error(
+      errors
+        .map((e) => [source, e.path, e.message].filter(Boolean).join(" "))
+        .join("\n")
+    ),
+    { errors }
+  );
+}
+function check(validate, data, source) {
+  if (!validate(data)) fail(errorsOf(validate), source);
 }
 
 export function catalog(schemas) {
-  const registry = buildSchemaRegistry(Object.values(schemas));
+  const all = Object.values(schemas);
+  const registry = buildSchemaRegistry(all);
   const partition = (name) =>
     Object.entries(schemas)
       .filter(([path]) => path.startsWith(name + "/"))
@@ -67,41 +86,13 @@ export function catalog(schemas) {
   const ids = buildObjectTypeSchemaMap(partition("objects"), types, {
     registry,
   });
-  const ajv = schemaCompiler(schemas);
+  const validator = ocfValidator(all, AJV);
   function objectSchema(type) {
     if (typeof type !== "string" || !Object.hasOwn(ids, type))
       throw new Error("Unknown object_type: " + JSON.stringify(type));
     return registry[ids[type]];
   }
-  function check(validate, data, source) {
-    if (validate(data)) return;
-    const errors = validate.errors.map(
-      ({ instancePath, keyword, params, message }) => {
-        const property = params.missingProperty ?? params.additionalProperty;
-        const path =
-          property === undefined
-            ? instancePath
-            : instancePath +
-              "/" +
-              property.replaceAll("~", "~0").replaceAll("/", "~1");
-        return { source, path, keyword, message };
-      }
-    );
-    throw Object.assign(
-      new Error(
-        errors
-          .map((e) => [source, e.path, e.message].filter(Boolean).join(" "))
-          .join("\n")
-      ),
-      { errors }
-    );
-  }
-  const files = new Map(
-    partition("files").map((schema) => [
-      schema.properties.file_type.const,
-      schema,
-    ])
-  );
+  const files = fileSchemasOf(all);
   const routes = new Map();
   const base = files.get("OCF_MANIFEST_FILE").$id.replace(/files\/[^/]+$/, "");
   const rebaseExtension = (schema) => rebaseRefs(schema, base);
@@ -127,11 +118,28 @@ export function catalog(schemas) {
       return version;
     },
     routes,
+    // Checks a file as the type it is listed or named as. A file that says
+    // it is another type is not that type's file, however valid.
     checkFile(expectedType, data, source) {
-      const schema = files.get(expectedType);
-      if (!schema)
+      if (!files.has(expectedType))
         throw new Error(source + " unknown file type " + expectedType);
-      check(ajv.getSchema(schema.$id), data, source);
+      const named =
+        data && typeof data === "object" && !Array.isArray(data)
+          ? data.file_type
+          : expectedType;
+      fail(
+        named === expectedType
+          ? validator.check(data)
+          : [
+              {
+                at: "/file_type",
+                keyword: "const",
+                message:
+                  "must be equal to constant: " + JSON.stringify(expectedType),
+              },
+            ],
+        source
+      );
     },
     objectTypes: types,
     // Identifies an object for reference lookups. A compatibility wrapper
@@ -155,13 +163,17 @@ export function catalog(schemas) {
     // Only the compiler for extension payloads sees the package's extension names.
     compileExtension(schema, extensionTypes = [], records) {
       const objectType = "enums/ObjectType.schema.json";
-      const compiler = schemaCompiler({
-        ...schemas,
-        [objectType]: {
-          ...schemas[objectType],
-          enum: [...types, ...extensionTypes],
-        },
-      });
+      // A fresh compiler: different registries may reuse a profile $id.
+      const compiler = ocfAjv(
+        Object.values({
+          ...schemas,
+          [objectType]: {
+            ...schemas[objectType],
+            enum: [...types, ...extensionTypes],
+          },
+        }),
+        AJV
+      );
       const rebased = rebaseExtension(schema);
       if (!records) {
         const validate = compiler.compile(rebased);
@@ -195,18 +207,12 @@ export function catalog(schemas) {
     // Checks data against a schema that stands alone, such as the extension
     // registry's schema for its own index.
     compileStandalone(schema) {
-      const validate = schemaCompiler({}).compile(schema);
+      const validate = ocfAjv([], AJV).compile(schema);
       return (data, source) => check(validate, data, source);
     },
     describe: (type) => dereferenceSchema(objectSchema(type), registry),
     validate(data, source) {
-      let schema;
-      try {
-        schema = objectSchema(data?.object_type);
-      } catch (error) {
-        throw new Error(source + " /object_type " + error.message);
-      }
-      check(ajv.getSchema(schema.$id), data, source);
+      fail(validator.checkObject(data), source);
     },
   };
 }

@@ -3,7 +3,7 @@
  * command line around it: that the schemas of /schema are sound, that OCF
  * files match them, and that every object type has a sample.
  */
-import Ajv, { type ValidateFunction } from "ajv";
+import Ajv, { type Options, type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
 
 import { buildObjectTypeSchemaMap } from "./ObjectTypeSchemaMap.js";
@@ -23,10 +23,7 @@ import { schemaPath } from "./SchemaIds.js";
  * keywords. Throws if a schema is not valid JSON Schema, or if two share an
  * `$id`.
  */
-export function ocfAjv(
-  schemas: RawSchemaJson[],
-  options: { allErrors?: boolean; verbose?: boolean } = {}
-): Ajv {
+export function ocfAjv(schemas: RawSchemaJson[], options: Options = {}): Ajv {
   // A rename wrapper has properties and no type, which strictTypes would log
   // each time one is compiled. The conventions say what a schema may omit.
   const ajv = new Ajv({ schemas, strictTypes: false, ...options });
@@ -68,11 +65,13 @@ export function schemaProblems(schemas: RawSchemaJson[]): string[] {
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** Something wrong with an OCF file. */
+/** Something wrong with an OCF file, or with one record. */
 export interface OcfProblem {
   /** JSON pointer of what is wrong within the file; empty for the file. */
   at: string;
   message: string;
+  /** The JSON Schema keyword that failed, when a schema reported the problem. */
+  keyword?: string;
 }
 
 type Json = { [key: string]: unknown };
@@ -97,8 +96,15 @@ function objectTypesOf(schemas: RawSchemaJson[]): string[] {
   return types;
 }
 
-/** What Ajv found, each error at the pointer of the value it is about. */
-function errorsOf(validate: ValidateFunction, at: string): OcfProblem[] {
+/**
+ * What Ajv found when `validate` last ran, each error once, at the pointer of
+ * the value it is about. `at` is the pointer of the value that was validated.
+ * Every tool that reports a validation error reads it here.
+ */
+export function errorsOf(
+  validate: ValidateFunction,
+  at: string = ""
+): OcfProblem[] {
   const seen = new Set<string>();
   return (validate.errors ?? []).flatMap((error) => {
     // Ajv names a missing or unexpected property beside the path, not in it.
@@ -118,8 +124,26 @@ function errorsOf(validate: ValidateFunction, at: string): OcfProblem[] {
     const key = `${pointer} ${message}`;
     if (seen.has(key)) return [];
     seen.add(key);
-    return [{ at: pointer, message }];
+    return [{ at: pointer, message, keyword: error.keyword }];
   });
+}
+
+/**
+ * The schema of each file type: each schema in files/, by the `file_type` it
+ * declares. Two schemas that declare one file type are an error.
+ */
+export function fileSchemasOf(
+  schemas: RawSchemaJson[]
+): Map<string, RawSchemaJson> {
+  const fileSchemas = new Map<string, RawSchemaJson>();
+  for (const schema of inFolder(schemas, "files/"))
+    for (const type of objectTypeValues(schema.properties?.file_type)) {
+      const other = fileSchemas.get(type)?.$id;
+      if (other)
+        throw new Error(`${other} and ${schema.$id} both declare ${type}`);
+      fileSchemas.set(type, schema);
+    }
+  return fileSchemas;
 }
 
 /**
@@ -133,11 +157,13 @@ function errorsOf(validate: ValidateFunction, at: string): OcfProblem[] {
  */
 export function ocfValidator(
   schemas: RawSchemaJson[],
-  options: { allErrors?: boolean } = {}
+  options: Options = {}
 ): {
   /** The file types the schemas define. */
   fileTypes: string[];
   check(file: unknown): OcfProblem[];
+  /** Checks one record against the schema of its `object_type`. */
+  checkObject(record: unknown): OcfProblem[];
 } {
   const ajv = ocfAjv(schemas, options);
   const compiled = (schema: RawSchemaJson) => ajv.getSchema(schema.$id)!;
@@ -149,14 +175,7 @@ export function ocfValidator(
     objectTypesOf(schemas),
     { registry }
   );
-  const fileSchemas = new Map<string, RawSchemaJson>();
-  for (const schema of inFolder(schemas, "files/"))
-    for (const type of objectTypeValues(schema.properties?.file_type)) {
-      const other = fileSchemas.get(type)?.$id;
-      if (other)
-        throw new Error(`${other} and ${schema.$id} both declare ${type}`);
-      fileSchemas.set(type, schema);
-    }
+  const fileSchemas = fileSchemasOf(schemas);
   // What a file type accepts as one of its items.
   const itemsOf = new Map<RawSchemaJson, ValidateFunction>();
   const accepts = (schema: RawSchemaJson) => {
@@ -164,6 +183,25 @@ export function ocfValidator(
     if (items && !itemsOf.has(schema)) itemsOf.set(schema, ajv.compile(items));
     return itemsOf.get(schema);
   };
+
+  // What is wrong with a record, at `at`; nothing if it is a valid record.
+  function checkObject(item: unknown, at: string = ""): OcfProblem[] {
+    if (!isObject(item)) return [{ at, message: "must be object" }];
+    const name = item.object_type;
+    const id =
+      typeof name === "string" && Object.hasOwn(objectSchemas, name)
+        ? objectSchemas[name]
+        : undefined;
+    if (!id)
+      return [
+        {
+          at: `${at}/object_type`,
+          message: notNamed(name, "an OCF object type"),
+        },
+      ];
+    const record = compiled(registry[id]);
+    return record(item) ? [] : errorsOf(record, at);
+  }
 
   function check(file: unknown): OcfProblem[] {
     if (!isObject(file))
@@ -192,24 +230,14 @@ export function ocfValidator(
     const items = accept && Array.isArray(file.items) ? file.items : [];
     items.forEach((item, i) => {
       const at = `/items/${i}`;
-      if (!isObject(item))
-        return problems.push({ at, message: "must be object" });
-      const name = item.object_type;
-      const id =
-        typeof name === "string" && Object.hasOwn(objectSchemas, name)
-          ? objectSchemas[name]
-          : undefined;
-      if (!id)
-        return problems.push({
-          at: `${at}/object_type`,
-          message: notNamed(name, "an OCF object type"),
-        });
-      const record = compiled(registry[id]);
-      if (!record(item)) return report(errorsOf(record, at));
+      const found = checkObject(item, at);
+      if (found.length) return report(found);
       if (accept?.(item) === false)
         return problems.push({
           at,
-          message: `a valid ${name}, which ${type} does not accept among its items`,
+          message: `a valid ${
+            (item as Json).object_type
+          }, which ${type} does not accept among its items`,
         });
       sound.push(item);
     });
@@ -219,7 +247,11 @@ export function ocfValidator(
     return problems;
   }
 
-  return { fileTypes: [...fileSchemas.keys()], check };
+  return {
+    fileTypes: [...fileSchemas.keys()],
+    check,
+    checkObject: (record) => checkObject(record),
+  };
 }
 
 /**
