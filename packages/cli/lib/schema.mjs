@@ -1,7 +1,11 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { remoteSchemas } from "./remote.mjs";
-import { buildSchemaRegistry } from "../build/SchemaComposer.js";
+import {
+  buildSchemaRegistry,
+  isBackwardsCompatibleWrapper,
+} from "../build/SchemaComposer.js";
+import { readExtensionSchema } from "../build/ExtensionSchema.js";
 import { buildObjectTypeSchemaMap } from "../build/ObjectTypeSchemaMap.js";
 import {
   errorsOf,
@@ -10,6 +14,7 @@ import {
   ocfValidator,
 } from "../build/OcfValidator.js";
 import { rebaseRefs } from "../build/RefRebase.js";
+import { schemaPath } from "../build/SchemaIds.js";
 import { dereferenceSchema } from "../build/SchemaDereferencer.js";
 
 export async function localSchemas(root, prefix = "") {
@@ -115,10 +120,68 @@ export function catalog(schemas) {
         throw new Error(source + " unknown file type " + expectedType);
       fail(validator.check(data, expectedType), source);
     },
-    // Use a fresh compiler because different registries may reuse a profile $id.
-    compileExtension(schema) {
-      const validate = ocfAjv(all, AJV).compile(rebaseExtension(schema));
-      return (data, source) => check(validate, data, source);
+    objectTypes: types,
+    // Identifies an object for reference lookups. A compatibility wrapper
+    // stands for the schema it wraps, so a record stored under the older or
+    // newer name of its type is found by a reference that uses the other.
+    referenceKey(type, id) {
+      const schema = Object.hasOwn(ids, type) ? registry[ids[type]] : undefined;
+      const kind = isBackwardsCompatibleWrapper(schema)
+        ? schema.allOf[0].$ref
+        : schema?.$id ?? type;
+      return JSON.stringify([schema ? "core" : "extension", kind, id]);
+    },
+    // What an extension's schema declares. Refuses a schema that does not
+    // follow the approved patterns, naming every place it does not.
+    extensionRecords(schema) {
+      const records = readExtensionSchema(rebaseExtension(schema), registry);
+      if (records.violations.length)
+        throw new Error(records.violations.join("\n"));
+      return records;
+    },
+    // Only the compiler for extension payloads sees the package's extension names.
+    compileExtension(schema, extensionTypes, records) {
+      // The enum is found as the validator finds it, by its $id: a schema
+      // source may store it under any file name.
+      const widened = all.map((each) =>
+        schemaPath(each.$id) === "enums/ObjectType.schema.json"
+          ? { ...each, enum: [...types, ...extensionTypes] }
+          : each
+      );
+      // A fresh compiler: different registries may reuse a profile $id.
+      const compiler = ocfAjv(widened, AJV);
+      // The compiler holds this one extension, under a name of its own: it
+      // does not spell every $id as the reader does.
+      compiler.addSchema(rebaseExtension(schema), "extension");
+      const compiled = (uri) => {
+        const at = "extension" + uri.slice(records.root.length);
+        const found = compiler.getSchema(at);
+        if (!found) throw new Error("Cannot find the extension schema " + uri);
+        return found;
+      };
+      const validate = compiled(records.root);
+      const locations = records.locations.map((location) => ({
+        ...location,
+        matches: compiled(location.uri),
+      }));
+      return (data, source, index) => {
+        check(validate, data, source);
+        const indexed = new Set();
+        for (const { field, types, matches } of locations) {
+          const rows = field === null ? [data] : data?.[field];
+          if (!Array.isArray(rows)) continue;
+          for (const row of rows)
+            if (
+              !indexed.has(row) &&
+              types.has(row?.object_type) &&
+              typeof row.id === "string" &&
+              matches(row)
+            ) {
+              index(row.object_type, row.id);
+              indexed.add(row);
+            }
+        }
+      };
     },
     // Checks data against a schema that stands alone, such as the extension
     // registry's schema for its own index.

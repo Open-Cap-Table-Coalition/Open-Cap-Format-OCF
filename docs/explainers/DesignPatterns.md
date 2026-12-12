@@ -89,8 +89,8 @@ Two files enforce the list, and a schema that breaks it fails CI:
 
 Their tests run both against every file in `/schema`, and against what `--experimental none` and
 `--experimental unstable` build from it. They also check that `/schema` still uses every pattern and
-every keyword a pattern approves, and that every pattern has a section here. The schema of an
-extension follows the same list; see [Extension Schemas](#extension-schemas).
+every keyword a pattern approves, and that every pattern has a section here. The `ocf` CLI applies
+the same list to the schemas of registered extensions; see [Extension Schemas](#extension-schemas).
 
 The list covers what OCF adds to JSON Schema. Whether a file is valid JSON Schema at all, such as a
 `title` that is a string or a keyword that exists, is checked when CI compiles the schemas with AJV.
@@ -577,7 +577,9 @@ On an `ObjectReference`, `object_type` names the type of the object that `object
 ### Extension Schemas
 
 An extension's schema follows the same patterns as `/schema`, so a record means the same thing
-wherever it is defined and every tool reads it the same way.
+wherever it is defined and every tool reads it the same way. `ocf validate --include-extensions`
+checks the schema of each extension a package declares against this list, before it reads any of the
+package's extension files.
 [OCIP-0001](https://github.com/Open-Cap-Table-Coalition/OCF-Extensions-DRAFT/blob/main/OCIP/proposals/0001-ocf-extension-architecture.md)
 governs extensions; this section covers only how their schemas are written.
 
@@ -589,8 +591,8 @@ point to:
 -   An extension holds core types and enums, and inherits from core primitives. It points to a core
     object with an `ObjectReference`, and never holds one.
 -   It references a versioned core schema by its dispatcher's `$id`, never by a version file.
--   A record built on the core `Object` primitive declares its own `object_type` name. An
-    extension's payloads are validated against an `ObjectType` enum that also lists the names the
+-   A record built on the core `Object` primitive declares its own `object_type` name. The CLI
+    validates extension payloads against an `ObjectType` enum that also lists the names the
     package's extensions declare, so that name counts as a value of the enum.
 
 #### Bundled definitions
@@ -676,8 +678,8 @@ validator, the documentation generator, the type generators and the CLI each hav
 A pattern that only an extension's schema may use goes in `BUNDLE_PATTERNS` instead, with its
 section under [Extension Schemas](#extension-schemas). No schema in `/schema` uses those, so add a
 test of the pattern to `SchemaPatterns.test.ts`, and of what a tool reads from it to
-`ExtensionSchema.test.ts`. `ExtensionSchema.ts` is the one reader of an extension's schema, for any
-tool that validates a package's extensions or gates a registry.
+`ExtensionSchema.test.ts`. `ExtensionSchema.ts` is the one reader of an extension's schema: the CLI
+uses it, and so can any tool that gates a registry.
 
 ### Allowing Something New in an Existing Pattern
 

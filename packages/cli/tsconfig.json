@@ -14,6 +14,7 @@
     }
   },
   "files": [
+    "../../utils/schema-utils/ExtensionSchema.ts",
     "../../utils/schema-utils/ObjectTypeSchemaMap.ts",
     "../../utils/schema-utils/OcfValidator.ts",
     "../../utils/schema-utils/RefRebase.ts",
