@@ -243,6 +243,81 @@ test("extension declarations, files, and registry rows are cross-checked", async
     { ...registered, id: "ocf.other", version: "2.0.0" }
   );
   await assert.rejects(check(dependent), /requires ocf.other >=1.0.0 <2.0.0/);
+  // The dependencies of the declared extensions never lead back to one.
+  const itself = await registryWith(t, {
+    requires_profiles: [{ id: "ocf.example", version: ">=1.0.0" }],
+  });
+  await assert.rejects(check(itself), {
+    message: "Circular requires_profiles dependency: ocf.example → ocf.example",
+  });
+  const other = "profiles/ocf.other/data.json";
+  await mkdir(dirname(join(out, other)), { recursive: true });
+  await writeFile(join(out, other), await readFile(join(out, filepath)));
+  const { profile_files } = JSON.parse(
+    await readFile(join(out, "Manifest.ocf.json"))
+  );
+  await extend(out, {
+    profiles: [example, { id: "ocf.other", version: "1.0.0" }],
+    profile_files: [...profile_files, { ...profile_files[0], filepath: other }],
+  });
+  const requires = (id) => ({
+    requires_profiles: [{ id, version: ">=1.0.0" }],
+  });
+  const circular = await registryWith(t, requires("ocf.other"), {
+    ...registered,
+    id: "ocf.other",
+    ...requires("ocf.example"),
+  });
+  await assert.rejects(check(circular), {
+    message:
+      "Circular requires_profiles dependency: ocf.example → ocf.other → ocf.example",
+  });
+  const chained = await registryWith(t, requires("ocf.other"), {
+    ...registered,
+    id: "ocf.other",
+  });
+  assert.deepEqual(await check(chained), []);
+  await rm(dirname(join(out, other)), { recursive: true });
+  // Many extensions that share dependencies are each walked once: forty
+  // rows that each require every later one, with one cycle at the far end.
+  const ids = Array.from({ length: 40 }, (_, i) => "ocf.dense-" + i);
+  const dense = (last) =>
+    ids.map((id, i) => ({
+      ...registered,
+      id,
+      requires_profiles: [
+        ...ids.slice(i + 1).map((id) => ({ id, version: ">=1.0.0" })),
+        ...(i === ids.length - 1 ? last : []),
+      ],
+    }));
+  for (const id of ids) {
+    const file = "profiles/" + id + "/data.json";
+    await mkdir(dirname(join(out, file)), { recursive: true });
+    await writeFile(join(out, file), await readFile(join(out, filepath)));
+  }
+  await extend(out, {
+    profiles: [example, ...ids.map((id) => ({ id, version: "1.0.0" }))],
+    profile_files: [
+      ...profile_files,
+      ...ids.map((id) => ({
+        ...profile_files[0],
+        filepath: "profiles/" + id + "/data.json",
+      })),
+    ],
+  });
+  assert.deepEqual(await check(await registryWith(t, {}, ...dense([]))), []);
+  await assert.rejects(
+    check(
+      await registryWith(t, {}, ...dense([{ id: ids[38], version: ">=1.0.0" }]))
+    ),
+    {
+      message:
+        "Circular requires_profiles dependency: ocf.dense-38 → ocf.dense-39 → ocf.dense-38",
+    }
+  );
+  for (const id of ids)
+    await rm(join(out, "profiles", id), { recursive: true });
+  await extend(out);
   const outside = await registryWith(t, { schema: "../schema.json" });
   await assert.rejects(check(outside), /registry\.json \/profiles\/0\/schema/);
   // The CLI keeps schemas inside the registry even if its schema allows more.

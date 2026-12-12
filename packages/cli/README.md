@@ -80,6 +80,7 @@ with a warning on stderr. Entries with status `vendor` validate without a warnin
 option requires `--include-extensions`. The package's `ocf_version` must satisfy the entry's
 `min_ocf_version` and `requires_ocf`, and the manifest must declare every profile in
 `requires_profiles`; these compare release numbers only, so `1.2.1-alpha+main` satisfies `>=1.2.1`.
+The declared extensions' `requires_profiles` must not lead back to the extension that lists them.
 Each listed extension file must satisfy its registered schema. Rules defined only in a profile's
 specification, such as lifecycle rules, require separate validation.
 
@@ -91,6 +92,8 @@ Requires:
 -   Each reference in an extension file matches a record in the package by type and ID: the issuer,
     a core object, or a record of an included extension. Either name of a renamed core type matches,
     so `TX_PLAN_SECURITY_ISSUANCE` finds a record stored as `TX_EQUITY_COMPENSATION_ISSUANCE`.
+-   An extension schema that narrows a reference to another extension’s type lists that extension in
+    its registry entry’s `requires_profiles`.
 
 Prohibits:
 
@@ -134,10 +137,14 @@ things from it:
     dispatcher, or a `oneOf` or `anyOf` of such `$ref`s. A record nested anywhere else is not found
     by references. Either name of a renamed record identifies the same records.
 -   **References.** A reference is a `$ref` to the core `ObjectReference`. A narrowed reference
-    names the one type it may point to.
+    names the one type it may point to. When that type belongs to another extension, list that
+    extension in `requires_profiles`.
 
 Every type name a schema declares is reserved, even if no record uses it. Type names must be
-distinct across included extensions and core.
+distinct across included extensions and core. Graduation is the one exception (OCIP-0001 §5, §9): a
+type that a profile's registry entry lists in `superseded_by.object_types` is the core type of that
+name, from the OCF release the entry names. Its records share the core type's IDs, under any name
+the profile's schema gives the record. A core name the entry does not list is still an error.
 
 ## Select schemas
 

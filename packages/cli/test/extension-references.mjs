@@ -214,6 +214,149 @@ test("an extension cannot redefine a core object type, but can narrow a referenc
   assert.deepEqual(await check(), []);
 });
 
+test("a reference narrowed to a type that no included schema declares is refused", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const check = () => checkRegistry(out, dir);
+  const about = schema.properties.about;
+  const narrowTo = async (type) => {
+    schema.properties.about = narrowed(about, type);
+    await writeFile(path, JSON.stringify(schema));
+  };
+  await extend(out, {
+    payload: {
+      date: "2024-01-01",
+      holds: [hold],
+      about: { object_type: hold.object_type, object_id: hold.id },
+    },
+  });
+  await narrowTo(hold.object_type);
+  assert.deepEqual(await check(), []);
+
+  // A misspelled name is valid JSON Schema that no value satisfies: the
+  // reference must be an object type and must equal a name that is not one.
+  // The schema is refused for it, not the payloads it would reject.
+  await narrowTo(hold.object_type + "D");
+  await assert.rejects(
+    check(),
+    /ocf.example references undeclared object type TX_EXAMPLE_HOLDD/
+  );
+});
+
+test("an extension can refer to the objects of another included extension", async (t) => {
+  const out = await exported(t, current);
+  const example = { id: "ocf.example", version: "1.0.0" };
+  const other = { id: "ocf.other", version: "1.0.0" };
+  const { dir, schema } = await registryWithHolds(t, {
+    rows: [
+      {
+        ...registered,
+        ...other,
+        schema: "profiles/ocf.other/1.0.0/schema.json",
+      },
+    ],
+  });
+  const otherSchema = join(dir, "profiles/ocf.other/1.0.0/schema.json");
+  await mkdir(dirname(otherSchema), { recursive: true });
+  const plain = { ...schema.properties };
+  delete plain.holds;
+  await writeFile(
+    otherSchema,
+    JSON.stringify({
+      ...schema,
+      $id: "https://example.test/profiles/ocf.other/1.0.0/schema.json",
+      properties: plain,
+      definitions: undefined,
+    })
+  );
+  const check = () => checkRegistry(out, dir);
+  // The referring extension is declared and listed first.
+  const declare = async (object_id) => {
+    const bytes = JSON.stringify({
+      date: "2024-01-01",
+      about: { object_type: "TX_EXAMPLE_HOLD", object_id },
+    });
+    const otherFile = "profiles/ocf.other/data.json";
+    await mkdir(dirname(join(out, otherFile)), { recursive: true });
+    await writeFile(join(out, otherFile), bytes);
+    const payload = { date: "2024-01-01", holds: [hold] };
+    await extend(out, {
+      payload,
+      profiles: [other, example],
+      profile_files: [
+        {
+          filepath: otherFile,
+          md5: createHash("md5").update(bytes).digest("hex"),
+        },
+        {
+          filepath,
+          md5: createHash("md5").update(JSON.stringify(payload)).digest("hex"),
+        },
+      ],
+    });
+  };
+  await declare("h1");
+  assert.deepEqual(await check(), []);
+  await declare("h2");
+  await assert.rejects(
+    check(),
+    /ocf.other\/data.json references missing object TX_EXAMPLE_HOLD:h2/
+  );
+
+  // p1 exists as a core stakeholder, not as a hold.
+  await declare("p1");
+  await assert.rejects(check(), /references missing object TX_EXAMPLE_HOLD:p1/);
+
+  // An open reference needs no mandatory dependency. A schema that fixes
+  // its target type to the other extension does.
+  const referringSchema = JSON.parse(await readFile(otherSchema));
+  const fixed = { const: hold.object_type };
+  await declare("h1");
+  // A reference is narrowed in one way only, so the dependency is never
+  // missed. Other ways to say the same thing are not approved patterns.
+  for (const about of [
+    {
+      allOf: [plain.about, { properties: { object_type: { anyOf: [fixed] } } }],
+    },
+    { allOf: [plain.about], properties: { object_type: fixed } },
+    {
+      properties: { object_type: fixed },
+      anyOf: [
+        {
+          properties: { object_id: { type: "string" } },
+          required: ["object_id"],
+        },
+      ],
+    },
+  ]) {
+    referringSchema.properties.about = about;
+    await writeFile(otherSchema, JSON.stringify(referringSchema));
+    await assert.rejects(
+      check(),
+      /ocf\.other\/1\.0\.0\/schema\.json#\/properties\/about/
+    );
+  }
+  referringSchema.properties.about = narrowed(plain.about, hold.object_type);
+  await writeFile(otherSchema, JSON.stringify(referringSchema));
+  await assert.rejects(check(), /must list ocf.example in requires_profiles/);
+  const registryFile = join(dir, "registry.json");
+  const index = JSON.parse(await readFile(registryFile));
+  index.profiles.find((profile) => profile.id === other.id).requires_profiles =
+    [example];
+  await writeFile(registryFile, JSON.stringify(index));
+  assert.deepEqual(await check(), []);
+
+  // Two included extensions cannot define the same type.
+  await writeFile(
+    otherSchema,
+    JSON.stringify({
+      ...schema,
+      $id: "https://example.test/profiles/ocf.other/1.0.0/schema.json",
+    })
+  );
+  await assert.rejects(check(), /redefines object type TX_EXAMPLE_HOLD/);
+});
+
 test("a reference finds a record stored under the older or newer name of its type", async (t) => {
   const older = "TX_PLAN_SECURITY_ISSUANCE";
   const newer = "TX_EQUITY_COMPENSATION_ISSUANCE";
@@ -284,6 +427,97 @@ test("core objects are only traversed for enabled extension reference checks", a
   await assert.rejects(verifyDirectory(out, instrumented), /checksum/);
 });
 
+test("a record declares its type with a const, an id, and an enum only for a rename", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  await extend(out);
+  const check = async (change) => {
+    const copy = structuredClone(schema);
+    change(copy.definitions.Hold, copy);
+    await writeFile(path, JSON.stringify(copy));
+    return checkRegistry(out, dir);
+  };
+  const at = (pointer, message) =>
+    new RegExp("schema\\.json#/definitions/Hold" + pointer + ": .*" + message);
+
+  await assert.rejects(
+    check((hold) => {
+      hold.properties.object_type = {
+        const: "TX_HOLD",
+        enum: ["TX_HOLD", "STAKEHOLDER"],
+      };
+    }),
+    at("/properties/object_type", "use exactly one of const or enum")
+  );
+  // The type is declared on the record itself, not in a branch or a dependency.
+  for (const object_type of [
+    { anyOf: [{ const: "TX_HOLD" }] },
+    { oneOf: [{ const: "TX_HOLD" }] },
+    { type: "string" },
+    { $ref: main_schema_base + "enums/ObjectType.schema.json" },
+  ])
+    await assert.rejects(
+      check((hold) => {
+        hold.properties.object_type = object_type;
+      }),
+      at("/properties/object_type", "")
+    );
+  await assert.rejects(
+    check((hold) => {
+      delete hold.properties.object_type;
+      hold.required = ["id"];
+      hold.dependencies = {
+        id: { properties: { object_type: { const: "TX_HOLD" } } },
+      };
+    }),
+    at("/dependencies/id", "list of property names")
+  );
+  // An enum is the old and new names of one renamed record. Other names
+  // would reserve types that no rename wrapper explains.
+  await assert.rejects(
+    check((hold) => {
+      hold.properties.object_type = { enum: ["STAKEHOLDER", "TX_HOLD"] };
+    }),
+    at("/properties/object_type", "use a const")
+  );
+  await assert.rejects(
+    check((hold, root) => {
+      root.definitions.Other = structuredClone(hold);
+      root.properties.others = { type: "array", items: ref("Other") };
+    }),
+    /TX_EXAMPLE_HOLD is declared by .*#\/definitions\/Hold, .*#\/definitions\/Other/
+  );
+  for (const change of [
+    (hold) => (hold.required = ["object_type"]),
+    (hold) => (hold.properties.id = { type: "integer" }),
+    (hold) => delete hold.properties.id,
+    // An id that references a schema references a string type.
+    (hold, root) => {
+      root.definitions.Kind = { type: "string", enum: ["A", "B"] };
+      hold.properties.id = ref("Kind");
+    },
+    (hold) =>
+      (hold.properties.id = {
+        $ref: main_schema_base + "types/Monetary.schema.json",
+      }),
+  ])
+    await assert.rejects(
+      check(change),
+      at("", "a record declares a string id")
+    );
+  // A string type is a schema of its own here, as it is in /schema.
+  assert.deepEqual(
+    await check((hold, root) => {
+      root.definitions.HoldId = { type: "string", pattern: "^h" };
+      hold.properties.id = {
+        description: "Starts with h.",
+        ...ref("HoldId"),
+      };
+    }),
+    []
+  );
+});
+
 test("a schema $id may end in an empty fragment", async (t) => {
   const out = await exported(t, current);
   const { dir, path, schema } = await registryWithHolds(t, {});
@@ -307,6 +541,93 @@ test("a schema $id may end in an empty fragment", async (t) => {
   await assert.rejects(
     checkRegistry(out, dir),
     /#\/\$id: an \$id is a URL without a fragment/
+  );
+});
+
+// Extension schemas follow the approved patterns of DesignPatterns.md.
+test("extension schemas use only approved patterns, and never if/then/else", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  await extend(out, { payload: { date: "2024-01-01", holds: [hold] } });
+  const check = async (change) => {
+    const copy = structuredClone(schema);
+    change(copy, copy.definitions.Hold);
+    await writeFile(path, JSON.stringify(copy));
+    return checkRegistry(out, dir);
+  };
+  const at = (pointer, message) =>
+    new RegExp("schema\\.json#" + pointer + ": .*" + message);
+
+  for (const keyword of ["if", "then", "else"]) {
+    await assert.rejects(
+      check((s, hold) => {
+        hold[keyword] = { required: ["id"] };
+      }),
+      at("/definitions/Hold/" + keyword, "do not use if/then/else")
+    );
+    await assert.rejects(
+      check((s) => {
+        s[keyword] = { required: ["date"] };
+      }),
+      at("/" + keyword, "do not use if/then/else")
+    );
+  }
+  await assert.rejects(
+    check((s) => {
+      s.dependencies = { date: { required: ["holds"] } };
+    }),
+    at("/dependencies/date", "list of property names")
+  );
+
+  // Every violation is reported, each at its own location.
+  await assert.rejects(
+    check((s, hold) => {
+      s.properties.notes = { type: "array", items: { type: "object" } };
+      s.properties.metadata = { type: "object" };
+      s.properties.amount = { type: "number" };
+      s.properties.kind = { type: "string", enum: ["A", "B"] };
+      s.properties.holds.items = { not: ref("Hold") };
+      hold.patternProperties = { "^x-": {} };
+      s.$defs = { Other: record("TX_OTHER") };
+      s.definitions.Alias = ref("Hold");
+      s.definitions.Loose = { type: "object", properties: {} };
+      s.properties.missing = ref("Missing");
+      s.properties.relative = { $ref: "other.schema.json" };
+    }),
+    (error) => {
+      const lines = error.message.split("\n");
+      for (const [pointer, message] of [
+        ["/properties/notes/items", "own schema"],
+        ["/properties/metadata", "own schema"],
+        ["/properties/amount", "Numeric"],
+        ["/properties/kind/enum", "enum schema of its own"],
+        ["/properties/holds/items/not", "only used inside a rule"],
+        ["/definitions/Hold/patternProperties", "does not use"],
+        ["/\\$defs", "does not use"],
+        ["/definitions/Alias", "not an approved kind of schema"],
+        ["/definitions/Loose", "set additionalProperties to false"],
+        ["/properties/missing", "#/definitions/Missing does not resolve"],
+        ["/properties/relative", "other.schema.json does not resolve"],
+      ])
+        assert.ok(
+          lines.some((line) => at(pointer, message).test(line)),
+          pointer + " in\n" + error.message
+        );
+      assert.equal(lines.length, 11, error.message);
+      return true;
+    }
+  );
+
+  // Property names and data that spell keywords are not keywords, and the
+  // approved ways to state a requirement are accepted.
+  assert.deepEqual(
+    await check((s) => {
+      s.properties.if = { type: "string", default: "then" };
+      s.properties.then = { type: "string", default: "else" };
+      s.dependencies = { date: ["holds"] };
+      s.anyOf = [{ required: ["holds"] }, { required: ["about"] }];
+    }),
+    []
   );
 });
 
@@ -465,6 +786,130 @@ test("the payload root can be a referenceable record", async (t) => {
   assert.deepEqual(await checkRegistry(out, dir), []);
 });
 
+test("a payload declares its record arrays in its own properties, with their items", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const about = { object_type: hold.object_type, object_id: hold.id };
+  await extend(out, {
+    payload: { date: "2024-01-01", about, holds: [hold] },
+  });
+  const check = async (root) => {
+    await writeFile(path, JSON.stringify(root));
+    return checkRegistry(out, dir);
+  };
+  const { $schema, $id, definitions, ...v1 } = schema;
+  const v2 = structuredClone(v1);
+  v2.properties.note = { type: "string" };
+  const versioned = (extra) => ({
+    $schema,
+    $id,
+    definitions: { ...definitions, v1, v2 },
+    anyOf: [ref("v1"), ref("v2")],
+    ...extra,
+  });
+  const at = (pointer, message) =>
+    new RegExp("schema\\.json" + pointer + ": .*" + message);
+
+  // A dispatcher over whole payloads would hide the holds array inside its
+  // versions, where nothing reads it.
+  await assert.rejects(
+    check(versioned({ "x-ocf-version-dispatcher": true })),
+    at(
+      "",
+      "versions one record; declare arrays of records in the payload's own properties"
+    )
+  );
+  // The same choice without the marker is still a dispatcher. A payload with
+  // properties of its own cannot hold one at all.
+  await assert.rejects(
+    check(versioned({})),
+    at("", "x-ocf-version-dispatcher")
+  );
+  await assert.rejects(
+    check({
+      ...schema,
+      definitions: { ...definitions, v1 },
+      anyOf: [ref("v1")],
+    }),
+    at("#/anyOf", "does not choose between whole shapes")
+  );
+  await assert.rejects(
+    check({ $schema, $id, definitions, anyOf: [v1] }),
+    at("", "not an approved kind of schema")
+  );
+  // A branch cannot say what an array holds, whatever the payload's own
+  // declaration leaves open.
+  for (const holds of [
+    { type: "array" },
+    { type: "array", items: {} },
+    { type: "array", items: { type: "object" } },
+  ])
+    await assert.rejects(
+      check({
+        ...schema,
+        properties: { ...schema.properties, holds },
+        anyOf: [{ properties: { holds: { items: ref("Hold") } } }],
+      }),
+      (error) =>
+        /#\/properties\/holds(\/items)?: /.test(error.message) &&
+        at("#/anyOf/0/properties/holds", "const").test(error.message)
+    );
+  // Nor can it split a record between the payload and a branch.
+  await assert.rejects(
+    check({
+      ...schema,
+      properties: {
+        ...schema.properties,
+        holds: {
+          type: "array",
+          items: { type: "object", properties: { id: { type: "string" } } },
+        },
+      },
+      anyOf: [
+        {
+          properties: {
+            holds: {
+              items: { properties: { object_type: { const: "STAKEHOLDER" } } },
+            },
+          },
+        },
+      ],
+    }),
+    (error) =>
+      at("#/properties/holds/items", "own schema").test(error.message) &&
+      at("#/anyOf/0/properties/holds", "const").test(error.message)
+  );
+
+  // A rule requires or forbids fields of the payload. The array says how
+  // many records it holds.
+  assert.deepEqual(
+    await check({
+      ...schema,
+      properties: {
+        ...schema.properties,
+        holds: { ...schema.properties.holds, minItems: 1 },
+      },
+      anyOf: [{ required: ["holds"] }, { required: ["about"] }],
+    }),
+    []
+  );
+
+  // A payload that is one record can still be versioned.
+  const one = structuredClone(definitions.Hold);
+  one.properties.about = schema.properties.about;
+  await extend(out, { payload: { ...hold, about } });
+  assert.deepEqual(
+    await check({
+      $schema,
+      $id,
+      definitions: { one },
+      "x-ocf-version-dispatcher": true,
+      anyOf: [ref("one")],
+    }),
+    []
+  );
+});
+
 test("a registered extension absent from the manifest supplies no targets", async (t) => {
   const out = await exported(t, current);
   const { dir, path, schema } = await registryWithHolds(t, {
@@ -492,4 +937,106 @@ test("a registered extension absent from the manifest supplies no targets", asyn
     checkRegistry(out, dir),
     /about\/object_type must be equal to one of the allowed values/
   );
+});
+
+test("a graduated profile shares the ID namespace of the core types it promoted, from the graduation release", async (t) => {
+  const out = await exported(t, current);
+  const { dir } = await registryWithHolds(t, { type: "STAKEHOLDER" });
+  const file = join(dir, "registry.json");
+  const registry = JSON.parse(await readFile(file));
+  const row = registry.profiles[0];
+  row.status = "superseded";
+  const graduate = (version, object_types) => {
+    row.superseded_by = { ocf: true, version, object_types };
+    return writeFile(file, JSON.stringify(registry));
+  };
+  const payload = (id) => ({
+    date: "2024-01-01",
+    holds: [{ object_type: "STAKEHOLDER", id }],
+    about: { object_type: "STAKEHOLDER", object_id: id },
+  });
+  await extend(out, { payload: payload("p2") });
+  const redefines = /redefines object type STAKEHOLDER/;
+  // Before the graduation release the core type is not the profile's.
+  await graduate("9.0.0", ["STAKEHOLDER"]);
+  await assert.rejects(checkRegistry(out, dir), redefines);
+  // Only the types the graduation pointer names were promoted (OCIP-0001 §5,
+  // §9). A pointer that names none, or another, promoted fields only.
+  for (const object_types of [undefined, [], ["STOCK_CLASS"]]) {
+    await graduate("1.2.0", object_types);
+    await assert.rejects(checkRegistry(out, dir), redefines);
+  }
+  await graduate("1.2.0", ["STAKEHOLDER"]);
+  assert.match((await checkRegistry(out, dir))[0], /superseded/);
+  await extend(out, { payload: payload("p1") });
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /duplicate object STAKEHOLDER:p1/
+  );
+});
+
+test("a graduated record keeps one identity under its old name and its core name", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const old = "TX_OLD_STAKEHOLDER";
+  schema.definitions = {
+    Hold: {
+      ...record("STAKEHOLDER"),
+      properties: {
+        object_type: { enum: ["STAKEHOLDER", old] },
+        id: { type: "string" },
+      },
+    },
+    OldHold: {
+      allOf: [ref("Hold")],
+      properties: { object_type: { const: old } },
+    },
+  };
+  await writeFile(path, JSON.stringify(schema));
+  const file = join(dir, "registry.json");
+  const registry = JSON.parse(await readFile(file));
+  Object.assign(registry.profiles[0], {
+    status: "superseded",
+    superseded_by: {
+      ocf: true,
+      version: "1.2.0",
+      object_types: ["STAKEHOLDER"],
+    },
+  });
+  await writeFile(file, JSON.stringify(registry));
+  const payload = (id, stored, referenced) => ({
+    date: "2024-01-01",
+    holds: [{ object_type: stored, id }],
+    about: { object_type: referenced, object_id: id },
+  });
+  // Stored under the old name, and found by the core name and by its own.
+  for (const referenced of ["STAKEHOLDER", old]) {
+    await extend(out, { payload: payload("p2", old, referenced) });
+    assert.match((await checkRegistry(out, dir))[0], /superseded/);
+  }
+  // p1 is a stakeholder of the core file: the old name is the same type.
+  await extend(out, { payload: payload("p1", old, old) });
+  await assert.rejects(
+    checkRegistry(out, dir),
+    /duplicate object TX_OLD_STAKEHOLDER:p1/
+  );
+
+  // One record cannot be two core types, even if both were promoted: its
+  // records would have two identities.
+  const two = structuredClone(schema);
+  two.definitions.Hold.properties.object_type = {
+    enum: ["STAKEHOLDER", "STOCK_CLASS"],
+  };
+  two.definitions.OldHold.properties.object_type = { const: "STOCK_CLASS" };
+  await writeFile(path, JSON.stringify(two));
+  registry.profiles[0].superseded_by.object_types = [
+    "STAKEHOLDER",
+    "STOCK_CLASS",
+  ];
+  await writeFile(file, JSON.stringify(registry));
+  await extend(out, { payload: payload("p2", "STOCK_CLASS", "STAKEHOLDER") });
+  await assert.rejects(checkRegistry(out, dir), {
+    message:
+      "ocf.example 1.0.0 gives one record the names of different core object types: STAKEHOLDER, STOCK_CLASS",
+  });
 });
