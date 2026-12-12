@@ -339,10 +339,20 @@ test("an extension can refer to the objects of another included extension", asyn
   referringSchema.properties.about = narrowed(plain.about, hold.object_type);
   await writeFile(otherSchema, JSON.stringify(referringSchema));
   await assert.rejects(check(), /must list ocf.example in requires_profiles/);
+  // A registry whose schema does not require the list gives the same answer
+  // for a row that leaves it out.
   const registryFile = join(dir, "registry.json");
   const index = JSON.parse(await readFile(registryFile));
-  index.profiles.find((profile) => profile.id === other.id).requires_profiles =
-    [example];
+  const otherRow = index.profiles.find((profile) => profile.id === other.id);
+  const registrySchemaFile = join(dir, "registry.schema.json");
+  const registrySchema = JSON.parse(await readFile(registrySchemaFile));
+  const row = registrySchema.definitions.profileRow;
+  row.required = row.required.filter((key) => key !== "requires_profiles");
+  await writeFile(registrySchemaFile, JSON.stringify(registrySchema));
+  delete otherRow.requires_profiles;
+  await writeFile(registryFile, JSON.stringify(index));
+  await assert.rejects(check(), /must list ocf.example in requires_profiles/);
+  otherRow.requires_profiles = [example];
   await writeFile(registryFile, JSON.stringify(index));
   assert.deepEqual(await check(), []);
 

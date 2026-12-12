@@ -349,7 +349,9 @@ async function verifyExtensions(
         throw new Error(row.id + " references undeclared object type " + type);
       if (
         owner !== row.id &&
-        !row.requires_profiles.some((dependency) => dependency.id === owner)
+        !(row.requires_profiles ?? []).some(
+          (dependency) => dependency.id === owner
+        )
       )
         throw new Error(
           row.id +
