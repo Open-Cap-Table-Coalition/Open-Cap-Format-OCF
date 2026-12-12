@@ -147,12 +147,19 @@ export function catalog(schemas) {
       );
       // A fresh compiler: different registries may reuse a profile $id.
       const compiler = ocfAjv(widened, AJV);
-      const rebased = rebaseExtension(schema);
-      compiler.addSchema(rebased, records.root);
-      const validate = compiler.getSchema(records.root);
+      // The compiler holds this one extension, under a name of its own: it
+      // does not spell every $id as the reader does.
+      compiler.addSchema(rebaseExtension(schema), "extension");
+      const compiled = (uri) => {
+        const at = "extension" + uri.slice(records.root.length);
+        const found = compiler.getSchema(at);
+        if (!found) throw new Error("Cannot find the extension schema " + uri);
+        return found;
+      };
+      const validate = compiled(records.root);
       const locations = records.locations.map((location) => ({
         ...location,
-        matches: compiler.getSchema(location.uri),
+        matches: compiled(location.uri),
       }));
       return (data, source, index) => {
         check(validate, data, source);

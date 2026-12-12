@@ -310,6 +310,19 @@ test("a schema $id may end in an empty fragment", async (t) => {
   );
 });
 
+test("records are found whatever characters the schema $id uses", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const about = { object_type: hold.object_type, object_id: hold.id };
+  await extend(out, { payload: { date: "2024-01-01", holds: [hold], about } });
+  // Two URL parsers need not spell these the same way.
+  for (const part of ["%7Euser", "%41", "a%2fb", "[x]", "x|y", "s?a=%2f"]) {
+    schema.$id = "https://example.test/profiles/" + part;
+    await writeFile(path, JSON.stringify(schema));
+    assert.deepEqual(await checkRegistry(out, dir), [], part);
+  }
+});
+
 test("only records at declared locations satisfy references", async (t) => {
   const out = await exported(t, current);
   const { dir, path, schema } = await registryWithHolds(t, {});
