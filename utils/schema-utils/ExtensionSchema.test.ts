@@ -356,6 +356,12 @@ describe("readExtensionSchema", () => {
     expect(found.violations).toEqual([]);
   });
 
+  it("refuses a schema nested deeper than a call stack", () => {
+    let rule: Schema = { required: ["id"] };
+    for (let i = 0; i < 10_000; i++) rule = { anyOf: [rule] };
+    rejects({ ...record("A"), anyOf: [rule] }, /too deep to check/);
+  });
+
   // Graduation lets a profile share a core name, from one OCF release on. The
   // registry entry and the package say whether it may, so the caller decides.
   it("lists a name the core schemas declare too, for the caller to judge", () => {
