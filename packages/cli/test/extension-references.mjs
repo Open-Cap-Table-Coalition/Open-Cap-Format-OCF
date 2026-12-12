@@ -214,6 +214,35 @@ test("an extension cannot redefine a core object type, but can narrow a referenc
   assert.deepEqual(await check(), []);
 });
 
+test("a reference narrowed to a type that no included schema declares is refused", async (t) => {
+  const out = await exported(t, current);
+  const { dir, path, schema } = await registryWithHolds(t, {});
+  const check = () => checkRegistry(out, dir);
+  const about = schema.properties.about;
+  const narrowTo = async (type) => {
+    schema.properties.about = narrowed(about, type);
+    await writeFile(path, JSON.stringify(schema));
+  };
+  await extend(out, {
+    payload: {
+      date: "2024-01-01",
+      holds: [hold],
+      about: { object_type: hold.object_type, object_id: hold.id },
+    },
+  });
+  await narrowTo(hold.object_type);
+  assert.deepEqual(await check(), []);
+
+  // A misspelled name is valid JSON Schema that no value satisfies: the
+  // reference must be an object type and must equal a name that is not one.
+  // The schema is refused for it, not the payloads it would reject.
+  await narrowTo(hold.object_type + "D");
+  await assert.rejects(
+    check(),
+    /ocf.example references undeclared object type TX_EXAMPLE_HOLDD/
+  );
+});
+
 test("an extension can refer to the objects of another included extension", async (t) => {
   const out = await exported(t, current);
   const example = { id: "ocf.example", version: "1.0.0" };
