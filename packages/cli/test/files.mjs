@@ -157,3 +157,10 @@ test("two schemas that declare one file type are refused", async () => {
     /StakeholdersFile\.schema\.json and .*OtherFile\.schema\.json both declare OCF_STAKEHOLDERS_FILE/
   );
 });
+
+test("a schema source without file schemas still checks records", async () => {
+  const records = Object.entries(await localSchemas(schemaDir)).filter(
+    ([path]) => !path.startsWith("files/")
+  );
+  catalog(Object.fromEntries(records)).validate(stakeholder, "p1");
+});

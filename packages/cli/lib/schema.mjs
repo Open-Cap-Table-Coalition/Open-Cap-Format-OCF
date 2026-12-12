@@ -87,8 +87,11 @@ export function catalog(schemas) {
   }
   const files = fileSchemasOf(all);
   const routes = new Map();
-  const base = files.get("OCF_MANIFEST_FILE").$id.replace(/files\/[^/]+$/, "");
-  const rebaseExtension = (schema) => rebaseRefs(schema, base);
+  const rebaseExtension = (schema) =>
+    rebaseRefs(
+      schema,
+      files.get("OCF_MANIFEST_FILE").$id.replace(/files\/[^/]+$/, "")
+    );
   for (const [fileType, schema] of files) {
     const items = schema.properties.items?.items;
     if (!items) continue;
