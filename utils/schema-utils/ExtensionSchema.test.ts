@@ -14,6 +14,10 @@ const record = (type?: string): Schema => ({
   required: ["object_type", "id"],
   additionalProperties: false,
 });
+const dispatcher = (...versions: Schema[]) => ({
+  "x-ocf-version-dispatcher": true,
+  anyOf: versions,
+});
 // A reference narrowed to one object type, as OCIP-0001 writes it.
 const narrowed = (reference: Schema, type: string) => ({
   allOf: [
@@ -51,10 +55,7 @@ describe("readExtensionSchema", () => {
       },
       additionalProperties: false,
       definitions: {
-        Hold: {
-          "x-ocf-version-dispatcher": true,
-          anyOf: [ref("HoldV1"), ref("HoldV2")],
-        },
+        Hold: dispatcher(ref("HoldV1"), ref("HoldV2")),
         HoldV1: {
           ...record(),
           properties: {
@@ -105,10 +106,6 @@ describe("readExtensionSchema", () => {
   });
 
   it("a payload schema is an object schema, or a dispatcher over one of its records", () => {
-    const dispatcher = (...versions: Schema[]) => ({
-      "x-ocf-version-dispatcher": true,
-      anyOf: versions,
-    });
     rejects([], /a schema is an object/);
     rejects(
       { type: "string", enum: ["A"] },
@@ -152,8 +149,7 @@ describe("readExtensionSchema", () => {
     version.properties.holds = { type: "array", items: ref("Hold") };
     rejects(
       {
-        "x-ocf-version-dispatcher": true,
-        anyOf: [ref("V1")],
+        ...dispatcher(ref("V1")),
         definitions: { V1: version, Hold: hold },
       },
       /versions one record; declare arrays of records in the payload's own properties/
@@ -161,10 +157,7 @@ describe("readExtensionSchema", () => {
     // Nor can the version of a record in an array.
     rejects(
       payload(ref("Outer"), {
-        Outer: {
-          "x-ocf-version-dispatcher": true,
-          anyOf: [ref("OuterV1")],
-        },
+        Outer: dispatcher(ref("OuterV1")),
         OuterV1: {
           ...record("TX_OUTER"),
           properties: {
@@ -356,10 +349,17 @@ describe("readExtensionSchema", () => {
     expect(found.violations).toEqual([]);
   });
 
-  it("refuses a schema nested deeper than a call stack", () => {
+  it("refuses a schema nested deeper than a call stack, and follows a chain that long", () => {
     let rule: Schema = { required: ["id"] };
     for (let i = 0; i < 10_000; i++) rule = { anyOf: [rule] };
     rejects({ ...record("A"), anyOf: [rule] }, /too deep to check/);
+    // What a record inherits from is followed without recursing. (The links
+    // are string types, which the checker is quick to pass over.)
+    const definitions: Schema = { K0: { type: "string" } };
+    for (let i = 1; i < 3000; i++)
+      definitions["K" + i] = { type: "string", allOf: [ref("K" + (i - 1))] };
+    const chained = { ...record("A"), allOf: [ref("K2999")], definitions };
+    rejects(chained, /K2999 is not a primitive/);
   });
 
   // Graduation lets a profile share a core name, from one OCF release on. The
