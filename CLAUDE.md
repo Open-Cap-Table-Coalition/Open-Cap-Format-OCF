@@ -1,5 +1,35 @@
 # Working in this repository
 
+## What this repository checks
+
+The validators here check that OCF data has the right shape and follows OCF's conventions. Whether
+the records of a cap table are valid together is checked by the rules project,
+[OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools): that the stakeholder or security
+an ID names exists, that a security is outstanding when a transaction acts on it, that quantities
+add up, that events happen in a possible order.
+
+Checked here:
+
+-   **Shapes.** A file or a record matches its schema (`utils/schema-utils/OcfValidator.ts`, used by
+    `utils/validate.mjs` and the CLI).
+-   **Conventions.** Core and extension schemas follow the approved patterns in
+    `docs/explainers/DesignPatterns.md`, and every object type has a sample.
+-   **Packages.** The manifest's file paths stay inside the package, the files match their
+    checksums, and an extension directory holds only the files the manifest lists.
+-   **Extension declarations.** What OCIP-0001 §7 asks a validator to check about the extensions a
+    manifest declares: each is registered, its status and OCF version requirements are met, the
+    profiles it requires are declared, and it declares no object type that the core schemas or
+    another extension declares.
+
+One check of records against each other lives here, because only the CLI reads the extension
+registry: with `--include-extensions`, each `ObjectReference` in an extension file must name exactly
+one record in the package (OCIP-0001 §7). Keep it to that. It does not extend to references in core
+files, to plain ID fields such as `stakeholder_id`, or to the rules a profile's specification
+defines.
+
+When reviewing, a finding that asks this repository to check whether records are valid together is
+out of scope. Say that it belongs in OCF-Tools; do not ask for it here.
+
 ## Pull requests
 
 Keep every pull request at or under 800 changed lines, counting additions plus deletions as GitHub

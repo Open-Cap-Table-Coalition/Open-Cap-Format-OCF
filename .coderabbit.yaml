@@ -336,6 +336,10 @@ reviews:
         - Contributors work on Windows. Match line endings with `\r?\n`. Build URLs and
           `$id`s with `path.posix` or forward slashes. Prefer JavaScript to Bash for
           scripts.
+        - The validators check shapes and conventions, not whether records are valid
+          together (CLAUDE.md, "What this repository checks"). A check that the record an
+          ID names exists, or that a transaction is possible, belongs in OCF-Tools: do not
+          ask for one here. The CLI's extension reference check is the one exception.
 
     - path: "packages/cli/**"
       instructions: |
@@ -351,6 +355,10 @@ reviews:
         - It ships as a packed tarball that scripts/smoke-pack.sh tests. A new runtime
           file must be included in the package.
         - A version bump changes package.json and package-lock.json together.
+        - The validators check shapes and conventions, not whether records are valid
+          together (CLAUDE.md, "What this repository checks"). A check that the record an
+          ID names exists, or that a transaction is possible, belongs in OCF-Tools: do not
+          ask for one here. The CLI's extension reference check is the one exception.
 
     - path: "packages/ocf-types*/**"
       instructions: |
@@ -390,3 +398,4 @@ knowledge_base:
       - docs/CONTRIBUTING.md
       - docs/explainers/DeveloperInfo.md
       - docs/explainers/Architecture.md
+      - CLAUDE.md
