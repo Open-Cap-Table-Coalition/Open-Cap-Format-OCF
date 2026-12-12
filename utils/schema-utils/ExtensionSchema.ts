@@ -99,6 +99,14 @@ export function readExtensionSchema(
     } catch {
       badId = true;
     }
+  const refused = (violations: string[]): ExtensionSchema => ({
+    violations,
+    root,
+    names: new Set(),
+    aliases: new Map(),
+    locations: [],
+    namedReferences: new Set(),
+  });
   const entry = { name: root, at: "", node: schema as Node, primitive: false };
   const local = new Map<string, Doc>();
   const docs: Doc[] = [{ ...entry, bundle: "root" }];
@@ -143,11 +151,15 @@ export function readExtensionSchema(
   const context = Object.keys(core)
     .filter((ref) => schemaKind(core[ref]) === "version-dispatcher")
     .map((ref) => resolve(ref)!);
-  const {
-    violations,
-    uses,
-    refs: held,
-  } = checkSchemaSet({ docs, context, resolve });
+  let found: ReturnType<typeof checkSchemaSet>;
+  try {
+    found = checkSchemaSet({ docs, context, resolve });
+  } catch (error) {
+    // The checker recurses, and a schema too deep for the call stack is refused.
+    if (!(error instanceof RangeError)) throw error;
+    return refused([root + ": nests or chains its schemas too deep to check"]);
+  }
+  const { violations, uses, refs: held } = found;
   const report = (doc: Doc, at: string, message: string) =>
     violations.push(locate(doc, at) + ": " + message);
   if (badId)
@@ -181,10 +193,12 @@ export function readExtensionSchema(
 
   // A schema with an object_type is a record: it names its type, and carries
   // a string id that references can point to.
-  function parts(doc: Doc, seen = new Set<Doc>()): Doc[] {
-    if (seen.has(doc)) return [];
-    seen.add(doc);
-    return [doc, ...refs(doc.node.allOf).flatMap((p) => parts(p, seen))];
+  // A set is read in the order it grows, so a chain of any length is followed.
+  function parts(doc: Doc): Doc[] {
+    const found = new Set([doc]);
+    for (const part of found)
+      for (const parent of refs(part.node.allOf)) found.add(parent);
+    return [...found];
   }
   // An id is a string: declared so, or a reference to a string type.
   const isString = (property: unknown) =>
@@ -299,15 +313,7 @@ export function readExtensionSchema(
         "a version dispatcher versions one record, and a version holds no arrays of records; declare arrays of records in the payload's own properties, and version each record in its array's items"
       );
 
-  if (violations.length)
-    return {
-      violations,
-      root,
-      names: new Set(),
-      aliases: new Map(),
-      locations: [],
-      namedReferences: new Set(),
-    };
+  if (violations.length) return refused(violations);
 
   // ---- Names ---------------------------------------------------------------
 
