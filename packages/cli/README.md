@@ -97,6 +97,8 @@ Prohibits:
 -   In an extension, a reference to a type that is neither core nor declared by an included
     extension.
 -   In a core file, a reference to an extension type.
+-   Two records with one type and ID, in core files or in extension files: a reference to them would
+    be ambiguous.
 
 Does not require or check:
 

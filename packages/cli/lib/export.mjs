@@ -349,8 +349,15 @@ export async function verifyDirectory(dir, schemas, options = {}) {
       const { file, data } = await checkedFile(root, entry);
       schemas.checkFile(type, data, file);
       if (objects)
-        for (const item of data.items)
-          objects.add(schemas.referenceKey(item.object_type, item.id));
+        for (const { object_type, id } of data.items) {
+          // Two records with one type and ID leave a reference ambiguous.
+          const key = schemas.referenceKey(object_type, id);
+          if (objects.has(key))
+            throw new Error(
+              entry.filepath + " duplicate object " + object_type + ":" + id
+            );
+          objects.add(key);
+        }
     }
   }
   if (objects)

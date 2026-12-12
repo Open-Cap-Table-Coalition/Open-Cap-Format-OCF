@@ -257,6 +257,13 @@ test("a reference finds a record stored under the older or newer name of its typ
   }
 });
 
+test("a core record that shares its type and ID with another is refused", async (t) => {
+  const out = await exported(t, current, [stakeholder, stakeholder]);
+  const about = { object_type: "STAKEHOLDER", object_id: stakeholder.id };
+  await extend(out, { payload: { date: "2024-01-01", about } });
+  await assert.rejects(checkRegistry(out), /duplicate object STAKEHOLDER:p1/);
+});
+
 test("core objects are only traversed for enabled extension reference checks", async (t) => {
   const out = await exported(t, current);
   const instrumented = { ...schemas };
