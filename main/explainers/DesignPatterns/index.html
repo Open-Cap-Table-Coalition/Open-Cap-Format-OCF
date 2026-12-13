@@ -9479,10 +9479,10 @@ pre-release shapes:</p>
 </table>
 <p>Flag a schema together with everything that depends on it. <code>--experimental none</code> leaves out <code>alpha</code>
 and <code>beta</code> schemas, and <code>--experimental unstable</code> leaves out <code>planned_deprecation</code> ones. A schema
-that stays in a build cannot inherit from, hold or wrap one that the build leaves out. It may list
-one among others in a <a href="#union">union</a>, which the build then shortens. The tests build both sets and
-check each against the <a href="#approved-patterns">approved patterns</a>, so a flag that strands a schema
-fails CI.</p>
+that stays in a build cannot inherit from or hold one that the build leaves out. It may list one
+among others in a <a href="#union">union</a>, which the build then shortens. A rename wrapper carries no flag
+of its own and is left out with the object it wraps. The tests build both sets and check each
+against the <a href="#approved-patterns">approved patterns</a>, so a flag that strands a schema fails CI.</p>
 <p>This pairs with the dispatcher: stability lives on the version files, and the dispatcher just lists
 them. A new shape can ship as <code>alpha</code> while the prior shape stays <code>stable</code>, so the dispatcher can
 advertise the upcoming shape without anyone treating it as final.</p>
