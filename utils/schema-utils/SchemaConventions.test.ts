@@ -1937,10 +1937,6 @@ describe("the /schema tree", () => {
       "a primitive a stable object inherits from",
       "primitives/objects/transactions/transfer/Transfer.schema.json",
     ],
-    [
-      "an object a rename wrapper wraps",
-      "objects/transactions/acceptance/EquityCompensationAcceptance.schema.json",
-    ],
   ])("cannot flag %s as alpha", (_, path) => {
     const changed = structuredClone(schemas) as Schema[];
     changed.find((schema) => schema.$id === id(path))!["x-ocf-stability"] =
@@ -1957,6 +1953,24 @@ describe("the /schema tree", () => {
       found = [String(error)];
     }
     expect(found).not.toEqual([]);
+  });
+
+  // A rename wrapper carries no stability of its own, so it leaves with the
+  // object it wraps.
+  it("can flag an object a rename wrapper wraps as alpha", () => {
+    const acceptance = "objects/transactions/acceptance";
+    const changed = structuredClone(schemas) as Schema[];
+    changed.find(
+      (schema) =>
+        schema.$id ===
+        id(`${acceptance}/EquityCompensationAcceptance.schema.json`)
+    )!["x-ocf-stability"] = "alpha";
+    const built = applyExperimentalMode(changed as RawSchemaJson[], "none");
+
+    expect(checkSchemaConventions(built)).toEqual([]);
+    expect(built.map((schema) => schema.$id)).not.toContain(
+      id(`${acceptance}/PlanSecurityAcceptance.schema.json`)
+    );
   });
 
   // The documentation generator and the validator read every file under

@@ -539,6 +539,7 @@ export function applyExperimentalMode(
   // `object_type`s pruned from the survivors — so they share one set.
   const droppedPublicIds = new Set<string>();
   const prunedObjectTypes = new Set<string>();
+  const prunedFileTypes = new Set<string>();
 
   // Every `$id` that is a versioned shape behind some dispatcher — excluded
   // from the standalone-drop pass below, since the dispatcher loop owns them.
@@ -626,6 +627,20 @@ export function applyExperimentalMode(
     for (const ot of objectTypeValues(schema.properties?.object_type)) {
       prunedObjectTypes.add(ot);
     }
+    for (const type of objectTypeValues(schema.properties?.file_type)) {
+      prunedFileTypes.add(type);
+    }
+  }
+
+  // A rename wrapper is its target under an old name, and carries no stability
+  // of its own, so it leaves when its target does.
+  for (const schema of rawSchemas) {
+    if (!isBackwardsCompatibleWrapper(schema)) continue;
+    if (!droppedPublicIds.has(schema.allOf![0].$ref)) continue;
+    droppedPublicIds.add(schema.$id);
+    for (const ot of objectTypeValues(schema.properties?.object_type)) {
+      prunedObjectTypes.add(ot);
+    }
   }
 
   if (collapsedByDispatcherId.size === 0 && droppedPublicIds.size === 0) {
@@ -653,7 +668,12 @@ export function applyExperimentalMode(
     droppedPublicIds.size === 0
       ? result
       : result.map((schema) =>
-          pruneDroppedReferences(schema, droppedPublicIds, prunedObjectTypes)
+          pruneDroppedReferences(
+            schema,
+            droppedPublicIds,
+            prunedObjectTypes,
+            prunedFileTypes
+          )
         );
 
   // Anything still pointing at a dropped `$id` after pruning (e.g. a property's
@@ -718,26 +738,33 @@ function assertNoDanglingDroppedRefs(
  * Strip every trace of a dropped dispatcher from a surviving schema:
  *   - any `anyOf`/`oneOf`/`allOf` entry that is a `$ref` to a dropped `$id`
  *     (recursively, so a combinator nested under `properties.items` is handled);
- *   - any top-level `enum` value that is a dropped `object_type` (the
- *     `ObjectType` enum).
+ *   - a dropped `object_type` in the `ObjectType` enum, and a dropped
+ *     `file_type` in the `FileType` enum. Another enum may share a value with
+ *     one of them and keeps it.
  * Returns the input unchanged (same reference) when nothing matches, so the pass
  * only clones schemas it actually rewrites.
  */
 export function pruneDroppedReferences(
   schema: RawSchemaJson,
   droppedRefIds: ReadonlySet<string>,
-  droppedObjectTypes: ReadonlySet<string>
+  droppedObjectTypes: ReadonlySet<string>,
+  droppedFileTypes: ReadonlySet<string> = new Set()
 ): RawSchemaJson {
   const pruned = deepPruneRefs(schema, droppedRefIds);
   let next = pruned.changed ? (pruned.value as RawSchemaJson) : schema;
 
+  const droppedNames = schema.$id.endsWith("/enums/ObjectType.schema.json")
+    ? droppedObjectTypes
+    : schema.$id.endsWith("/enums/FileType.schema.json")
+    ? droppedFileTypes
+    : undefined;
   if (
-    droppedObjectTypes.size > 0 &&
+    droppedNames?.size &&
     Array.isArray((next as Record<string, unknown>).enum)
   ) {
     const original = (next as Record<string, unknown>).enum as unknown[];
     const filtered = original.filter(
-      (v) => !(typeof v === "string" && droppedObjectTypes.has(v))
+      (v) => !(typeof v === "string" && droppedNames.has(v))
     );
     if (filtered.length !== original.length) {
       next = { ...next, enum: filtered };
@@ -864,9 +891,8 @@ export class MissingRefError extends Error {
  *     opt into inheriting from the parent) skipped so they do not overwrite
  *     a parent's definition. Key ORDER is preserved: parents' keys keep
  *     their original positions even when the child overrides their values.
- *   - `required` is the concatenation of the schema's own `required` and
- *     every composed parent's `required` (recursive). Duplicates are
- *     intentionally kept to match the pre-extraction behavior.
+ *   - `required` is the schema's own `required` followed by every composed
+ *     parent's (recursive), each name once: draft-07 allows no repeats.
  *
  * `onMissingRef` controls a single unresolved `allOf` `$ref`:
  *   - `"throw"` (default): raise `MissingRefError`.
@@ -928,8 +954,10 @@ export function composeSchema(
   }
 
   const required: string[] = [
-    ...(rawJson.required ?? []),
-    ...parents.flatMap((parent) => parent.required ?? []),
+    ...new Set([
+      ...(rawJson.required ?? []),
+      ...parents.flatMap((parent) => parent.required ?? []),
+    ]),
   ];
 
   const composed: ComposedSchemaJson = {

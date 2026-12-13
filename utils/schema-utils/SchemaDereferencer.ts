@@ -63,53 +63,39 @@ function dedupe<T>(items: T[]): T[] {
   return Array.from(new Set(items));
 }
 
-function isPlaceholder(value: any): boolean {
-  return (
-    value &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    Object.keys(value).length === 0
-  );
-}
-
 /**
  * Flatten a schema's `allOf` chain into merged `properties`/`required`.
  *
- * Non-wrapper schemas are flattened by the composer directly. Wrapper schemas
- * (single `allOf` + a lone `object_type`) are deliberately *not* flattened by
- * the composer, but a self-contained view needs them flattened too — so here
- * we additionally pull the wrapper's parent properties in and let the
- * wrapper's own `object_type` win.
+ * The composer flattens everything except wrappers. A rename wrapper (one
+ * `allOf` and a lone `object_type`) is all of its target under an old name, so
+ * here it becomes the target itself, closure, type and rules included, with the
+ * wrapper's identity and `object_type`.
  */
 function flatten(
   raw: RawSchemaJson,
   registry: SchemaRegistry,
   composeCache: Map<string, ComposedSchemaJson>
 ): ComposedSchemaJson {
-  const composed = composeSchema(raw, registry, composeCache);
-  if (!isBackwardsCompatibleWrapper(raw) || !raw.allOf?.length) {
-    return composed;
+  if (!isBackwardsCompatibleWrapper(raw)) {
+    return composeSchema(raw, registry, composeCache);
   }
 
-  const mergedProperties: { [name: string]: any } = {};
-  const required: string[] = [];
-  for (const ref of raw.allOf) {
-    const parentRaw = registry[ref.$ref];
-    if (!parentRaw) {
-      throw new Error(
-        `Cannot dereference ${raw.$id}: ${MISSING_REF_MESSAGE} '${ref.$ref}'`
-      );
-    }
-    const parent = composeSchema(parentRaw, registry, composeCache);
-    Object.assign(mergedProperties, parent.properties ?? {});
-    required.push(...(parent.required ?? []));
+  const [{ $ref }] = raw.allOf!;
+  const target = registry[$ref];
+  if (!target) {
+    throw new Error(
+      `Cannot dereference ${raw.$id}: ${MISSING_REF_MESSAGE} '${$ref}'`
+    );
   }
-  for (const [name, value] of Object.entries(composed.properties ?? {})) {
-    if (!isPlaceholder(value)) mergedProperties[name] = value;
-  }
-  required.push(...(composed.required ?? []));
+  const wrapped = flatten(target, registry, composeCache);
+  const { allOf, properties, required, ...identity } = raw;
 
-  return { ...composed, properties: mergedProperties, required };
+  return {
+    ...wrapped,
+    ...identity,
+    properties: { ...wrapped.properties, ...properties },
+    required: [...wrapped.required, ...(required ?? [])],
+  };
 }
 
 /**
