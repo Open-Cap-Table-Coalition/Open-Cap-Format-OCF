@@ -107,6 +107,12 @@
               "additionalProperties": false,
               "properties": {
                 "ocf": { "const": true },
+                "object_types": {
+                  "description": "Object type names promoted in this OCF release. Omission grants no overlap exception.",
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": { "type": "string", "minLength": 1 }
+                },
                 "version": { "$ref": "#/definitions/semverVersion" }
               }
             }
