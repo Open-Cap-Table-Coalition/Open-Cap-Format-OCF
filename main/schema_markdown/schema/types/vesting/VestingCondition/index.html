@@ -7802,7 +7802,7 @@
 <tbody>
 <tr>
 <td>id</td>
-<td><code>STRING</code></td>
+<td><code>STRING</code></br><em>Minimum length: 1</em></td>
 <td>Reference identifier for this condition</td>
 <td><code>REQUIRED</code></td>
 </tr>
@@ -7832,12 +7832,20 @@
 </tr>
 <tr>
 <td>next_condition_ids</td>
-<td>[<code>STRING</code>]</td>
+<td>[<code>STRING</code>]</br><em>Items are unique</em></td>
 <td>List of ALL VestingCondition IDs that can trigger after this one. If there are none, use an empty array.</br>Conditions should be in priority order in the array, ordered from the highest priority to the lowest.</td>
 <td><code>REQUIRED</code></td>
 </tr>
 </tbody>
 </table>
+<p><strong>Rules:</strong></p>
+<ul>
+<li>Exactly one of:<ul>
+<li><code>portion</code> is present</li>
+<li><code>quantity</code> is present</li>
+</ul>
+</li>
+</ul>
 <p><strong>Source Code:</strong> <a href="../../../../../schema/types/vesting/VestingCondition.schema.json">schema/types/vesting/VestingCondition</a></p>
 <p>Copyright © 2026 Open Cap Table Coalition.</p>
 

@@ -7931,13 +7931,13 @@
 </tr>
 <tr>
 <td>vestings</td>
-<td>[ <a href="../../../../types/Vesting/">schema/types/Vesting</a> ]</td>
+<td>[ <a href="../../../../types/Vesting/">schema/types/Vesting</a> ]</br><em>At least 1 item</em></td>
 <td>List of exact vesting dates and amounts for this security. When <code>vestings</code> array is present then <code>vesting_terms_id</code> may be ignored.</td>
 <td>-</td>
 </tr>
 <tr>
 <td>expiration_date</td>
-<td><strong>ONE OF the Following Types/Objs:</strong></br>&bull; <code>NULL</code> <em>()</em></br>&bull; <a href="../../../../types/Date/">schema/types/Date</a></td>
+<td><strong>ONE OF the Following Types/Objs:</strong></br>&bull; <code>NULL</code></br>&bull; <a href="../../../../types/Date/">schema/types/Date</a></td>
 <td>Expiration date of the plan security</td>
 <td><code>REQUIRED</code></td>
 </tr>
@@ -7949,6 +7949,18 @@
 </tr>
 </tbody>
 </table>
+<p><strong>Rules:</strong></p>
+<ul>
+<li>At least one of:<ul>
+<li><code>compensation_type</code> is <code>OPTION</code> and <code>exercise_price</code> is present</li>
+<li><code>compensation_type</code> is <code>OPTION_NSO</code> and <code>exercise_price</code> is present</li>
+<li><code>compensation_type</code> is <code>OPTION_ISO</code> and <code>exercise_price</code> is present</li>
+<li><code>compensation_type</code> is <code>RSU</code></li>
+<li><code>compensation_type</code> is <code>CSAR</code> and <code>base_price</code> is present</li>
+<li><code>compensation_type</code> is <code>SSAR</code> and <code>base_price</code> is present</li>
+</ul>
+</li>
+</ul>
 <p><strong>Source Code:</strong> <a href="../../../../../../schema/objects/transactions/issuance/versions/EquityCompensationIssuance.v1.schema.json">schema/objects/transactions/issuance/versions/EquityCompensationIssuance.v1</a></p>
 </details>
 <details>
@@ -8098,13 +8110,13 @@
 </tr>
 <tr>
 <td>vestings</td>
-<td>[ <a href="../../../../types/Vesting/">schema/types/Vesting</a> ]</td>
+<td>[ <a href="../../../../types/Vesting/">schema/types/Vesting</a> ]</br><em>At least 1 item</em></td>
 <td>Optional materialized projection of exact vesting dates and amounts. A grant may be described by the declarative template (<code>vesting_template_id</code>), by this imperative event list, or by both; when both are present an external tool confirms they agree.</td>
 <td>-</td>
 </tr>
 <tr>
 <td>expiration_date</td>
-<td><strong>ONE OF the Following Types/Objs:</strong></br>&bull; <code>NULL</code> <em>()</em></br>&bull; <a href="../../../../types/Date/">schema/types/Date</a></td>
+<td><strong>ONE OF the Following Types/Objs:</strong></br>&bull; <code>NULL</code></br>&bull; <a href="../../../../types/Date/">schema/types/Date</a></td>
 <td>Expiration date of the security, or null if it does not expire.</td>
 <td><code>REQUIRED</code></td>
 </tr>
@@ -8116,6 +8128,19 @@
 </tr>
 </tbody>
 </table>
+<p><strong>Rules:</strong></p>
+<ul>
+<li>At least one of:<ul>
+<li><code>compensation_type</code> is <code>OPTION</code> and <code>exercise_price</code> is present</li>
+<li><code>compensation_type</code> is <code>OPTION_NSO</code> and <code>exercise_price</code> is present</li>
+<li><code>compensation_type</code> is <code>OPTION_ISO</code> and <code>exercise_price</code> is present</li>
+<li><code>compensation_type</code> is <code>RSU</code></li>
+<li><code>compensation_type</code> is <code>CSAR</code> and <code>base_price</code> is present</li>
+<li><code>compensation_type</code> is <code>SSAR</code> and <code>base_price</code> is present</li>
+</ul>
+</li>
+<li><code>vesting_template_id</code> requires <code>vesting_start_date</code></li>
+</ul>
 <p><strong>Source Code:</strong> <a href="../../../../../../schema/objects/transactions/issuance/versions/EquityCompensationIssuance.v2.schema.json">schema/objects/transactions/issuance/versions/EquityCompensationIssuance.v2</a></p>
 </details>
 <p><strong>Source Code:</strong> <a href="../../../../../../schema/objects/transactions/issuance/EquityCompensationIssuance.schema.json">schema/objects/transactions/issuance/EquityCompensationIssuance</a></p>

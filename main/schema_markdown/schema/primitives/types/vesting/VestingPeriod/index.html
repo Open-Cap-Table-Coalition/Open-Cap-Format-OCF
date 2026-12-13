@@ -7804,7 +7804,7 @@
 <tbody>
 <tr>
 <td>length</td>
-<td><code>INTEGER</code></td>
+<td><code>INTEGER</code></br><em>Minimum: 0</em></td>
 <td>The quantity of <code>type</code> units of time; e.g. for 3 months, this would be <code>3</code>; for 30 days, this would be <code>30</code></td>
 <td><code>REQUIRED</code></td>
 </tr>
@@ -7816,13 +7816,13 @@
 </tr>
 <tr>
 <td>occurrences</td>
-<td><code>INTEGER</code></td>
+<td><code>INTEGER</code></br><em>Minimum: 1</em></td>
 <td>The number of times this vesting period triggers. If vesting occurs monthly for 36 months, for example, this would be <code>36</code></td>
 <td><code>REQUIRED</code></td>
 </tr>
 <tr>
 <td>cliff_installment</td>
-<td><code>INTEGER</code></td>
+<td><code>INTEGER</code></br><em>Minimum: 0</em></td>
 <td>If specified, the 1-indexed vesting installment at which the cliff condition occurs. If this field is not provided or less than 2, it is treated as as if no cliff applies.</td>
 <td>-</td>
 </tr>

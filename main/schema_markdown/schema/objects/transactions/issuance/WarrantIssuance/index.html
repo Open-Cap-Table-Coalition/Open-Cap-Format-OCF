@@ -7910,13 +7910,13 @@
 </tr>
 <tr>
 <td>vestings</td>
-<td>[ <a href="../../../../types/Vesting/">schema/types/Vesting</a> ]</td>
+<td>[ <a href="../../../../types/Vesting/">schema/types/Vesting</a> ]</br><em>At least 1 item</em></td>
 <td>List of exact vesting dates and amounts for this security. When <code>vestings</code> array is present then <code>vesting_terms_id</code> may be ignored.</td>
 <td>-</td>
 </tr>
 <tr>
 <td>quantity_source</td>
-<td><code>Enum - Quantity Source Type</code></br></br><em>Description:</em> Enumeration of quantity source types describing where a quantity value came from</br></br><strong>ONE OF:</strong> </br>&bull; HUMAN_ESTIMATED </br>&bull; MACHINE_ESTIMATED </br>&bull; UNSPECIFIED </br>&bull; INSTRUMENT_FIXED </br>&bull; INSTRUMENT_MAX </br>&bull; INSTRUMENT_MIN</td>
+<td><code>Enum - Quantity Source Type</code></br></br><em>Description:</em> Enumeration of quantity source types describing where a quantity value came from</br></br><strong>ONE OF:</strong> </br>&bull; HUMAN_ESTIMATED </br>&bull; MACHINE_ESTIMATED </br>&bull; UNSPECIFIED </br>&bull; INSTRUMENT_FIXED </br>&bull; INSTRUMENT_MAX </br>&bull; INSTRUMENT_MIN</br><em>Default: <code>UNSPECIFIED</code></em></td>
 <td>If quantity is provided, use this to specify where the number came from - e.g. was it a fixed value from the instrument (<code>INSTRUMENT_FIXED</code>), a human estimate (<code>HUMAN_ESTIMATED</code>), etc. If quantity is provided and this field is not, this is assumed to be <code>UNSPECIFIED</code></td>
 <td>-</td>
 </tr>

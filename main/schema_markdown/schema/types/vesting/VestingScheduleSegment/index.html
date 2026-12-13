@@ -7802,13 +7802,13 @@
 <tbody>
 <tr>
 <td>occurrences</td>
-<td><code>INTEGER</code></td>
+<td><code>INTEGER</code></br><em>Minimum: 1</em></td>
 <td>Number of installments in this segment.</td>
 <td><code>REQUIRED</code></td>
 </tr>
 <tr>
 <td>period</td>
-<td><code>INTEGER</code></td>
+<td><code>INTEGER</code></br><em>Minimum: 0</em></td>
 <td>Length of one installment, in <code>period_type</code> units. Total segment duration is <code>occurrences * period</code>.</td>
 <td><code>REQUIRED</code></td>
 </tr>
@@ -7820,7 +7820,7 @@
 </tr>
 <tr>
 <td>vesting_day_of_month</td>
-<td><code>Enum - Vesting Day of Month Policy</code></br></br><em>Description:</em> Enumeration representing a vesting "day of month". The v2 successor to the 32-value <code>VestingDayOfMonth</code> enum in v1.</br> - <code>VESTING_START_DAY</code> vests on the same day of the month as the <code>vesting_start_date</code>, clamping down to the last day of the month in months that are too short; e.g. a Jan 31 start accrues on Feb 28/29, Mar 31, Apr 30, etc. (default).</br> - <code>FIRST_DAY_OF_MONTH</code> always vests on the 1st of the month.</br> - <code>LAST_DAY_OF_MONTH</code> always vests on the calendar last day of the month (28/29/30/31).</br> - <code>VESTING_START_DAY_MINUS_ONE</code> vests one calendar day before <code>VESTING_START_DAY</code>. The start-day anchor is clamped first, then a single day is subtracted; e.g. a Jan 31 start accrues on Feb 27/28, Mar 30, Apr 29.</br></br><strong>ONE OF:</strong> </br>&bull; VESTING_START_DAY </br>&bull; FIRST_DAY_OF_MONTH </br>&bull; LAST_DAY_OF_MONTH </br>&bull; VESTING_START_DAY_MINUS_ONE</td>
+<td><code>Enum - Vesting Day of Month Policy</code></br></br><em>Description:</em> Enumeration representing a vesting "day of month". The v2 successor to the 32-value <code>VestingDayOfMonth</code> enum in v1.</br> - <code>VESTING_START_DAY</code> vests on the same day of the month as the <code>vesting_start_date</code>, clamping down to the last day of the month in months that are too short; e.g. a Jan 31 start accrues on Feb 28/29, Mar 31, Apr 30, etc. (default).</br> - <code>FIRST_DAY_OF_MONTH</code> always vests on the 1st of the month.</br> - <code>LAST_DAY_OF_MONTH</code> always vests on the calendar last day of the month (28/29/30/31).</br> - <code>VESTING_START_DAY_MINUS_ONE</code> vests one calendar day before <code>VESTING_START_DAY</code>. The start-day anchor is clamped first, then a single day is subtracted; e.g. a Jan 31 start accrues on Feb 27/28, Mar 30, Apr 29.</br></br><strong>ONE OF:</strong> </br>&bull; VESTING_START_DAY </br>&bull; FIRST_DAY_OF_MONTH </br>&bull; LAST_DAY_OF_MONTH </br>&bull; VESTING_START_DAY_MINUS_ONE</br><em>Default: <code>VESTING_START_DAY</code></em></td>
 <td>Day-of-month policy each of this segment's periodic installments lands on (meaningful only when <code>period_type</code> is <code>MONTHS</code> or <code>YEARS</code>). When omitted, the default VESTING_START_DAY applies.</td>
 <td>-</td>
 </tr>

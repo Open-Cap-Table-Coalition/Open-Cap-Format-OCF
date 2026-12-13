@@ -7855,12 +7855,20 @@
 </tr>
 <tr>
 <td>stock_class_ids</td>
-<td>[<code>STRING</code>]</td>
+<td>[<code>STRING</code>]</br><em>At least 1 item</em></td>
 <td>Identifiers of StockClass objects this plan is composed of</td>
 <td>-</td>
 </tr>
 </tbody>
 </table>
+<p><strong>Rules:</strong></p>
+<ul>
+<li>Exactly one of:<ul>
+<li><code>stock_class_id</code> is present and <code>stock_class_ids</code> is absent</li>
+<li><code>stock_class_ids</code> is present and <code>stock_class_id</code> is absent</li>
+</ul>
+</li>
+</ul>
 <p><strong>Source Code:</strong> <a href="../../../../schema/objects/StockPlan.schema.json">schema/objects/StockPlan</a></p>
 <p><strong>Examples:</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">[</span>
