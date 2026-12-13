@@ -8,13 +8,13 @@
 
 **Properties:**
 
-| Property               | Type                                                   | Description                                                                                  | Required   |
-| ---------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ---------- |
-| settlement_date        | [schema/types/Date](../../../../types/Date.md)         | The settlement date for the shares released, typically after the release transaction date    | `REQUIRED` |
-| release_price          | [schema/types/Monetary](../../../../types/Monetary.md) | The release price used to determine the value of the security at the time of release         | `REQUIRED` |
-| quantity               | [schema/types/Numeric](../../../../types/Numeric.md)   | Quantity of shares released                                                                  | `REQUIRED` |
-| consideration_text     | `STRING`                                               | Unstructured text description of consideration provided in exchange for security release     | -          |
-| resulting_security_ids | [`STRING`]                                             | Identifier of the new security (or securities) issuance resulting from a release transaction | `REQUIRED` |
+| Property               | Type                                                   | Description                                                                                                                                   | Required   |
+| ---------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| settlement_date        | [schema/types/Date](../../../../types/Date.md)         | Date the released shares are delivered to the holder. This is often the same day as `date`, when the release was triggered, but can be later. | `REQUIRED` |
+| release_price          | [schema/types/Monetary](../../../../types/Monetary.md) | The release price used to determine the value of the security at the time of release                                                          | `REQUIRED` |
+| quantity               | [schema/types/Numeric](../../../../types/Numeric.md)   | Quantity of shares released                                                                                                                   | `REQUIRED` |
+| consideration_text     | `STRING`                                               | Unstructured text description of consideration provided in exchange for security release                                                      | -          |
+| resulting_security_ids | [`STRING`]                                             | Identifier of the new security (or securities) issuance resulting from a release transaction                                                  | `REQUIRED` |
 
 **Source Code:** [schema/primitives/objects/transactions/release/Release](../../../../../../../schema/primitives/objects/transactions/release/Release.schema.json)
 
