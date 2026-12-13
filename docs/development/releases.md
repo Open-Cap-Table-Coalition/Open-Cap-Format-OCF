@@ -10,7 +10,7 @@ snapshot used by both types packages. The authoring CLI has its own version and 
 | TypeScript · `@open-captable/ocf-types` | OCF tag push or a historical tag supplied to [Release OCF TypeScript Types][ts-action] | Tested tarball on the GitHub Release. With `PUBLISH_TYPESCRIPT_TYPES=true`, the job stages it on npm for maintainer approval with 2FA.           |
 | Python · `ocf-types`                    | OCF tag push or a historical tag supplied to [Release OCF Python Types][py-action]     | Wheel and source archive on the GitHub Release. With `PUBLISH_PYTHON_TYPES=true`, the job publishes them to PyPI through the `pypi` environment. |
 | Authoring CLI · `@open-captable/cli`    | Matching `cli-v*` tag push to [Release OCF authoring CLI][cli-action]                  | Tested `cli-npm` workflow artifact and a staged npm version for maintainer approval with 2FA.                                                    |
-| Documentation site                      | GitHub Release `released` event, or a manual run of [Publish Docs][docs-action]        | Generated MkDocs site deployed to GitHub Pages.                                                                                                  |
+| Documentation site                      | Push of a stable OCF `v*` tag, or a manual run of [Publish Docs][docs-action]          | Generated MkDocs site deployed to GitHub Pages.                                                                                                  |
 
 ## Cut a new OCF schema release
 
@@ -107,11 +107,12 @@ curl -fsS https://pypi.org/pypi/ocf-types/1.2.0/json | jq -r '.urls[].filename'
 
 ## Deploy the documentation site
 
-Check [Publish Docs][docs-action] after releasing. To deploy the documentation for a specific ref,
-run `gh workflow run generate-and-publish-mkdocs.yml --ref "$docs_ref"` with `docs_ref` set to the
-intended branch or tag. The manual run deploys the selected documentation to the live site. To
-preview locally, run `npm run docs:generate` and `mkdocs serve`. After deployment, verify the
-published pages on the [OCF documentation site][site].
+Pushing a stable OCF tag, one without a hyphen, deploys that tag's documentation; a pre-release tag
+does not. Check [Publish Docs][docs-action] after releasing. To deploy the documentation for a
+specific ref, run `gh workflow run generate-and-publish-mkdocs.yml --ref "$docs_ref"` with
+`docs_ref` set to the intended branch or tag. The manual run deploys the selected documentation to
+the live site. To preview locally, run `npm run docs:generate` and `mkdocs serve`. After deployment,
+verify the published pages on the [OCF documentation site][site].
 
 [ts-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/release-ocf-types.yml
