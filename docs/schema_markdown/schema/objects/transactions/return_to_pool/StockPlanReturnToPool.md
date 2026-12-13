@@ -2,7 +2,7 @@
 
 `https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/return_to_pool/StockPlanReturnToPool.schema.json`
 
-**Description:** _Describes the return of cancelled shares to a specific stock plan pool, including the quantity returned, the stock plan and security involved, and the reason for the return._
+**Description:** _Describes the return of shares to a specific stock plan pool, such as cancelled shares or shares that a release or exercise did not issue, including the quantity returned, the stock plan and security involved, and the reason for the return. A release or exercise does not return shares to a pool by itself._
 
 **Data Type:** `OCF Object - TX_STOCK_PLAN_RETURN_TO_POOL`
 

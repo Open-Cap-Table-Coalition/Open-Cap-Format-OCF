@@ -24,7 +24,7 @@
       "description": "This is done to avoid a breaking change as we work towards a bigger restructure of the equity types in v2.0.0. `TX_PLAN_SECURITY_EXERCISE` will be deprecated in v2.0.0"
     },
     "quantity": {
-      "description": "Quantity of shares exercised",
+      "description": "Number of units of the grant exercised: option shares or stock appreciation rights. The stock delivered can be fewer shares.",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Numeric.schema.json"
     },
     "id": {},
