@@ -53,6 +53,36 @@ Run these before pushing:
 -   `npm run schema:gen-types -- --out build/ocf.d.ts --fail-on-warnings`
 -   `npm run build:ocf-types-python -- --fail-on-warnings`
 
+## Reuse the shared helpers
+
+Code and tests that read `/schema` or validate against it use the helpers in `utils/schema-utils`,
+so the validator, the generators, the CLI and their tests see the same schemas and report problems
+the same way. Look here before writing a walk over `/schema`, an Ajv instance or a schema URL:
+
+-   **Read the schemas** with `readSchemas()` or `readSchemaFiles()` (`Loaders.ts`), and OCF files
+    with `getOcfFilepaths()` and `readJson()`.
+-   **Validate a file** with `ocfValidator(schemas).check(file)` (`OcfValidator.ts`). It picks the
+    schema by `file_type` and returns each problem with the pointer of the value that is wrong, so a
+    test can assert the pointer and the message, not only that validation failed.
+    `checkObject(record)` checks one record.
+-   **Build Ajv** with `ocfAjv(schemas)` when you need it directly. It loads OCF's formats and the
+    annotation keywords in `ANNOTATION_KEYWORDS` (`SchemaComposer.ts`). An Ajv built by hand fails
+    once a schema uses a keyword it was not given.
+-   **Name a schema** as `main_schema_base` (`RefRebase.ts`) plus its path under `/schema`, and get
+    the path back from an `$id` with `schemaPath()` (`SchemaIds.ts`). Do not write out the URL.
+-   **Test a schema change** in `OcfValidator.test.ts`, in "the validator over /samples":
+    `sample(name, change)` returns a changed copy of a sample and `check(file)` lists its problems
+    as `pointer: message`. Add cases there rather than a test file that loads the schemas again.
+-   **In the CLI**, `lib/schema.mjs` reads a schema folder with `localSchemas()` and validates with
+    `catalog()`, which wraps the repository's validator. The CLI compiles the `utils/schema-utils`
+    modules listed in `packages/cli/tsconfig.json` into `build/`. Code the CLI needs from there goes
+    in that list, not into a copy. Tests spawn the CLI with `run()` (`test/support/cli.mjs`) and
+    build packages with `test/support/extension-fixture.mjs`.
+
+If no helper fits, add one to the module that owns the job, with its test, and use it from both
+places. A test of a tool against schemas it makes up, as in `VersionWrapperValidation.test.ts`, may
+build its own Ajv.
+
 ## Before pushing a change under utils/
 
 `.coderabbit.yaml` holds the rules the reviewer applies, by path. Read the entries for the paths you
