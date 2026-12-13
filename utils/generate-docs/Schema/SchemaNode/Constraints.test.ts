@@ -95,6 +95,8 @@ describe("the constraints a generated page states", () => {
             type: "string",
             description: "Amount | in the currency\nof the issuer",
           },
+          // As typed: a\|b, where the pipe already follows a backslash.
+          pattern: { type: "string", description: "a\\|b and \\d" },
         },
       } as any,
     ]);
@@ -105,5 +107,7 @@ describe("the constraints a generated page states", () => {
     ).markdownOutput();
 
     expect(found).toContain("Amount \\| in the currency</br>of the issuer");
+    // An odd run of backslashes keeps the pipe escaped; others are untouched.
+    expect(found).toContain("a\\\\\\|b and \\d");
   });
 });

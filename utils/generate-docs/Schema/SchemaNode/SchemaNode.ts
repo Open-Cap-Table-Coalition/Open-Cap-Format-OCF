@@ -25,9 +25,13 @@ export interface SchemaNodeJson {
   allOf?: Array<{ $ref: string }>;
 }
 
-// Schema text in a table cell must not end the cell or the row.
+// Schema text in a table cell must not end the cell or the row. A pipe stays
+// escaped only after an odd run of backslashes, so any already there are
+// doubled before adding one.
 const tableCell = (text: string): string =>
-  text.replace(/\r?\n|\r/g, "</br>").replace(/\|/g, "\\|");
+  text
+    .replace(/\r?\n|\r/g, "</br>")
+    .replace(/(\\*)\|/g, (_, slashes: string) => `${slashes}${slashes}\\|`);
 
 /**
  * Abstract class for any schema node. Houses useful, shared behavior.
