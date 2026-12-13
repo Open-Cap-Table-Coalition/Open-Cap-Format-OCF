@@ -312,17 +312,34 @@ describe("the validator over /samples", () => {
       ["profiles", "x.y"],
       ["profiles", "ocf.../x"],
       ["vendor_extensions", "com.example"],
+      // Each list takes the ids of its own namespace only.
+      ["profiles", "com.example.notes"],
+      ["vendor_extensions", "ocf.example"],
     ])("reports an id in %s that is not an extension id: %j", (field, id) => {
       expect(listing(field, { id, version: "1.0.0" })).toEqual([
         expect.stringMatching(`^/${field}/0/id: must match pattern`),
       ]);
     });
 
-    it.each(["1.0"])("reports a version that is not semver: %j", (version) => {
-      expect(listing("profiles", { id: "ocf.example", version })).toEqual([
-        expect.stringMatching("^/profiles/0/version: must match pattern"),
-      ]);
-    });
+    // Semantic Versioning 2.0.0 allows no leading zero in a number and no
+    // empty identifier.
+    it.each(["1.0", "01.2.3", "1.0.0-01", "1.0.0-alpha..1", "1.0.0+."])(
+      "reports a version that is not semver: %j",
+      (version) => {
+        expect(listing("profiles", { id: "ocf.example", version })).toEqual([
+          expect.stringMatching("^/profiles/0/version: must match pattern"),
+        ]);
+      }
+    );
+
+    it.each(["0.0.0", "10.20.30", "1.0.0-0.3.7", "1.0.0-x-y.1", "1.0.0+001"])(
+      "accepts semver version %j",
+      (version) => {
+        expect(
+          listing("vendor_extensions", { id: "com.a.b", version })
+        ).toEqual([]);
+      }
+    );
 
     it("reports a listed file without its checksum", () => {
       const file = { filepath: "vendor/com.example.notes/a.json" };

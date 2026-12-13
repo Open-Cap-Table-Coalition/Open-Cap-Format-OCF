@@ -181,10 +181,12 @@ test("extension declarations, files, and registry rows are cross-checked", async
     profile_files: [],
     vendor_extensions: [example],
   });
-  // The wrong list for the ID is not a registry matter, registered or not.
-  await assert.rejects(check(), {
-    message: 'vendor_extensions IDs must start with "com.": ocf.example',
-  });
+  // The wrong list for the ID is not a registry matter, registered or not:
+  // the manifest schema gives each list the IDs of its own namespace.
+  await assert.rejects(
+    check(),
+    /\/vendor_extensions\/0\/id must match pattern/
+  );
   await extend(out, { profiles: [] });
   const missingRegistry = join(out, "no-registry");
   await assert.rejects(

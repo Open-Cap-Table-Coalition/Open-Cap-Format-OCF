@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/VendorExtensionDeclaration.schema.json",
+  "title": "Type - Vendor Extension Declaration",
+  "description": "Declares a vendor extension used in this package: its id and the version of its schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "description": "Vendor extension identifier: com, the vendor's name and one or more dotted names, such as com.example.notes",
+      "type": "string",
+      "pattern": "^com\\.[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$"
+    },
+    "version": {
+      "description": "Version of the vendor extension's schema",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/SemanticVersion.schema.json"
+    }
+  },
+  "additionalProperties": false,
+  "required": ["id", "version"],
+  "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/types/VendorExtensionDeclaration.schema.json"
+}

@@ -123,7 +123,7 @@
       "description": "Vendor extensions (com.*) declared by this package. See OCIP-0001.",
       "type": "array",
       "items": {
-        "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/ProfileDeclaration.schema.json"
+        "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/VendorExtensionDeclaration.schema.json"
       }
     },
     "profile_files": {
