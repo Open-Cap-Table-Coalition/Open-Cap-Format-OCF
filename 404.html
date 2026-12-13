@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Page not found · Open Cap Table Format Documentation</title>
+    <script>
+      // GitHub Pages serves this page for every missing path. A link from before
+      // the documentation had versions, such as /Open-Cap-Format-OCF/schema_markdown/...,
+      // goes to the same page in the latest release's documentation.
+      (function () {
+        var base = "/Open-Cap-Format-OCF/";
+        var path = window.location.pathname;
+        if (path.indexOf(base) !== 0) return;
+        var rest = path.slice(base.length);
+        var first = rest.split("/")[0];
+        fetch(base + "versions.json")
+          .then(function (response) {
+            return response.ok ? response.json() : [];
+          })
+          .then(function (versions) {
+            var known = ["latest"];
+            var hasLatest = false;
+            versions.forEach(function (v) {
+              known.push(v.version);
+              known = known.concat(v.aliases);
+              if (v.aliases.indexOf("latest") !== -1) hasLatest = true;
+            });
+            if (hasLatest && known.indexOf(first) === -1) {
+              window.location.replace(
+                base +
+                  "latest/" +
+                  rest +
+                  window.location.search +
+                  window.location.hash
+              );
+            }
+          })
+          .catch(function () {});
+      })();
+    </script>
+  </head>
+  <body>
+    <h1>Page not found</h1>
+    <p>
+      See the
+      <a href="/Open-Cap-Format-OCF/">documentation for the latest OCF release</a>.
+    </p>
+  </body>
+</html>
