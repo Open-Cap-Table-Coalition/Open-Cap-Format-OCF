@@ -2,7 +2,7 @@
 
 `https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/primitives/objects/transactions/return_to_pool/ReturnToPool.schema.json`
 
-**Description** _Abstract object describing a terminal transaction where securities return to a stock plan pool_
+**Description** _Abstract object describing a terminal transaction where securities, or shares that a release or exercise did not issue, return to a stock plan pool. A release or exercise does not return shares to a pool by itself._
 
 **:warning: Primitives are Abstract and Should Not be Used for Data. They are used to enforce uniformity in OCF data types - specifically "types" and "objects". :warning:**
 
