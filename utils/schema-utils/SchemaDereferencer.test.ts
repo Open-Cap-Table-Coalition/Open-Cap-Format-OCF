@@ -1,6 +1,12 @@
-import { describe, expect, it } from "@jest/globals";
+import { beforeAll, describe, expect, it } from "@jest/globals";
 
-import { buildSchemaRegistry, RawSchemaJson } from "./SchemaComposer.js";
+import { getOcfFilepaths, readJson, readSchemas } from "./Loaders.js";
+import { ocfAjv, ocfValidator } from "./OcfValidator.js";
+import {
+  buildSchemaRegistry,
+  isBackwardsCompatibleWrapper,
+  RawSchemaJson,
+} from "./SchemaComposer.js";
 import { dereferenceAll, dereferenceSchema } from "./SchemaDereferencer.js";
 
 const ENUM_OBJECT_TYPE: RawSchemaJson = {
@@ -224,5 +230,44 @@ describe("SchemaDereferencer", () => {
       expect(issuance.properties.share_price.type).toBe("object");
       expect(JSON.stringify(issuance)).not.toContain('"$ref"');
     });
+  });
+});
+
+describe("dereferenced rename wrappers over /schema and /samples", () => {
+  const records: { [type: string]: { [name: string]: unknown } } = {};
+  let wrappers: RawSchemaJson[] = [];
+  let source: ReturnType<typeof ocfValidator>;
+  let dereferenced: { [id: string]: RawSchemaJson } = {};
+
+  beforeAll(async () => {
+    const schemas = await readSchemas();
+    wrappers = schemas.filter(isBackwardsCompatibleWrapper);
+    source = ocfValidator(schemas);
+    dereferenced = dereferenceAll(schemas).dereferencedById;
+    for (const path of await getOcfFilepaths("./samples", false)) {
+      for (const record of (await readJson(path)).items ?? []) {
+        records[record.object_type] ??= record;
+      }
+    }
+  });
+
+  it("accepts its own record and rejects what the wrapper rejects", () => {
+    expect(wrappers.length).toBeGreaterThan(0);
+    for (const wrapper of wrappers) {
+      const type: string = wrapper.properties!.object_type.const;
+      // The samples record each of these under its replacement's name.
+      const renamed = type.replace("PLAN_SECURITY", "EQUITY_COMPENSATION");
+      const record = { ...records[renamed], object_type: type };
+      expect([type, source.checkObject(record)]).toEqual([type, []]);
+      const accepts = ocfAjv([]).compile(dereferenced[wrapper.$id]);
+
+      expect([type, accepts(record)]).toEqual([type, true]);
+      expect([type, accepts({ ...record, junk: 1 })]).toEqual([type, false]);
+      expect([type, accepts("hello")]).toEqual([type, false]);
+      expect([type, accepts({ ...record, object_type: "OTHER" })]).toEqual([
+        type,
+        false,
+      ]);
+    }
   });
 });

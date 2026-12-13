@@ -26,6 +26,9 @@ import {
   versionRefsOf,
   versionShapeOwnerMap,
 } from "./SchemaComposer.js";
+import { readSchemas } from "./Loaders.js";
+import { ocfAjv } from "./OcfValidator.js";
+import { main_schema_base } from "./RefRebase.js";
 
 const BASE_OBJECT: RawSchemaJson = {
   $id: "test://base-object",
@@ -200,6 +203,26 @@ describe("SchemaComposer", () => {
         "object_type",
         "date",
       ]);
+    });
+
+    it("lists a name required by two parents once", () => {
+      const reg = buildSchemaRegistry([
+        BASE_OBJECT,
+        { ...TRANSACTION_BASE, required: ["id", "date"] },
+        { ...STOCK_ISSUANCE, required: ["quantity", "date"] },
+      ]);
+      const composed = composeSchema(reg[STOCK_ISSUANCE.$id], reg);
+      expect(composed.required).toEqual([
+        "quantity",
+        "date",
+        "id",
+        "object_type",
+      ]);
+    });
+
+    it("composes /schema into schemas AJV loads", async () => {
+      const { composed } = composeAll(await readSchemas());
+      expect(() => ocfAjv(composed)).not.toThrow();
     });
 
     it("preserves $id, allOf $refs, and other top-level fields", () => {
@@ -791,6 +814,17 @@ describe("SchemaComposer", () => {
       }
     });
 
+    it("drops a rename wrapper with the schema it wraps", () => {
+      const beta = { ...STOCK_ISSUANCE, "x-ocf-stability": "beta" };
+      const result = applyExperimentalMode(
+        [BASE_OBJECT, TRANSACTION_BASE, beta as RawSchemaJson, WRAPPER],
+        "none"
+      );
+      expect(idsOf(result).sort()).toEqual(
+        [BASE_OBJECT.$id, TRANSACTION_BASE.$id].sort()
+      );
+    });
+
     it("leaves a non-dispatcher schema set untouched", () => {
       const input = [OTHER, STOCK_ISSUANCE, BASE_OBJECT];
       expect(applyExperimentalMode(input, "none")).toBe(input);
@@ -1156,9 +1190,9 @@ describe("SchemaComposer", () => {
       ]);
     });
 
-    it("removes a dropped object_type from a top-level enum", () => {
+    it("removes a dropped object_type from the ObjectType enum", () => {
       const schema = {
-        $id: "test://enum",
+        $id: `${main_schema_base}enums/ObjectType.schema.json`,
         type: "string",
         enum: ["TX_GONE", "TX_KEEP"],
       } as RawSchemaJson;
@@ -1168,6 +1202,32 @@ describe("SchemaComposer", () => {
         new Set(["TX_GONE"])
       );
       expect(out.enum).toEqual(["TX_KEEP"]);
+    });
+
+    it("leaves another enum that shares a value with a dropped name", () => {
+      const schema = {
+        $id: `${main_schema_base}enums/OptionType.schema.json`,
+        type: "string",
+        enum: ["NSO", "ISO"],
+      } as RawSchemaJson;
+      expect(pruneDroppedReferences(schema, new Set(), new Set(["ISO"]))).toBe(
+        schema
+      );
+    });
+
+    it("removes a dropped file_type from the FileType enum", () => {
+      const schema = {
+        $id: `${main_schema_base}enums/FileType.schema.json`,
+        type: "string",
+        enum: ["OCF_GONE_FILE", "OCF_KEEP_FILE"],
+      } as RawSchemaJson;
+      const out = pruneDroppedReferences(
+        schema,
+        new Set(),
+        new Set(),
+        new Set(["OCF_GONE_FILE"])
+      );
+      expect(out.enum).toEqual(["OCF_KEEP_FILE"]);
     });
 
     it("returns the SAME reference when nothing matches (no needless cloning)", () => {
