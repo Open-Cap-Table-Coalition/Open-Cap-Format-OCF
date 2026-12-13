@@ -128,18 +128,20 @@ finish_root() {
 
 publish_all() {
   local refs=("${requested[@]}") ref remote_head
-  # Fetch tags on every attempt: a run that published a newer tag meanwhile
-  # must keep /latest/, and this attempt starts from what that run pushed.
-  remote_git fetch --quiet --force "$remote" "+refs/heads/main:refs/remotes/$remote/main" \
-    "+refs/tags/v*:refs/tags/v*"
-  newest_stable=$(git tag --list 'v*' --sort=-v:refname |
-    grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+  # Read gh-pages first, then the tags, on every attempt. A tag is pushed
+  # before its documentation is published, so every publish this attempt
+  # builds on comes with its tag, and /latest/ never moves back to an older
+  # one. A publish after this read makes the push fail and the attempt retry.
   git update-ref -d "refs/heads/$branch"
   remote_head=$(remote_git ls-remote --heads "$remote" "refs/heads/$branch")
   if [[ -n "$remote_head" ]]; then
     remote_git fetch --quiet "$remote" "+refs/heads/$branch:refs/remotes/$remote/$branch"
     git update-ref "refs/heads/$branch" "refs/remotes/$remote/$branch"
   fi
+  remote_git fetch --quiet --force "$remote" "+refs/heads/main:refs/remotes/$remote/main" \
+    "+refs/tags/v*:refs/tags/v*"
+  newest_stable=$(git tag --list 'v*' --sort=-v:refname |
+    grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
   if ! git cat-file -e "$branch:versions.json" 2>/dev/null; then
     echo "No versions.json on $branch: publishing every OCF tag with an mkdocs.yml"
     if git rev-parse --verify --quiet "refs/heads/$branch" >/dev/null; then
