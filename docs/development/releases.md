@@ -27,9 +27,34 @@ snapshot used by both types packages. The authoring CLI has its own version and 
 3. Upload the contents of the tagged `schema/` directory to the schema host under `/v/<version>/`,
    preserving the directory layout. Verify that `files/OCFManifestFile.schema.json` at that URL
    resolves and declares the released version. This upload is a manual release step.
-4. Review the GitHub Release notes and assets. Check the registry jobs in Actions and complete any
-   pending approvals. Confirm the exact package versions in the registries. Update the development
-   version on `main` for the next cycle.
+4. Replace the GitHub Release's notes as [Write the release notes](#write-the-release-notes)
+   describes, and review its assets. Check the registry jobs in Actions and complete any pending
+   approvals. Confirm the exact package versions in the registries. Update the development version
+   on `main` for the next cycle.
+
+## Write the release notes
+
+The types workflows create the GitHub Release with a one-line placeholder. Replace it on a stable
+release with notes in this order, as [v1.2.1][v1.2.1-notes] does:
+
+1. **Overview.** A short paragraph on what the release brings, saying whether its schemas are the
+   last pre-release's. Then two lists, each item naming its pull requests, such as `(#516)`:
+    - _New in the schema:_ new object types, fields and enum values, and fixes that change what
+      validates.
+    - _New around the schema:_ tools, packages and process, such as the type packages, the CLI or
+      the contributor license agreement.
+2. **Getting it.** The schema URL, and the npm and pip commands for this version.
+3. **What's Changed**, **New Contributors** and **Full Changelog**, as GitHub generates them against
+   the previous stable tag. This reads them without changing the release:
+
+    ```sh
+    gh api repos/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/releases/generate-notes \
+      -f tag_name="$tag" -f previous_tag_name="$previous_tag" --jq .body > generated.md
+    ```
+
+Write the overview and the getting-it section above the generated text in one file, `notes.md`, and
+replace the placeholder with `gh release edit "$tag" --notes-file notes.md`. Check each pull request
+the overview cites, and describe what the released code does: a pull request's title can claim more.
 
 ## Release types for a tag that already exists
 
@@ -97,4 +122,5 @@ published pages on the [OCF documentation site][site].
 [docs-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/generate-and-publish-mkdocs.yml
 [schema-checklist]: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/issues/519
+[v1.2.1-notes]: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/releases/tag/v1.2.1
 [site]: https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/

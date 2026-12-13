@@ -39,6 +39,11 @@ twice when it is moved: once removed and once added.
 Split larger work into a stack of pull requests, each based on the one before. Each one passes the
 checks below on its own and carries the tests for its own code.
 
+## Releases
+
+Follow `docs/development/releases.md`. The GitHub Release of a stable tag gets the notes its "Write
+the release notes" section describes, in place of the placeholder the workflows write.
+
 ## Checks
 
 Run these before pushing:
@@ -52,6 +57,42 @@ Run these before pushing:
 -   `npm run docs:generate`, committing whatever changes under `docs/schema_markdown`
 -   `npm run schema:gen-types -- --out build/ocf.d.ts --fail-on-warnings`
 -   `npm run build:ocf-types-python -- --fail-on-warnings`
+
+## Reuse the shared helpers
+
+Code and tests that read `/schema` or validate against it use the helpers in `utils/schema-utils`,
+so the validator, the generators, the CLI and their tests read schemas and report problems the same
+way. Look here before writing a walk over `/schema`, an Ajv instance or a schema URL:
+
+-   **Read the schemas** with `readSchemas()` or `readSchemaFiles()` (`Loaders.ts`), and OCF files
+    with `getOcfFilepaths()` and `readJson()`.
+-   **Validate a file** with `ocfValidator(schemas).check(file)` (`OcfValidator.ts`). It picks the
+    schema by `file_type` and gives each problem the pointer of the value that is wrong, so a test
+    can assert the pointer and the message, not only that validation failed. Ajv's default,
+    `allErrors: false`, can leave problems unreported; pass `{ allErrors: true }` as the second
+    argument for fuller reports, as the CLI does. Neither promises every problem: a record with
+    errors is not also checked against what its file accepts. `checkObject(record)` checks one
+    record.
+-   **Build Ajv** with `ocfAjv(schemas)` when you need it directly. It loads OCF's formats and the
+    annotation keywords in `ANNOTATION_KEYWORDS` (`SchemaComposer.ts`). An Ajv built by hand fails
+    once a schema uses a keyword it was not given.
+-   **Name a schema** as `main_schema_base` (`RefRebase.ts`) plus its path under `/schema`, and get
+    the path back from an `$id` with `schemaPath()` (`SchemaIds.ts`). Do not write out the URL.
+-   **Test a schema change** in `OcfValidator.test.ts`, in "the validator over /samples":
+    `sample(name, change)` returns a changed copy of a sample and `check(file)` lists its problems
+    as `pointer: message`. Add cases there rather than a test file that loads the schemas again.
+-   **In the CLI**, `lib/schema.mjs` reads a schema folder with `localSchemas()` and validates with
+    `catalog()`, which wraps the repository's validator. Without a schema option the CLI uses the
+    release schemas it bundles, so to check the checkout pass `--schema-dir` the repository's
+    `schema` folder (`./schema` from the root, `../../schema` from `packages/cli`), as its tests do.
+    The CLI compiles the `utils/schema-utils` modules listed in `packages/cli/tsconfig.json` into
+    `build/`. Code the CLI needs from there goes in that list, not into a copy. Tests spawn the CLI
+    with `run()` (`test/support/cli.mjs`) and build packages with
+    `test/support/extension-fixture.mjs`.
+
+If no helper fits, add one to the module that owns the job, with its test, and use it from both
+places. A test of a tool against schemas it makes up, as in `VersionWrapperValidation.test.ts`, may
+build its own Ajv.
 
 ## Before pushing a change under utils/
 
