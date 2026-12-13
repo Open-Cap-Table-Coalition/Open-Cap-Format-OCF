@@ -1,12 +1,22 @@
 name: Publish Docs
 
+# A stable OCF tag, one without a hyphen, deploys its documentation when it is
+# pushed. The types workflows create the GitHub Release with the workflow's
+# token, and a release made that way starts no other workflow.
 on:
-  release:
-    types: [released]
+  push:
+    tags:
+      - "v*"
+      - "!v*-*"
   workflow_dispatch:
 
 permissions:
   contents: write
+
+# Each run replaces the whole site, so let the latest one finish alone.
+concurrency:
+  group: publish-docs
+  cancel-in-progress: true
 
 jobs:
   create-mkdocs-docs:
