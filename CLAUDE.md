@@ -63,9 +63,11 @@ way. Look here before writing a walk over `/schema`, an Ajv instance or a schema
     with `getOcfFilepaths()` and `readJson()`.
 -   **Validate a file** with `ocfValidator(schemas).check(file)` (`OcfValidator.ts`). It picks the
     schema by `file_type` and gives each problem the pointer of the value that is wrong, so a test
-    can assert the pointer and the message, not only that validation failed. By default Ajv stops
-    each check at its first error, so some problems go unreported; pass `{ allErrors: true }` as the
-    second argument to get all of them, as the CLI does. `checkObject(record)` checks one record.
+    can assert the pointer and the message, not only that validation failed. Ajv's default,
+    `allErrors: false`, can leave problems unreported; pass `{ allErrors: true }` as the second
+    argument for fuller reports, as the CLI does. Neither promises every problem: a record with
+    errors is not also checked against what its file accepts. `checkObject(record)` checks one
+    record.
 -   **Build Ajv** with `ocfAjv(schemas)` when you need it directly. It loads OCF's formats and the
     annotation keywords in `ANNOTATION_KEYWORDS` (`SchemaComposer.ts`). An Ajv built by hand fails
     once a schema uses a keyword it was not given.
