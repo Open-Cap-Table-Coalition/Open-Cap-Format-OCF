@@ -39,6 +39,11 @@ twice when it is moved: once removed and once added.
 Split larger work into a stack of pull requests, each based on the one before. Each one passes the
 checks below on its own and carries the tests for its own code.
 
+## Releases
+
+Follow `docs/development/releases.md`. The GitHub Release of a stable tag gets the notes its "Write
+the release notes" section describes, in place of the placeholder the workflows write.
+
 ## Checks
 
 Run these before pushing:
