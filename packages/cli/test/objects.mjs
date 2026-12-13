@@ -36,3 +36,14 @@ test("development schemas work without network", () => {
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /vesting/i);
 });
+
+test("describe a renamed type as the whole object under its old name", () => {
+  const schemaDir = fileURLToPath(new URL("../../../schema", import.meta.url));
+  const type = "TX_PLAN_SECURITY_ACCEPTANCE";
+  const found = run(["describe", type, "--schema-dir", schemaDir]);
+  assert.equal(found.status, 0, found.stderr);
+  const schema = JSON.parse(found.stdout);
+  assert.equal(schema.type, "object");
+  assert.equal(schema.additionalProperties, false);
+  assert.equal(schema.properties.object_type.const, type);
+});
