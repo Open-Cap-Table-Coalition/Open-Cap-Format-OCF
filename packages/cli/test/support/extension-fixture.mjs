@@ -2,13 +2,11 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 import { main_schema_base } from "../../build/RefRebase.js";
 import { verifyDirectory } from "../../lib/export.mjs";
 import { catalog, localSchemas } from "../../lib/schema.mjs";
 import { run } from "./cli.mjs";
-import { extensionSchemas } from "./extension-schemas.mjs";
 
 export const registryDir = fileURLToPath(
   new URL("./registry", import.meta.url)
@@ -17,11 +15,8 @@ export const registryDir = fileURLToPath(
 export const [registered] = JSON.parse(
   await readFile(join(registryDir, "registry.json"))
 ).profiles;
-// The checked-out schemas, with the manifest extension fields.
-const schemaDir = await extensionSchemas(
-  await mkdtemp(join(tmpdir(), "ocf-extension-schemas-"))
-);
-after(() => rm(schemaDir, { recursive: true, force: true }));
+// The checked-out schemas.
+const schemaDir = fileURLToPath(new URL("../../../../schema", import.meta.url));
 const selected = await localSchemas(schemaDir);
 export const schemas = catalog(selected);
 export const developmentVersion = schemas.manifestVersion();
