@@ -162,22 +162,22 @@ The company settles 100 RSUs, withholds 10 shares for taxes and issues 90.
 The company issues all 100 shares, and 10 are then sold to pay taxes. If the sale is on the issuer's
 ledger, record it as a `TX_STOCK_TRANSFER`. The pool is not affected.
 
-| Record                                                                                                  | Units left on the grant | Stock the holder has | Held from the pool |
-| ------------------------------------------------------------------------------------------------------- | ----------------------: | -------------------: | -----------------: |
-| Grant of 100 RSUs, `RSU-2`                                                                              |                     100 |                    0 |                100 |
-| `TX_EQUITY_COMPENSATION_RELEASE` of `RSU-2`, `quantity` 100, and a `TX_STOCK_ISSUANCE` of 100 as `CS-1` |                       0 |                  100 |                100 |
-| `TX_STOCK_TRANSFER` of 10 from `CS-1`, leaving 90 as `CS-2`                                             |                       0 |                   90 |                100 |
+| Record                                                                                                                                                                       | Units left on the grant | Stock the holder has | Held from the pool |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------: | -------------------: | -----------------: |
+| Grant of 100 RSUs, `RSU-2`                                                                                                                                                   |                     100 |                    0 |                100 |
+| `TX_EQUITY_COMPENSATION_RELEASE` of `RSU-2`, `quantity` 100, and a `TX_STOCK_ISSUANCE` of 100 as `CS-1`                                                                      |                       0 |                  100 |                100 |
+| `TX_STOCK_TRANSFER` of 10 from `CS-1`, and a `TX_STOCK_ISSUANCE` for each result: 10 to the buyer (in `resulting_security_ids`) and 90 as `CS-2` (the `balance_security_id`) |                       0 |                   90 |                100 |
 
 ### Example: Tender-Back
 
 The company issues all 100 shares and buys 10 back to cover taxes.
 
-| Record                                                                                                  | Units left on the grant | Stock the holder has | Held from the pool |
-| ------------------------------------------------------------------------------------------------------- | ----------------------: | -------------------: | -----------------: |
-| Grant of 100 RSUs, `RSU-3`                                                                              |                     100 |                    0 |                100 |
-| `TX_EQUITY_COMPENSATION_RELEASE` of `RSU-3`, `quantity` 100, and a `TX_STOCK_ISSUANCE` of 100 as `CS-3` |                       0 |                  100 |                100 |
-| `TX_STOCK_REPURCHASE` of 10 from `CS-3` at fair market value, leaving 90 as `CS-4`                      |                       0 |                   90 |                100 |
-| Only if the plan returns these shares: `TX_STOCK_PLAN_RETURN_TO_POOL` of 10 against `CS-3`              |                       0 |                   90 |                 90 |
+| Record                                                                                                                              | Units left on the grant | Stock the holder has | Held from the pool |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------: | -------------------: | -----------------: |
+| Grant of 100 RSUs, `RSU-3`                                                                                                          |                     100 |                    0 |                100 |
+| `TX_EQUITY_COMPENSATION_RELEASE` of `RSU-3`, `quantity` 100, and a `TX_STOCK_ISSUANCE` of 100 as `CS-3`                             |                       0 |                  100 |                100 |
+| `TX_STOCK_REPURCHASE` of 10 from `CS-3` at fair market value, and a `TX_STOCK_ISSUANCE` of 90 as `CS-4` (the `balance_security_id`) |                       0 |                   90 |                100 |
+| Only if the plan returns these shares: `TX_STOCK_PLAN_RETURN_TO_POOL` of 10 against `CS-3`                                          |                       0 |                   90 |                 90 |
 
 ### Example: Stock-Settled SAR
 
