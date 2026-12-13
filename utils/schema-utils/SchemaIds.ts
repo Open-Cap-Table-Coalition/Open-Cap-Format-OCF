@@ -31,3 +31,24 @@ export const schemaFolder = (id: string): string =>
  */
 export const schemaBasename = (id: string): string =>
   (id.split("/").pop() ?? id).replace(/\.schema\.json$/, "");
+
+/** The unions of records that both type packages publish. */
+export const AGGREGATE_UNIONS = [
+  "AnyObject",
+  "AnyTransaction",
+  "AnyFile",
+] as const;
+export type AggregateUnion = typeof AGGREGATE_UNIONS[number];
+
+/**
+ * The record unions a schema belongs to, by its folder. Both type generators
+ * build these three from this, so they hold the same records: a version need
+ * not inherit a primitive, but its folder still says what it is.
+ */
+export function aggregateUnionsOf(id: string): AggregateUnion[] {
+  const path = schemaPath(id);
+  if (path.startsWith("files/")) return ["AnyFile"];
+  if (path.startsWith("objects/transactions/"))
+    return ["AnyObject", "AnyTransaction"];
+  return path.startsWith("objects/") ? ["AnyObject"] : [];
+}
