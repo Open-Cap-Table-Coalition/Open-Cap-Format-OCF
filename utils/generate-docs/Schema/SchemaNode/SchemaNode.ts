@@ -11,6 +11,7 @@ import {
 import { schemaPath } from "../../../schema-utils/SchemaIds.js";
 
 import { format } from "date-fns";
+import { ruleNotes } from "./Constraints.js";
 import Schema from "../Schema.js";
 import PropertyFactory, { PropertyJson } from "./Property/Factory.js";
 
@@ -23,6 +24,10 @@ export interface SchemaNodeJson {
   required?: string[];
   allOf?: Array<{ $ref: string }>;
 }
+
+// Schema text in a table cell must not end the cell or the row.
+const tableCell = (text: string): string =>
+  text.replace(/\r?\n|\r/g, "</br>").replace(/\|/g, "\\|");
 
 /**
  * Abstract class for any schema node. Houses useful, shared behavior.
@@ -151,18 +156,23 @@ export default abstract class SchemaNode {
 
   markdownTableDescription = () => this.description().replace(/\n/g, "</br>");
 
+  /** The properties table, and under it the schema's rules if it has any. */
   markdownPropertiesTable = (
     forOutputPath: string = this.outputFileAbsolutePath()
-  ) =>
-    markdownTable([
+  ) => {
+    const rows = [
       ["Property", "Type", "Description", "Required"],
       ...this.properties().map((property) => [
         property.id(),
-        property.markdownTableType(forOutputPath),
+        property.markdownTableType(forOutputPath) +
+          property.markdownTableNotes(),
         property.markdownTableDescription(),
         this.required().includes(property.id()) ? "`REQUIRED`" : "-",
       ]),
-    ]);
+    ];
+    const table = markdownTable(rows.map((row) => row.map(tableCell)));
+    return [table, ruleNotes(this.json)].filter(Boolean).join("\n\n");
+  };
 
   /**
    * Whether this node is written to its own standalone markdown file. Almost

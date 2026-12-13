@@ -10,9 +10,9 @@ _The named-event axis of a VestingStatement: a gating event (referenced by `even
 
 **Properties:**
 
-| Property | Type     | Description                                                                           | Required   |
-| -------- | -------- | ------------------------------------------------------------------------------------- | ---------- |
-| event_id | `STRING` | Identifier of the gating event. Matches `event_id` on a v2 vesting-event transaction. | `REQUIRED` |
+| Property | Type                             | Description                                                                           | Required   |
+| -------- | -------------------------------- | ------------------------------------------------------------------------------------- | ---------- |
+| event_id | `STRING`</br>_Minimum length: 1_ | Identifier of the gating event. Matches `event_id` on a v2 vesting-event transaction. | `REQUIRED` |
 
 **Source Code:** [schema/types/vesting/VestingEventCondition](../../../../../schema/types/vesting/VestingEventCondition.schema.json)
 

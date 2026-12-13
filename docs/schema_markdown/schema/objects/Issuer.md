@@ -29,6 +29,12 @@
 | address                               | [schema/types/Address](../types/Address.md)                                                                                                                                                                                                                                  | The headquarters address of the issuing company                                                                           | -          |
 | initial_shares_authorized             | **ONE OF the Following Types/Objs:**</br>&bull; `Enum - Authorized Shares Types`</br></br>_Description:_ Enumeration of authorized shares types</br></br>**ONE OF:** </br>&bull; NOT APPLICABLE </br>&bull; UNLIMITED</br>&bull; [schema/types/Numeric](../types/Numeric.md) | The initial number of shares authorized for this issuer                                                                   | -          |
 
+**Rules:**
+
+- At least one of:
+    - exactly one of: `country_subdivision_of_formation` is present; `country_subdivision_name_of_formation` is present
+    - `country_subdivision_of_formation` and `country_subdivision_name_of_formation` are not both present
+
 **Source Code:** [schema/objects/Issuer](../../../../schema/objects/Issuer.schema.json)
 
 Copyright © 2026 Open Cap Table Coalition.

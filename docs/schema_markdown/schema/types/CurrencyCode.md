@@ -6,7 +6,7 @@
 
 **Data Type:** `Primitive`
 
-**Value:** `STRING` - _Must Match Regex Pattern: `^[A-Z]{3}$`_
+**Value:** `STRING` - _Must Match Regex Pattern: `^[A-Z]{3}$`_, _Length: 3_
 
 **Source Code:** [schema/types/CurrencyCode](../../../../schema/types/CurrencyCode.schema.json)
 

@@ -22,6 +22,12 @@
 | uri             | `STRING`                                                                                    | Uniform resource identifier for the document if not using the `path` property and associated ZIP archive separate from the OCF package.                                                                                           | -          |
 | md5             | [schema/types/Md5](../types/Md5.md)                                                         | MD5 file checksum                                                                                                                                                                                                                 | `REQUIRED` |
 
+**Rules:**
+
+- Exactly one of:
+    - `path` is present
+    - `uri` is present
+
 **Source Code:** [schema/objects/Document](../../../../schema/objects/Document.schema.json)
 
 **Examples:**
