@@ -490,6 +490,45 @@ test("a registry that does not match its own schema is refused", async (t) => {
     /registry\.json \/profiles\/1\/status must have required property 'status'/
   );
 
+  // A registry can loosen the schema it publishes. The row fields the CLI
+  // reads are checked whatever that schema requires.
+  const loose = async (changes) => {
+    const dir = await registryWith(t, changes);
+    const file = join(dir, "registry.schema.json");
+    const schema = JSON.parse(await readFile(file));
+    const row = schema.definitions.profileRow;
+    delete row.required;
+    delete row.properties.requires_profiles.items.required;
+    await writeFile(file, JSON.stringify(schema));
+    return dir;
+  };
+  assert.deepEqual(await check(await loose({})), []);
+  const invalid = (fields) => ({
+    message:
+      "Registry row ocf.example 1.0.0 has no valid " +
+      fields +
+      ", which registry format 1 requires",
+  });
+  for (const key of [
+    "status",
+    "schema",
+    "requires_ocf",
+    "min_ocf_version",
+    "requires_profiles",
+  ])
+    await assert.rejects(
+      check(await loose({ [key]: undefined })),
+      invalid(key)
+    );
+  await assert.rejects(
+    check(await loose({ requires_profiles: [{ id: "ocf.other" }] })),
+    invalid("requires_profiles")
+  );
+  await assert.rejects(
+    check(await loose({ schema: undefined, requires_profiles: undefined })),
+    invalid("schema, requires_profiles")
+  );
+
   const bare = await registryWith(t, {});
   await rm(join(bare, "registry.schema.json"));
   await assert.rejects(check(bare), /registry\.schema\.json/);

@@ -236,6 +236,26 @@ async function verifyExtensions(
     );
     if (!row)
       throw new Error(field + " declares unregistered extension " + name);
+    // Registry format 1 requires every row field read below. They are checked
+    // here as well, because a registry can loosen the schema it publishes.
+    const dependency = (needed) =>
+      typeof needed?.id === "string" && typeof needed.version === "string";
+    const invalid = ["status", "schema", "requires_ocf", "min_ocf_version"]
+      .filter((key) => typeof row[key] !== "string")
+      .concat(
+        Array.isArray(row.requires_profiles) &&
+          row.requires_profiles.every(dependency)
+          ? []
+          : ["requires_profiles"]
+      );
+    if (invalid.length)
+      throw new Error(
+        "Registry row " +
+          name +
+          " has no valid " +
+          invalid.join(", ") +
+          ", which registry format 1 requires"
+      );
     if (row.status === "rejected")
       throw new Error(name + " was rejected by the extension registry");
     if (row.status !== "accepted") {
@@ -262,7 +282,7 @@ async function verifyExtensions(
       throw new Error(name + " requires OCF >=" + row.min_ocf_version);
     if (!satisfies(manifest.ocf_version, row.requires_ocf))
       throw new Error(name + " requires OCF " + row.requires_ocf);
-    for (const needed of row.requires_profiles ?? []) {
+    for (const needed of row.requires_profiles) {
       if (field === "profiles" && !needed.id.startsWith("ocf."))
         throw new Error(
           name + " cannot depend on vendor extension " + needed.id
@@ -273,7 +293,7 @@ async function verifyExtensions(
     }
     requires.set(
       id,
-      (row.requires_profiles ?? []).map((needed) => needed.id)
+      row.requires_profiles.map((needed) => needed.id)
     );
     // Normalize the schema path against a registry URL to catch escapes.
     const base = registryAt("main");
@@ -349,9 +369,7 @@ async function verifyExtensions(
         throw new Error(row.id + " references undeclared object type " + type);
       if (
         owner !== row.id &&
-        !(row.requires_profiles ?? []).some(
-          (dependency) => dependency.id === owner
-        )
+        !row.requires_profiles.some((dependency) => dependency.id === owner)
       )
         throw new Error(
           row.id +
