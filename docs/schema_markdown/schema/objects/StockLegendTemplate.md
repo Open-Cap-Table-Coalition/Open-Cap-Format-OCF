@@ -14,7 +14,7 @@
 
 | Property    | Type                                                                                                     | Description                                                     | Required   |
 | ----------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------- |
-| id          | `STRING`                                                                                                 | Identifier for the object                                       | `REQUIRED` |
+| id          | `STRING`                                                                                                 | Identifier for the object. Not empty or only whitespace.        | `REQUIRED` |
 | comments    | [`STRING`]                                                                                               | Unstructured text comments related to and stored for the object | -          |
 | object_type | **Constant:** `STOCK_LEGEND_TEMPLATE`</br>_Defined in [schema/enums/ObjectType](../enums/ObjectType.md)_ | Object type field                                               | `REQUIRED` |
 | name        | `STRING`                                                                                                 | Name for the stock legend template                              | `REQUIRED` |

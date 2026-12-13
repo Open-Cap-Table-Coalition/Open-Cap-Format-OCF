@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "balance_security_id": {
-      "description": "Identifier for the security that holds the remainder balance (for partial cancellations)",
+      "description": "Identifier for the security that holds the remainder balance (for partial cancellations). Omit when nothing remains.",
       "type": "string"
     },
     "reason_text": {

@@ -18,7 +18,7 @@
       "type": "string"
     },
     "balance_security_id": {
-      "description": "Identifier for the security that holds the remainder balance (for partial repurchases)",
+      "description": "Identifier for the security that holds the remainder balance (for partial repurchases). Omit when nothing remains.",
       "type": "string"
     }
   },
