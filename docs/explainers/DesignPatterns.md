@@ -46,6 +46,22 @@ enumerated value (e.g. `STOCK_CLASS_CONVERSION_RIGHT` for `StockClassConversionR
 This type discrimination avoids validation problems where two flavors must have identical property
 structures but different allowable values, allowing validators to distinguish between them.
 
+### Declaring an Object Type
+
+Every record says what it is with `object_type`, and the tools use that name to choose the schema
+the record is checked against. Every name is listed in
+[`ObjectType`](../schema_markdown/schema/enums/ObjectType.md).
+
+-   An ordinary object declares its name as a string [constant](#constant) at
+    `properties.object_type`. `Document`, for example, declares `DOCUMENT`.
+-   A renamed object accepts its old names too. The renamed schema lists them in a
+    [rename enum](#rename-enum), and each old name keeps a [rename wrapper](#rename-wrapper): a
+    schema that declares that name as a `const` and has a single `allOf` reference to the renamed
+    schema. `PlanSecurityIssuance` wraps `EquityCompensationIssuance` this way, and a
+    `TX_PLAN_SECURITY_ISSUANCE` record is checked against the wrapper.
+-   An object whose public schema accepts several shapes is a
+    [version dispatcher](#version-dispatcher), and every version declares the same names.
+
 ### Composition Examples
 
 **Here are concrete examples of how object composition works in OCF:**

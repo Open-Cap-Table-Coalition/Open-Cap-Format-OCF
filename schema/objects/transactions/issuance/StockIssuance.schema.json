@@ -27,7 +27,7 @@
       "type": "string"
     },
     "stock_plan_id": {
-      "description": "Identifier of StockPlan the Stock was issued from (in the case of RSAs or Stock issued from a plan).",
+      "description": "Identifier of StockPlan the Stock was issued from (in the case of RSAs or Stock issued from a plan). A balance or resulting security normally names the plan of the security it comes from, if that security came from one.",
       "type": "string"
     },
     "share_numbers_issued": {
