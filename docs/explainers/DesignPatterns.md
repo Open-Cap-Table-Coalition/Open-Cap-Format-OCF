@@ -53,7 +53,8 @@ the record is checked against. Every name is listed in
 [`ObjectType`](../schema_markdown/schema/enums/ObjectType.md).
 
 -   An ordinary object declares its name as a string [constant](#constant) at
-    `properties.object_type`. `Document`, for example, declares `DOCUMENT`.
+    `properties.object_type`. `Document`, for example, declares `DOCUMENT`; separately, its `oneOf`
+    rule requires exactly one of `path` or `uri`.
 -   A renamed object accepts its old names too. The renamed schema lists them in a
     [rename enum](#rename-enum); when it is a version dispatcher, each of its versions does, and the
     dispatcher itself declares no `object_type`. Each old name keeps a

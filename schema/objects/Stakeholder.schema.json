@@ -26,20 +26,20 @@
       "type": "string"
     },
     "current_relationship": {
-      "description": "The relationship of the stakeholder to the issuer as of the package's `as_of` date. Earlier relationships are not recorded here; stakeholder relationship change events record changes over time.",
+      "description": "The relationship of the stakeholder to the issuer as of the package's `as_of` date. Earlier relationships are not recorded here; stakeholder relationship change events record changes over time. No other object or transaction depends on this field.",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StakeholderRelationshipType.schema.json",
       "$comment": "Deprecated in v2, see `current_relationships` array instead"
     },
     "current_relationships": {
       "title": "Stakeholder - Relationships Array",
-      "description": "The relationship(s) of the stakeholder to the issuer as of the package's `as_of` date. Earlier relationships are not recorded here; stakeholder relationship change events record changes over time.",
+      "description": "The relationship(s) of the stakeholder to the issuer as of the package's `as_of` date. Earlier relationships are not recorded here; stakeholder relationship change events record changes over time. No other object or transaction depends on this field.",
       "type": "array",
       "items": {
         "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StakeholderRelationshipType.schema.json"
       }
     },
     "current_status": {
-      "description": "The activity status of the stakeholder as of the package's `as_of` date. Earlier statuses are not recorded here; stakeholder status change events record changes over time.",
+      "description": "The activity status of the stakeholder as of the package's `as_of` date. Earlier statuses are not recorded here; stakeholder status change events record changes over time. No other object or transaction depends on this field.",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StakeholderStatusType.schema.json"
     },
     "primary_contact": {
