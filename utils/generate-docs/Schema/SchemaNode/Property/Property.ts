@@ -1,3 +1,4 @@
+import { constraintNotes } from "../Constraints.js";
 import SchemaNode from "../SchemaNode.js";
 import { InlinePropertyJson } from "./InlineProperty/Factory.js";
 import { RefPropertyJson } from "./RefProperty.js";
@@ -28,4 +29,10 @@ export default abstract class Property {
   }
 
   abstract markdownTableType(inMdFileAtPath?: string): string;
+
+  /** Limits and a default this property adds, to follow its type. */
+  markdownTableNotes(): string {
+    const notes = constraintNotes(this.json);
+    return notes ? `</br>${notes}` : "";
+  }
 }

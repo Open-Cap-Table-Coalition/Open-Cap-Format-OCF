@@ -1,4 +1,5 @@
 import Schema from "../Schema.js";
+import { constraintNotes } from "./Constraints.js";
 import SchemaNode, { SchemaNodeJson } from "./SchemaNode.js";
 
 export interface TypeFormatSchemaNodeJson extends SchemaNodeJson {
@@ -22,9 +23,15 @@ export default class TypeFormatSchemaNode extends SchemaNode {
   markdownTableType = (inMdFileAtPath: string) =>
     `${this.mdLinkToNodesMdDocs(inMdFileAtPath)}`;
 
+  // The lengths a string type adds to its format.
+  private limits = () => {
+    const notes = constraintNotes(this.json, ["format"]);
+    return notes ? `, ${notes}` : "";
+  };
+
   markdownVersionBody = () => `**Data Type:** \`Primitive\`
 
-**Value:** \`${this.type().toUpperCase()} - _Must match JSONSchema Format: ${this.format().toUpperCase()}_\``;
+**Value:** \`${this.type().toUpperCase()} - _Must match JSONSchema Format: ${this.format().toUpperCase()}_\`${this.limits()}`;
 
   markdownOutput = () => `${this.markdownHeader()}
 

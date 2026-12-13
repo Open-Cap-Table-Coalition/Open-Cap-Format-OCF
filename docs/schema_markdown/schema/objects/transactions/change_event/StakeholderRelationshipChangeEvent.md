@@ -24,6 +24,12 @@
 | relationship_started | `Enum - Stakeholder Relationship Type`</br></br>_Description:_ Enumeration of types of relationships between stakeholder and issuer</br></br>**ONE OF:** </br>&bull; ADVISOR </br>&bull; BOARD_MEMBER </br>&bull; CONSULTANT </br>&bull; EMPLOYEE </br>&bull; EX_ADVISOR </br>&bull; EX_CONSULTANT </br>&bull; EX_EMPLOYEE </br>&bull; EXECUTIVE </br>&bull; FOUNDER </br>&bull; INVESTOR </br>&bull; NON_US_EMPLOYEE </br>&bull; OFFICER </br>&bull; OTHER | Denoting the beginning of this relationship on the change date                     | -          |
 | relationship_ended   | `Enum - Stakeholder Relationship Type`</br></br>_Description:_ Enumeration of types of relationships between stakeholder and issuer</br></br>**ONE OF:** </br>&bull; ADVISOR </br>&bull; BOARD_MEMBER </br>&bull; CONSULTANT </br>&bull; EMPLOYEE </br>&bull; EX_ADVISOR </br>&bull; EX_CONSULTANT </br>&bull; EX_EMPLOYEE </br>&bull; EXECUTIVE </br>&bull; FOUNDER </br>&bull; INVESTOR </br>&bull; NON_US_EMPLOYEE </br>&bull; OFFICER </br>&bull; OTHER | Denoting the ending of this relationship on the change date                        | -          |
 
+**Rules:**
+
+- At least one of:
+    - `relationship_started` is present
+    - `relationship_ended` is present
+
 **Source Code:** [schema/objects/transactions/change_event/StakeholderRelationshipChangeEvent](../../../../../../schema/objects/transactions/change_event/StakeholderRelationshipChangeEvent.schema.json)
 
 **Examples:**

@@ -1,4 +1,5 @@
 import Schema from "../Schema.js";
+import { constraintNotes } from "./Constraints.js";
 import SchemaNode, { SchemaNodeJson } from "./SchemaNode.js";
 
 export interface TypePatternSchemaNodeJson extends SchemaNodeJson {
@@ -22,9 +23,15 @@ export default class TypePatternSchemaNode extends SchemaNode {
   markdownTableType = (inMdFileAtPath: string) =>
     `${this.mdLinkToNodesMdDocs(inMdFileAtPath)}`;
 
+  // The lengths a string type adds to its pattern.
+  private limits = () => {
+    const notes = constraintNotes(this.json, ["pattern"]);
+    return notes ? `, ${notes}` : "";
+  };
+
   markdownVersionBody = () => `**Data Type:** \`Primitive\`
 
-**Value:** \`${this.type().toUpperCase()}\` - _Must Match Regex Pattern: \`${this.pattern()}\`_`;
+**Value:** \`${this.type().toUpperCase()}\` - _Must Match Regex Pattern: \`${this.pattern()}\`_${this.limits()}`;
 
   markdownOutput = () => `${this.markdownHeader()}
 
