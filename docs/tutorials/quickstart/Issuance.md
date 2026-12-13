@@ -119,7 +119,7 @@ Assuming you're running your terminal / shell from the root of this repository (
 `nvm use` and `npm install`), to validate the examples for this walkthrough, type:
 
 ```commandline
-node ./utils/validate.mjs validate-ocf-directory -v -p ./docs/tutorials/quickstart/samples -t
+node --loader ts-node/esm --no-warnings ./utils/validate.mjs validate-ocf-directory -v -p ./docs/tutorials/quickstart/samples -t
 ```
 
 ## Bundle into final format

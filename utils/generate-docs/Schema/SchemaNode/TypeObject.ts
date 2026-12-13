@@ -37,11 +37,7 @@ export default class TypeObjectSchemaNode extends SchemaNode {
 
 _${this.description()}_
 
-**Data Type:** \`OCF TYPE\`
-
-**Properties:**
-
-${this.markdownPropertiesTable()}
+${this.markdownVersionBody()}
 
 ${this.markdownFooter()}`;
 }

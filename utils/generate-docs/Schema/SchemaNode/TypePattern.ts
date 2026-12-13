@@ -30,9 +30,7 @@ export default class TypePatternSchemaNode extends SchemaNode {
 
 **Description:** _${this.description()}_
 
-**Data Type:** \`Primitive\`
-
-**Value:** \`${this.type().toUpperCase()}\` - _Must Match Regex Pattern: \`${this.pattern()}\`_
+${this.markdownVersionBody()}
 
 ${this.markdownFooter()}`;
 }
