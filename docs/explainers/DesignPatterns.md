@@ -55,10 +55,13 @@ the record is checked against. Every name is listed in
 -   An ordinary object declares its name as a string [constant](#constant) at
     `properties.object_type`. `Document`, for example, declares `DOCUMENT`.
 -   A renamed object accepts its old names too. The renamed schema lists them in a
-    [rename enum](#rename-enum), and each old name keeps a [rename wrapper](#rename-wrapper): a
-    schema that declares that name as a `const` and has a single `allOf` reference to the renamed
-    schema. `PlanSecurityIssuance` wraps `EquityCompensationIssuance` this way, and a
-    `TX_PLAN_SECURITY_ISSUANCE` record is checked against the wrapper.
+    [rename enum](#rename-enum); when it is a version dispatcher, each of its versions does, and the
+    dispatcher itself declares no `object_type`. Each old name keeps a
+    [rename wrapper](#rename-wrapper): a schema that declares that name as a `const` and has a
+    single `allOf` reference to the renamed schema. `PlanSecurityIssuance` wraps
+    `EquityCompensationIssuance` this way. A file lists the renamed schema, which accepts both
+    names, and a `TX_PLAN_SECURITY_ISSUANCE` record checked on its own is checked against the
+    wrapper.
 -   An object whose public schema accepts several shapes is a
     [version dispatcher](#version-dispatcher), and every version declares the same names.
 
