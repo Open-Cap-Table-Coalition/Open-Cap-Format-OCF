@@ -1,36 +1,59 @@
 name: Publish Docs
 
-# A stable OCF tag, one without a hyphen, deploys its documentation when it is
-# pushed. The types workflows create the GitHub Release with the workflow's
-# token, and a release made that way starts no other workflow.
+# Each version's documentation has its own folder on gh-pages: /v1.2.1/ for a
+# tag, /main/ for the main branch, and /latest/ for the newest stable tag, where
+# the site root redirects. .github/scripts/publish-docs.sh builds them.
+#
+# A push to main republishes /main/. An OCF tag publishes its documentation
+# when it is pushed, rather than when its GitHub Release is made: the types
+# workflows make the release with the workflow's token, and a release made that
+# way starts no other workflow. To publish a tag again, run this workflow from
+# main with the tag names.
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
-      - "!v*-*"
   workflow_dispatch:
+    inputs:
+      refs:
+        description: "Tags or branches to publish, separated by spaces, such as: v1.1.0 v1.2.0"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
-# Each run replaces the whole site, so let the latest one finish alone.
+# Runs for different refs publish different folders, and the script retries a
+# rejected push, so only a newer push of the same ref replaces an older run.
+# Each manual run names its own tags, so none waits for or cancels another.
 concurrency:
-  group: publish-docs
-  cancel-in-progress: true
+  group: publish-docs-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
-  create-mkdocs-docs:
-    name: Generate Docs for GitHub Page Hosting
+  publish-docs:
+    name: Publish versioned docs to GitHub Pages
     runs-on: ubuntu-latest
     steps:
+      # Main's toolchain builds every version. Picking an old tag under "Use
+      # workflow from" instead runs that tag's own copy of this workflow, whose
+      # `mkdocs gh-deploy --force` replaces every version with one flat site.
+      - name: Require a manual run from main
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run Publish Docs from main and name the tags in the refs input"
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
         with:
-          node-version-file: ".nvmrc"
-          cache: "npm"
+          # The tags, to find the newest stable one, and the gh-pages branch.
+          fetch-depth: 0
+          # The publish step passes the token only to the git commands that
+          # reach GitHub, so the installs and builds never see it.
+          persist-credentials: false
 
       - name: Setup Python 3
         uses: actions/setup-python@v6
@@ -40,11 +63,12 @@ jobs:
       - name: Install Dependencies
         run: pip install -r ./requirements.txt
 
-      - name: Install Dependencies
-        run: npm install
-
-      - name: Generate documentation
-        run: npm run docs:generate
-
-      - name: Deploy documentation to github pages
-        run: mkdocs gh-deploy --force
+      - name: Publish documentation to gh-pages
+        env:
+          REFS: ${{ github.event_name == 'workflow_dispatch' && inputs.refs || github.ref_name }}
+          PUBLISH_DOCS_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          read -r -a refs <<<"$REFS"
+          .github/scripts/publish-docs.sh --push "${refs[@]}"

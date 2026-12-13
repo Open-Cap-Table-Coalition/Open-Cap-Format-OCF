@@ -9,6 +9,7 @@ Jinja2==3.1.6
 Markdown==3.8.1
 MarkupSafe==2.1.1
 mergedeep==1.3.4
+mike==2.2.0
 mkdocs==1.6.1
 mkdocs-awesome-pages-plugin==2.8.0
 mkdocs-material==9.8.2
@@ -25,6 +26,7 @@ pyyaml-env-tag==0.1
 requests==2.33.0
 six==1.16.0
 urllib3==2.8.0
+verspec==0.2.1
 watchdog==2.1.9
 wcmatch==11.2
 zipp==3.19.1
