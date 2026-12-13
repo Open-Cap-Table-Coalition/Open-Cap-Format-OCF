@@ -63,9 +63,9 @@ way. Look here before writing a walk over `/schema`, an Ajv instance or a schema
     with `getOcfFilepaths()` and `readJson()`.
 -   **Validate a file** with `ocfValidator(schemas).check(file)` (`OcfValidator.ts`). It picks the
     schema by `file_type` and gives each problem the pointer of the value that is wrong, so a test
-    can assert the pointer and the message, not only that validation failed. It stops at the first
-    problem in each record; pass `{ allErrors: true }` as the second argument to get all of them, as
-    the CLI does. `checkObject(record)` checks one record.
+    can assert the pointer and the message, not only that validation failed. By default Ajv stops
+    each check at its first error, so some problems go unreported; pass `{ allErrors: true }` as the
+    second argument to get all of them, as the CLI does. `checkObject(record)` checks one record.
 -   **Build Ajv** with `ocfAjv(schemas)` when you need it directly. It loads OCF's formats and the
     annotation keywords in `ANNOTATION_KEYWORDS` (`SchemaComposer.ts`). An Ajv built by hand fails
     once a schema uses a keyword it was not given.
@@ -76,10 +76,11 @@ way. Look here before writing a walk over `/schema`, an Ajv instance or a schema
     as `pointer: message`. Add cases there rather than a test file that loads the schemas again.
 -   **In the CLI**, `lib/schema.mjs` reads a schema folder with `localSchemas()` and validates with
     `catalog()`, which wraps the repository's validator. Without a schema option the CLI uses the
-    release schemas it bundles, so pass `--schema-dir ./schema` to check the checkout, as its tests
-    do. The CLI compiles the `utils/schema-utils` modules listed in `packages/cli/tsconfig.json`
-    into `build/`. Code the CLI needs from there goes in that list, not into a copy. Tests spawn the
-    CLI with `run()` (`test/support/cli.mjs`) and build packages with
+    release schemas it bundles, so to check the checkout pass `--schema-dir` the repository's
+    `schema` folder (`./schema` from the root, `../../schema` from `packages/cli`), as its tests do.
+    The CLI compiles the `utils/schema-utils` modules listed in `packages/cli/tsconfig.json` into
+    `build/`. Code the CLI needs from there goes in that list, not into a copy. Tests spawn the CLI
+    with `run()` (`test/support/cli.mjs`) and build packages with
     `test/support/extension-fixture.mjs`.
 
 If no helper fits, add one to the module that owns the job, with its test, and use it from both
