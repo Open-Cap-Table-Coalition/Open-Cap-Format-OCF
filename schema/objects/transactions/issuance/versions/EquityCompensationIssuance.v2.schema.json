@@ -58,7 +58,7 @@
     },
     "stock_plan_id": {
       "type": "string",
-      "description": "If the security was issued from a stock plan, the plan's id. Plan-less options are valid and omit this field."
+      "description": "If the security was issued from a stock plan, the plan's id. Plan-less options are valid and omit this field. A balance or resulting security normally names the plan of the security it comes from, if that security came from one."
     },
     "stock_class_id": {
       "type": "string",
