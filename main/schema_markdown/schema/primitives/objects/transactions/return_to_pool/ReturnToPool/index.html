@@ -7786,7 +7786,7 @@
 
 <h3 id="primitive-return-to-pool-transaction">Primitive - Return To Pool Transaction<a class="headerlink" href="#primitive-return-to-pool-transaction" title="Permanent link">#</a></h3>
 <p><code>https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/primitives/objects/transactions/return_to_pool/ReturnToPool.schema.json</code></p>
-<p><strong>Description</strong> <em>Abstract object describing a terminal transaction where securities, or shares that a release or exercise did not issue, return to a stock plan pool. A release or exercise does not return shares to a pool by itself.</em></p>
+<p><strong>Description</strong> <em>Abstract object describing a terminal transaction where securities, or shares that a release or exercise did not issue, return to a stock plan pool. A release or exercise does not return shares to a pool by itself. A convertible does not draw on a pool, so <code>security_id</code> cannot name one.</em></p>
 <p><strong><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> Primitives are Abstract and Should Not be Used for Data. They are used to enforce uniformity in OCF data types - specifically "types" and "objects". <img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /></strong></p>
 <p><strong>Properties:</strong></p>
 <table>

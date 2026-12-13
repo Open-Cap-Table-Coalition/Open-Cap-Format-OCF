@@ -628,6 +628,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#declaring-an-object-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Declaring an Object Type
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#composition-examples" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8347,6 +8358,25 @@ composed into OCF Types like <code>ConvertibleConversionRight</code>, <code>Stoc
 enumerated value (e.g. <code>STOCK_CLASS_CONVERSION_RIGHT</code> for <code>StockClassConversionRight</code>).</p>
 <p>This type discrimination avoids validation problems where two flavors must have identical property
 structures but different allowable values, allowing validators to distinguish between them.</p>
+<h3 id="declaring-an-object-type">Declaring an Object Type<a class="headerlink" href="#declaring-an-object-type" title="Permanent link">#</a></h3>
+<p>Every record says what it is with <code>object_type</code>, and the tools use that name to choose the schema
+the record is checked against. Every name is listed in
+<a href="../../schema_markdown/schema/enums/ObjectType/"><code>ObjectType</code></a>.</p>
+<ul>
+<li>An ordinary object declares its name as a string <a href="#constant">constant</a> at
+    <code>properties.object_type</code>. <code>Document</code>, for example, declares <code>DOCUMENT</code>; separately, its <code>oneOf</code>
+    rule requires exactly one of <code>path</code> or <code>uri</code>.</li>
+<li>A renamed object accepts its old names too. The renamed schema lists them in a
+    <a href="#rename-enum">rename enum</a>; when it is a version dispatcher, each of its versions does, and the
+    dispatcher itself declares no <code>object_type</code>. Each old name keeps a
+    <a href="#rename-wrapper">rename wrapper</a>: a schema that declares that name as a <code>const</code> and has a
+    single <code>allOf</code> reference to the renamed schema. <code>PlanSecurityIssuance</code> wraps
+    <code>EquityCompensationIssuance</code> this way. A file lists the renamed schema, which accepts both
+    names, and a <code>TX_PLAN_SECURITY_ISSUANCE</code> record checked on its own is checked against the
+    wrapper.</li>
+<li>An object whose public schema accepts several shapes is a
+    <a href="#version-dispatcher">version dispatcher</a>, and every version declares the same names.</li>
+</ul>
 <h3 id="composition-examples">Composition Examples<a class="headerlink" href="#composition-examples" title="Permanent link">#</a></h3>
 <p><strong>Here are concrete examples of how object composition works in OCF:</strong></p>
 <ol>
