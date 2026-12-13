@@ -39,6 +39,26 @@ purpose:
    shares 300-500 is legally significant and different from issuing shares 700-900, you'd need to
    use this field to track the specific share numbers that are part of a given issuance.
 
+### What an identifier must contain
+
+An identifier is any `id`, and any field that names an object or a security, such as
+`stakeholder_id`, `security_id`, `balance_security_id` or an item of `resulting_security_ids`.
+
+-   It must not be empty or only whitespace. Which characters count as whitespace is being decided
+    in [#691](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/issues/691).
+-   It is matched exactly, with no trimming, case folding or Unicode normalization. `"Plan A"` is a
+    valid identifier, and `" Plan A "` matches only a declaration with the same spaces.
+-   An optional reference that names nothing is left out. A cancellation, repurchase, transfer or
+    conversion that leaves nothing outstanding omits `balance_security_id`; `""` does not mean "no
+    balance".
+
+The 1.x schemas do not enforce these rules, so a file can pass schema validation and still break
+them. [OCF-Tools#266](https://github.com/Open-Cap-Table-Coalition/OCF-Tools/issues/266) tracks a
+check for blank identifiers.
+
+Free-text identifiers that come from outside OCF, such as `custom_id`, `issuer_assigned_id` and
+`tax_id`, are not covered.
+
 ## Terminal Transactions
 
 A **terminal** transaction is an OCF event which acts on a `security_id` created in one of our

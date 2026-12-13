@@ -8,10 +8,10 @@
 
 **Properties:**
 
-| Property            | Type     | Description                                                                              | Required   |
-| ------------------- | -------- | ---------------------------------------------------------------------------------------- | ---------- |
-| balance_security_id | `STRING` | Identifier for the security that holds the remainder balance (for partial cancellations) | -          |
-| reason_text         | `STRING` | Reason for the cancellation                                                              | `REQUIRED` |
+| Property            | Type     | Description                                                                                                                                                                  | Required   |
+| ------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| balance_security_id | `STRING` | Identifier for the security that holds the remainder balance (for partial cancellations). Omit when nothing remains; when supplied, it must not be empty or only whitespace. | -          |
+| reason_text         | `STRING` | Reason for the cancellation                                                                                                                                                  | `REQUIRED` |
 
 **Source Code:** [schema/primitives/objects/transactions/cancellation/Cancellation](../../../../../../../schema/primitives/objects/transactions/cancellation/Cancellation.schema.json)
 

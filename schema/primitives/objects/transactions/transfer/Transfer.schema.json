@@ -10,7 +10,7 @@
       "type": "string"
     },
     "balance_security_id": {
-      "description": "Identifier for the security that holds the remainder balance (for partial transfers)",
+      "description": "Identifier for the security that holds the remainder balance (for partial transfers). Omit when nothing remains; when supplied, it must not be empty or only whitespace.",
       "type": "string"
     },
     "resulting_security_ids": {
