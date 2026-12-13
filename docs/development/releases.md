@@ -129,8 +129,9 @@ site, and the workflow refuses them.
 Every version is built from its own `mkdocs.yml` and `docs/`, including the committed
 `docs/schema_markdown`, with the MkDocs toolchain in `main`'s `requirements.txt`. To preview a
 version locally, install `requirements.txt`, then run `.github/scripts/publish-docs.sh v1.2.0 main`
-in a scratch clone and `mike serve`. Without `--push`, the script changes only the local `gh-pages`
-branch. For the current tree alone, run `npm run docs:generate` and `mkdocs serve`.
+in a scratch clone and `mike serve`. Without `--push`, the script pushes nothing, but it resets the
+clone's `gh-pages` branch and `v*` tags to the remote's. For the current tree alone, run
+`npm run docs:generate` and `mkdocs serve`.
 
 [ts-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/release-ocf-types.yml

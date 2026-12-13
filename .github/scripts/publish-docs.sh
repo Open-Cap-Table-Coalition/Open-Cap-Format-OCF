@@ -13,7 +13,9 @@
 # unversioned site and publishes every OCF tag that has an mkdocs.yml, so the
 # switch is one push.
 #
-# Without --push the result stays on the local gh-pages branch for review.
+# Without --push the result stays on the local gh-pages branch for review. Run
+# it in a scratch clone: it resets the local gh-pages branch and v* tags to the
+# remote's, deleting v* tags that exist only locally.
 #
 # When PUBLISH_DOCS_TOKEN is set, as in the workflow, only the commands that
 # reach the remote get it. It is removed from the environment before any build,
@@ -138,8 +140,10 @@ publish_all() {
     remote_git fetch --quiet "$remote" "+refs/heads/$branch:refs/remotes/$remote/$branch"
     git update-ref "refs/heads/$branch" "refs/remotes/$remote/$branch"
   fi
-  remote_git fetch --quiet --force "$remote" "+refs/heads/main:refs/remotes/$remote/main" \
-    "+refs/tags/v*:refs/tags/v*"
+  # --prune drops v* tags deleted on the remote, so republishing the previous
+  # release after a bad tag is removed moves /latest/ back to it.
+  remote_git fetch --quiet --force --prune "$remote" \
+    "+refs/heads/main:refs/remotes/$remote/main" "+refs/tags/v*:refs/tags/v*"
   newest_stable=$(git tag --list 'v*' --sort=-v:refname |
     grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
   if ! git cat-file -e "$branch:versions.json" 2>/dev/null; then
