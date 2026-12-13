@@ -14,7 +14,14 @@
 # switch is one push.
 #
 # Without --push the result stays on the local gh-pages branch for review.
+#
+# When PUBLISH_DOCS_TOKEN is set, as in the workflow, only the commands that
+# reach the remote get it. It is removed from the environment before any build,
+# so MkDocs and its plugins never see it.
 set -euo pipefail
+
+token=${PUBLISH_DOCS_TOKEN-}
+unset PUBLISH_DOCS_TOKEN
 
 push=false
 if [[ "${1:-}" == --push ]]; then
@@ -38,19 +45,35 @@ fail() {
   exit 1
 }
 
+# Run a git command that reaches the remote, with the token when there is one.
+remote_git() {
+  if [[ -z "$token" ]]; then
+    git "$@"
+    return
+  fi
+  local auth
+  auth=$(printf 'x-access-token:%s' "$token" | base64 | tr -d '\n')
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+    GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" git "$@"
+}
+
 # The site's path on its host, such as /Open-Cap-Format-OCF/, for the 404 page.
 site_url=$(sed -n 's/^site_url: *//p' mkdocs.yml)
 [[ "$site_url" =~ ^https?://[^/]+(/.*)?$ ]] || fail "mkdocs.yml has no site_url"
 base_path="${BASH_REMATCH[1]%/}/"
 
-newest_stable=$(git tag --list 'v*' --sort=-v:refname |
-  grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+# Set by publish_all on each attempt, from freshly fetched tags.
+newest_stable=
 
 # Build one ref's site and commit it to the local gh-pages branch.
 publish_ref() {
   local ref=$1 commit title tree
   local aliases=()
   [[ "$ref" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail "Not a tag or branch name: $ref"
+  case "$ref" in
+    latest | schema | index.html | 404.html | versions.json)
+      fail "$ref is a reserved path on the site, so it cannot be a version" ;;
+  esac
   if commit=$(git rev-parse --verify --quiet "refs/tags/$ref^{commit}"); then
     title=$ref
   elif commit=$(git rev-parse --verify --quiet "refs/remotes/$remote/$ref^{commit}"); then
@@ -105,11 +128,16 @@ finish_root() {
 
 publish_all() {
   local refs=("${requested[@]}") ref remote_head
-  git fetch --quiet "$remote" "+refs/heads/main:refs/remotes/$remote/main"
+  # Fetch tags on every attempt: a run that published a newer tag meanwhile
+  # must keep /latest/, and this attempt starts from what that run pushed.
+  remote_git fetch --quiet --force "$remote" "+refs/heads/main:refs/remotes/$remote/main" \
+    "+refs/tags/v*:refs/tags/v*"
+  newest_stable=$(git tag --list 'v*' --sort=-v:refname |
+    grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
   git update-ref -d "refs/heads/$branch"
-  remote_head=$(git ls-remote --heads "$remote" "refs/heads/$branch")
+  remote_head=$(remote_git ls-remote --heads "$remote" "refs/heads/$branch")
   if [[ -n "$remote_head" ]]; then
-    git fetch --quiet "$remote" "+refs/heads/$branch:refs/remotes/$remote/$branch"
+    remote_git fetch --quiet "$remote" "+refs/heads/$branch:refs/remotes/$remote/$branch"
     git update-ref "refs/heads/$branch" "refs/remotes/$remote/$branch"
   fi
   if ! git cat-file -e "$branch:versions.json" 2>/dev/null; then
@@ -137,7 +165,7 @@ publish_all() {
 for attempt in 1 2 3; do
   publish_all
   $push || exit 0
-  git push --quiet "$remote" "$branch" && exit 0
+  remote_git push --quiet "$remote" "$branch" && exit 0
   echo "Push of $branch failed on attempt $attempt; publishing again from $remote"
 done
 fail "Could not push $branch after 3 attempts"

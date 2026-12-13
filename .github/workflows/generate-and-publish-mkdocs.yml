@@ -51,6 +51,9 @@ jobs:
         with:
           # The tags, to find the newest stable one, and the gh-pages branch.
           fetch-depth: 0
+          # The publish step passes the token only to the git commands that
+          # reach GitHub, so the installs and builds never see it.
+          persist-credentials: false
 
       - name: Setup Python 3
         uses: actions/setup-python@v6
@@ -63,6 +66,7 @@ jobs:
       - name: Publish documentation to gh-pages
         env:
           REFS: ${{ github.event_name == 'workflow_dispatch' && inputs.refs || github.ref_name }}
+          PUBLISH_DOCS_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
