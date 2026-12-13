@@ -73,6 +73,37 @@ describe("buildObjectTypeSchemaMap", () => {
     expect(map["TX_PLAN_SECURITY_ISSUANCE"]).toBe(PLAN_SECURITY_WRAPPER.$id);
   });
 
+  // The replacement accepts the old name too, so both claim it.
+  const RENAMED: RawSchemaJson = {
+    $id: "test://objects/issuance/EquityCompensationIssuance",
+    properties: {
+      object_type: {
+        enum: ["TX_EQUITY_COMPENSATION_ISSUANCE", "TX_PLAN_SECURITY_ISSUANCE"],
+      },
+    },
+  };
+  const BOTH_NAMES: RawSchemaJson = {
+    ...EC_V1,
+    properties: RENAMED.properties,
+  };
+
+  it.each([
+    ["an object, wrapper first", [PLAN_SECURITY_WRAPPER, RENAMED]],
+    ["an object, wrapper last", [RENAMED, PLAN_SECURITY_WRAPPER]],
+    [
+      "a dispatcher, wrapper first",
+      [PLAN_SECURITY_WRAPPER, EC_DISPATCHER, BOTH_NAMES, EC_V2],
+    ],
+    [
+      "a dispatcher, wrapper last",
+      [EC_DISPATCHER, BOTH_NAMES, EC_V2, PLAN_SECURITY_WRAPPER],
+    ],
+  ])("gives the old name to its wrapper: %s", (_, schemas) => {
+    const map = buildObjectTypeSchemaMap(schemas, ALLOWED);
+    expect(map["TX_PLAN_SECURITY_ISSUANCE"]).toBe(PLAN_SECURITY_WRAPPER.$id);
+    expect(map["TX_EQUITY_COMPENSATION_ISSUANCE"]).toBe(RENAMED.$id);
+  });
+
   it("ignores a property-less single-allOf wrapper without throwing", () => {
     const map = buildObjectTypeSchemaMap(
       [STOCK_ISSUANCE, PROPERTYLESS_WRAPPER],
