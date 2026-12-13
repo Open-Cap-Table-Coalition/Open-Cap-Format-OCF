@@ -79,7 +79,7 @@ with a warning on stderr. Entries with status `vendor` validate without a warnin
 `--accepted-only` (`acceptedOnly: true` in the API), every entry must have status `accepted`. This
 option requires `--include-extensions`. The package's `ocf_version` must satisfy the entry's
 `min_ocf_version` and `requires_ocf`, and the manifest must declare every profile in
-`requires_profiles`; these compare release numbers only, so `1.2.1-alpha+main` satisfies `>=1.2.1`.
+`requires_profiles`; these compare release numbers only, so `1.3.0-alpha+main` satisfies `>=1.3.0`.
 The declared extensions' `requires_profiles` must not lead back to the extension that lists them.
 Each listed extension file must satisfy its registered schema. Rules defined only in a profile's
 specification, such as lifecycle rules, require separate validation.
