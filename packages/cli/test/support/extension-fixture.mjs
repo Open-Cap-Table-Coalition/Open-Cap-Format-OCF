@@ -17,7 +17,7 @@ export const [registered] = JSON.parse(
 ).profiles;
 // The checked-out schemas.
 const schemaDir = fileURLToPath(new URL("../../../../schema", import.meta.url));
-const selected = await localSchemas(schemaDir);
+export const selected = await localSchemas(schemaDir);
 export const schemas = catalog(selected);
 export const developmentVersion = schemas.manifestVersion();
 export const checkRegistry = (out, dir = registryDir) =>
