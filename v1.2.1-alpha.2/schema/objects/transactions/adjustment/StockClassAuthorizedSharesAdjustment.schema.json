@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/objects/transactions/adjustment/StockClassAuthorizedSharesAdjustment.schema.json",
+  "title": "Object - Stock Class Authorized Shares Adjustment Transaction",
+  "description": "Records a change in the authorized shares for a stock class, specifying the new authorized share amount and referencing the stock class affected.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/primitives/objects/Object.schema.json"
+    },
+    {
+      "$ref": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/primitives/objects/transactions/Transaction.schema.json"
+    },
+    {
+      "$ref": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/primitives/objects/transactions/StockClassTransaction.schema.json"
+    }
+  ],
+  "properties": {
+    "object_type": {
+      "const": "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT"
+    },
+    "id": {},
+    "comments": {},
+    "date": {},
+    "stock_class_id": {},
+    "new_shares_authorized": {
+      "description": "The new number of shares authorized for this stock class as of the event of this transaction",
+      "$ref": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/types/Numeric.schema.json"
+    },
+    "board_approval_date": {
+      "description": "Date on which the board approved the change to the stock class",
+      "$ref": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/types/Date.schema.json"
+    },
+    "stockholder_approval_date": {
+      "description": "This optional field tracks when the stockholders approved the change to the stock class.",
+      "$ref": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/types/Date.schema.json"
+    }
+  },
+  "additionalProperties": false,
+  "required": ["new_shares_authorized"],
+  "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/v1.2.1-alpha.2/schema/objects/transactions/adjustment/StockClassAuthorizedSharesAdjustment.schema.json"
+}

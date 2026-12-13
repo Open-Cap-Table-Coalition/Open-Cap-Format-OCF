@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/objects/transactions/cancellation/WarrantCancellation.schema.json",
+  "title": "Object - Warrant Cancellation Transaction",
+  "description": "Object schema describing the cancellation of a warrant security. Specifies the quantity canceled, reason for cancellation, and optionally a balance_security_id for tracking remaining shares. Used to reduce or eliminate a previously issued warrant.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/primitives/objects/Object.schema.json"
+    },
+    {
+      "$ref": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/primitives/objects/transactions/Transaction.schema.json"
+    },
+    {
+      "$ref": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/primitives/objects/transactions/SecurityTransaction.schema.json"
+    },
+    {
+      "$ref": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/primitives/objects/transactions/cancellation/Cancellation.schema.json"
+    }
+  ],
+  "properties": {
+    "object_type": {
+      "const": "TX_WARRANT_CANCELLATION"
+    },
+    "quantity": {
+      "description": "Quantity of non-monetary security units cancelled",
+      "$ref": "https://schema.opencaptablecoalition.com/v/1.2.1-alpha.2/types/Numeric.schema.json"
+    },
+    "id": {},
+    "comments": {},
+    "security_id": {},
+    "date": {},
+    "balance_security_id": {},
+    "reason_text": {}
+  },
+  "additionalProperties": false,
+  "required": ["quantity"],
+  "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/v1.2.1-alpha.2/schema/objects/transactions/cancellation/WarrantCancellation.schema.json"
+}
