@@ -48,7 +48,11 @@ import {
   stabilityOf,
   versionShapeOwnerMap,
 } from "./SchemaComposer.js";
-import { schemaBasename, schemaFolder, schemaPath } from "./SchemaIds.js";
+import {
+  aggregateUnionsOf,
+  schemaBasename,
+  schemaFolder,
+} from "./SchemaIds.js";
 import { valueShape } from "./ValueShape.js";
 
 export type GenerateTypeScriptOptions = {
@@ -138,12 +142,6 @@ export function categoryFromId(id: string): Category {
 function categoryPriority(id: string): number {
   const idx = (CATEGORY_ORDER as readonly string[]).indexOf(categoryFromId(id));
   return idx === -1 ? CATEGORY_ORDER.length : idx;
-}
-
-/** Transaction object schemas live under `/schema/objects/transactions/`. Used
- *  to split the `objects` partition into `AnyTransaction` vs the rest. */
-function isTransactionId(id: string): boolean {
-  return schemaPath(id).startsWith("objects/transactions/");
 }
 
 export function toPascalCase(value: string): string {
@@ -332,7 +330,10 @@ function jsdoc(
   const content = lines.filter(Boolean) as string[];
   if (!content.length) return "";
   // Split any embedded newlines so each becomes its own ` * ` line.
-  const flattened = content.flatMap((line) => line.split("\n"));
+  // Schema text holding `*/` would otherwise end the comment early.
+  const flattened = content.flatMap((line) =>
+    line.replace(/\*\//g, "*\\/").split("\n")
+  );
   const body = flattened.map((line) => `${indent} * ${line}`).join("\n");
   return `${indent}/**\n${body}\n${indent} */\n`;
 }
@@ -661,7 +662,9 @@ export function generateTypeScript(
       }
       if (!wrapper) {
         objectMembers.push(name);
-        if (isTransactionId(schema.$id)) txMembers.push(name);
+        if (aggregateUnionsOf(schema.$id).includes("AnyTransaction")) {
+          txMembers.push(name);
+        }
       }
       for (const lit of objectTypeValues(schema.properties.object_type)) {
         addClaim(objectTypeClaims, lit, { name, wrapper });

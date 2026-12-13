@@ -48,7 +48,11 @@ import {
   versionRefsOf,
   versionShapeOwnerMap,
 } from "./SchemaComposer.js";
-import { schemaBasename } from "./SchemaIds.js";
+import {
+  AGGREGATE_UNIONS,
+  aggregateUnionsOf,
+  schemaBasename,
+} from "./SchemaIds.js";
 import {
   assignTypeNames,
   categoryFromId,
@@ -582,9 +586,16 @@ export function generatePython(
   const unions: string[] = [];
   const taken = new Set(idToName.values());
   for (const id of inOrder.filter((one) => sectionOf(one) === "primitives")) {
-    const built = members.filter((member) => kindsOf(member).includes(id));
+    const union = `Any${toPascalCase(schemaBasename(id))}`;
+    // The unions both packages publish go by folder, as in TypeScript.
+    const shared = AGGREGATE_UNIONS.find((one) => one === union);
+    const built = members.filter((member) =>
+      shared
+        ? aggregateUnionsOf(member).includes(shared)
+        : kindsOf(member).includes(id)
+    );
     if (!built.length) continue;
-    const name = `${typePrefix}Any${toPascalCase(schemaBasename(id))}`;
+    const name = `${typePrefix}${union}`;
     if (taken.has(name)) {
       throw new Error(`The union ${name} would share a name with a schema.`);
     }

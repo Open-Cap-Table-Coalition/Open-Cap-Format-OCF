@@ -2,7 +2,12 @@ import { describe, expect, it } from "@jest/globals";
 
 import { release_url } from "./Constants.js";
 import { main_schema_base } from "./RefRebase.js";
-import { schemaBasename, schemaFolder, schemaPath } from "./SchemaIds.js";
+import {
+  aggregateUnionsOf,
+  schemaBasename,
+  schemaFolder,
+  schemaPath,
+} from "./SchemaIds.js";
 
 const path =
   "objects/transactions/issuance/versions/StockIssuance.v2.schema.json";
@@ -35,5 +40,22 @@ describe("reading a schema's place from its $id", () => {
     );
     expect(schemaFolder("types/A.schema.json")).toBe("types");
     expect(schemaBasename("A")).toBe("A");
+  });
+});
+
+describe("the Any… unions a schema's folder puts it in", () => {
+  it.each([
+    ["objects/Issuer", ["AnyObject"]],
+    [
+      "objects/transactions/vesting/VestingEvent",
+      ["AnyObject", "AnyTransaction"],
+    ],
+    ["files/StakeholdersFile", ["AnyFile"]],
+    ["primitives/objects/Object", []],
+    ["types/Monetary", []],
+  ])("%s", (path, unions) => {
+    expect(aggregateUnionsOf(`${main_schema_base}${path}.schema.json`)).toEqual(
+      unions
+    );
   });
 });

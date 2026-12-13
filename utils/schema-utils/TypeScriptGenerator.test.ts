@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 
+import ts from "typescript";
 import { RawSchemaJson } from "./SchemaComposer.js";
 import { generateTypeScript } from "./TypeScriptGenerator.js";
 
@@ -306,6 +307,25 @@ describe("TypeScriptGenerator", () => {
     expect(source).toContain('object_type: "TX_PLAN_SECURITY_ISSUANCE";');
     // It must NOT collapse to a near-empty interface that drops inherited props.
     expect(source).not.toContain("export interface OCFPlanSecurityIssuance");
+  });
+
+  it("keeps schema text holding */ inside its JSDoc comment", () => {
+    const glob: RawSchemaJson = {
+      $id: `${BASE}/objects/Glob.schema.json`,
+      type: "object",
+      description: "Matches a/*/b",
+      properties: {
+        path: { type: "string", pattern: "^[a-z]*/[a-z]*$" },
+      },
+    };
+    const { source } = generateTypeScript([glob]);
+    const { diagnostics } = ts.transpileModule(source, {
+      reportDiagnostics: true,
+    });
+
+    expect(diagnostics?.map((found) => found.messageText)).toEqual([]);
+    expect(source).toContain("* Matches a/*\\/b");
+    expect(source).toContain("* @pattern ^[a-z]*\\/[a-z]*$");
   });
 
   it("surfaces min/max/length/uniqueItems facets as JSDoc tags", () => {
