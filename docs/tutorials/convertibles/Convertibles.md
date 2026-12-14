@@ -15,7 +15,7 @@ checkout's schemas, then copy the warrants tutorial's package to work on:
 
 ```sh
 (cd packages/cli && npm ci && npm run build)
-alias ocf="node $PWD/packages/cli/cli.mjs --schema-dir $PWD/schema"
+alias ocf="node \"$PWD/packages/cli/cli.mjs\" --schema-dir \"$PWD/schema\""
 cp -r docs/tutorials/warrants/samples ./aperture
 ```
 
