@@ -38,7 +38,7 @@ for target in cap cap.ocf.zip; do
   node --import=./cleanup.mjs "$ocf" add "$target" STAKEHOLDER --in records.jsonl > saved.json 2> warnings
   cmp records.jsonl saved.json
   grep -q "Warning: .*cleanup failed" warnings
-  [ "$("$ocf" list "$target" --type STAKEHOLDER)" = "STAKEHOLDER	p1	./Stakeholders.ocf.json" ]
+  "$ocf" list "$target" --type STAKEHOLDER | grep -Ex 'STAKEHOLDER	p1	[.]/Stakeholders(-[0-9a-f-]+)?[.]ocf[.]json'
   "$ocf" validate "$target"
 done
 

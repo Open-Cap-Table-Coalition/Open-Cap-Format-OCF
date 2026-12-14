@@ -1,7 +1,6 @@
 // Use only Node built-ins so sample checksums need no CLI install or build.
 import { isUtf8 } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
-import { statSync } from "node:fs";
 import fs from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
@@ -31,12 +30,30 @@ export async function containedFile(root, filepath, scope = "export") {
   return path;
 }
 
-const nested = "Nested OCF packages are not supported";
-export function checkRoot(root) {
-  for (let base = root; base !== dirname(base); base = dirname(base)) {
-    const path = join(dirname(base), manifestName);
-    if (statSync(path, { throwIfNoEntry: false })?.isFile())
-      throw new Error(nested);
+// An unrelated folder may be private, or staging may vanish during a read.
+function skipUnavailable(error) {
+  if (!["ENOENT", "EACCES", "EPERM"].includes(error.code)) throw error;
+}
+async function rejectManifest(dir) {
+  const info = await fs.stat(join(dir, manifestName)).catch(skipUnavailable);
+  if (info?.isFile()) throw new Error("Nested OCF packages are not supported");
+}
+export async function checkRoot(root) {
+  for (let dir = dirname(root); ; dir = dirname(dir)) {
+    dir = (await fs.realpath(dir).catch(skipUnavailable)) ?? dir;
+    await rejectManifest(dir);
+    if (dir === dirname(dir)) return;
+  }
+}
+async function checkChildren(root) {
+  const entries = await fs
+    .readdir(root, { withFileTypes: true })
+    .catch(skipUnavailable);
+  for (const entry of entries ?? []) {
+    if (!entry.isDirectory()) continue;
+    const dir = join(root, entry.name);
+    await rejectManifest(dir);
+    await checkChildren(dir);
   }
 }
 
@@ -45,10 +62,8 @@ export async function readManifest(dir, scope = "export") {
   if (!(await fs.stat(root)).isDirectory())
     throw new Error("Expected a package directory: " + dir);
   const path = await containedFile(root, manifestName, scope);
-  checkRoot(root);
-  for await (const e of await fs.opendir(root, { recursive: true }))
-    if (e.name === manifestName && e.parentPath !== root && !e.isDirectory())
-      throw new Error(nested);
+  await checkRoot(root);
+  await checkChildren(root);
   const bytes = await fs.readFile(path);
   if (!isUtf8(bytes)) throw new Error(manifestName + " is not UTF-8");
   const text = bytes.toString();

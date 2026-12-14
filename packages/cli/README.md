@@ -48,14 +48,18 @@ ocf list ./cap-table --type STAKEHOLDER
 `init` accepts a new or empty directory or a new ZIP. `add` takes one record from `--in FILE` or
 `--in -` (stdin). Omit `--issuer` or `--in` for prompts. Leave a prompted `id` blank for a UUID.
 
-`add` appends to the last file for the type or creates one, updates checksums and `generated_at`,
-and prints the saved JSON record even on cleanup warnings. `list` prints tab-separated type, ID and
-file with JSON string escaping for the issuer and core records.
+In a directory, each `add` writes one record to a uniquely named file and appends its path and MD5
+to the category's file list. It leaves previous files untouched. An atomic rename of
+`Manifest.ocf.json` makes the record visible. In a ZIP, `add` extends the last file for the category
+or creates one, updates matching checksums and replaces the archive after validation. Both update
+`generated_at` and print the saved JSON record even on cleanup warnings. `list` prints tab-separated
+type, ID and file with JSON string escaping for the issuer and core records.
 
-Use one writer in a trusted directory. If `add` stops mid-write, back up the directory. If the old
-manifest is still live, restore the changed file from `.ocf-…/original` or move any newly created,
-unlisted file aside. Validation alone misses unlisted files. Move abandoned staging aside, run
-`validate` and check `list` before retrying a missing record.
+Use one writer in a trusted directory. After an interrupted `add`, run `validate` and check `list`
+before retrying a missing record. Once the writer has stopped, move any abandoned `.ocf-…` staging
+directory aside. A file left unlisted by an interrupted directory add can stay in place during a
+retry. Check the manifest before removing it. Atomic publication assumes a filesystem with atomic
+rename and does not guarantee durability after power loss.
 
 The CLI reserves the filename `Manifest.ocf.json` for one package root. Data subfolders are allowed.
 Nested packages are unsupported. ZIP paths must be unique and relative, without backslashes or

@@ -481,7 +481,7 @@ export async function exportRecords(target, options, schemas, readIssuer) {
       "export requires --issuer FILE --as-of YYYY-MM-DD --out DIR"
     );
   const destination = resolve(out);
-  checkRoot(destination);
+  await checkRoot(destination);
   // Publishing by rename keeps a failed export from leaving half-written files.
   const existing = await lstat(destination).catch((error) => {
     if (error.code !== "ENOENT") throw error;

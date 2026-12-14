@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createReadStream, lstatSync } from "node:fs";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -34,61 +35,34 @@ function absent(path, message) {
   if (lstatSync(path, { throwIfNoEntry: false })) throw new Error(message);
 }
 
-// The exclusive staging directory serializes publication. Refuse stale edits
-// (another add may have finished while we were asking for the record).
-async function publish(path, bytes, expected, warnings, change) {
+// Serialize the stale check and rename. Only the manifest publishes new items.
+async function publish(path, bytes, expected, warnings, addition) {
   const key = basename(path).normalize().toLowerCase();
   const dir = join(dirname(path), ".ocf-" + md5(key));
   await fs.mkdir(dir, { mode: 0o700 });
-  let parent, keepBackup;
-  const read = change ? fs.readFile : readZip;
-  const stage = async (name, file, contents, sum) => {
-    const temp = join(dir, name);
-    const info = sum && (await fs.lstat(file));
-    if (info && (!info.isFile() || md5(await read(file)) !== sum))
-      throw new Error(file + " changed during add");
-    await fs.writeFile(temp, contents, { flag: "wx", mode: 0o600 });
-    if (info) await fs.chmod(temp, info.mode & 0o777);
-    // A link publishes a complete new file only if the name is still free.
-    return () => (sum ? fs.rename(temp, file) : fs.link(temp, file));
-  };
   try {
-    const commit = await stage("package", path, bytes, expected);
-    if (!change) return await commit();
-    const { file, contents, sum, original } = change;
-    // Pin nested writes to the opened directory on Linux. Also check the
-    // canonical path and parent identity at each step on every platform.
-    const folder = dirname(file);
-    if (process.platform === "linux" && folder !== dirname(path))
-      parent = await fs.open(folder);
-    const base = parent ? "/proc/self/fd/" + parent.fd : folder;
-    const dest = join(base, basename(file));
-    async function checkParent() {
-      const { dev, ino } = await fs.stat(folder);
-      const same = dev === original.dev && ino === original.ino;
-      if (!same || (await fs.realpath(base)) !== folder)
-        throw new Error(file + " changed during add");
-    }
-    await checkParent();
-    const update = await stage("items", dest, contents, sum);
-    const backup = join(dir, "original");
-    if (sum) await fs.link(dest, backup);
-    await checkParent();
-    await update();
+    const temp = join(dir, "package");
+    const create = { flag: "wx", mode: 0o600, flush: true };
+    await fs.writeFile(temp, bytes, create);
+    if (!expected) return await fs.link(temp, path);
+    const info = await fs.lstat(path);
+    const read = addition ? fs.readFile : readZip;
+    if (!info.isFile() || md5(await read(path)) !== expected)
+      throw new Error(path + " changed during add");
+    await fs.chmod(temp, info.mode & 0o777);
+    if (!addition) return await fs.rename(temp, path);
+    const staged = join(dir, "items");
+    await fs.writeFile(staged, addition.contents, create);
+    await fs.link(staged, addition.file);
     try {
-      await checkParent();
-      await commit();
+      await addition.verify();
+      await fs.rename(temp, path);
     } catch (error) {
-      // If recovery itself fails, leave the original available on disk.
-      keepBackup = true;
-      await checkParent();
-      await (sum ? fs.rename(backup, dest) : fs.unlink(dest));
-      keepBackup = false;
+      await fs.unlink(addition.file);
       throw error;
     }
   } finally {
-    await parent?.close().catch((error) => warnings.push(error.message));
-    if (!keepBackup) await cleanup(dir, warnings);
+    await cleanup(dir, warnings);
   }
 }
 
@@ -195,30 +169,32 @@ export async function addRecord(dir, schemas, type, read, scratch) {
     schemas.describe(type);
     throw new Error(type + " is not kept in an items file");
   }
+  // Only a private ZIP copy can safely extend the last file and its aliases.
   const paths = new Map();
   let entry, file, data;
   const warnings = await ocf.verifyPackage(pkg, schemas, {
     onFile(other, path, payload) {
+      if (!scratch) return;
       paths.set(other, path);
       if (payload?.file_type === fileType)
         [entry, file, data] = [other, path, payload];
     },
   });
   if (!entry) {
-    entry = { filepath: "./" + category.filename };
-    file = join(root, category.filename);
+    const { filename, field } = category;
+    const stem = basename(filename, ".ocf.json");
+    const name = scratch ? filename : `${stem}-${randomUUID()}.ocf.json`;
+    entry = { filepath: "./" + name };
+    file = join(root, name);
     absent(file, entry.filepath + " is not listed in the manifest");
     data = { file_type: fileType, items: [] };
-    manifest[category.field] = [entry];
+    (manifest[field] ??= []).push(entry);
   }
-  const original = await fs.stat(dirname(file));
   const record = await read();
   data.items.push(record);
   schemas.checkFile(fileType, data, entry.filepath);
   const contents = ocf.serialized(data);
-  const sum = entry.md5?.toLowerCase();
   entry.md5 = md5(contents);
-  // A core or extension list can name the same file by another path.
   for (const [other, path] of paths) if (file === path) other.md5 = entry.md5;
   manifest.generated_at = new Date().toISOString();
   schemas.checkFile(ocf.manifestType, manifest, manifestName);
@@ -227,8 +203,9 @@ export async function addRecord(dir, schemas, type, read, scratch) {
     await fs.writeFile(file, contents);
     await fs.writeFile(path, bytes);
   } else {
-    const change = { file, contents, sum, original };
-    await publish(path, bytes, md5(pkg.text), warnings, change);
+    const verify = () => ocf.verifyPackage(pkg, schemas);
+    const addition = { file, contents, verify };
+    await publish(path, bytes, md5(pkg.text), warnings, addition);
   }
   return { data: record, warnings };
 }

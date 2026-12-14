@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { unzipSync, zipSync } from "fflate";
-import { manifestName } from "../lib/manifest.mjs";
+import { manifestName, md5 } from "../lib/manifest.mjs";
 import { addRecord, withPackage } from "../lib/package.mjs";
 import { run } from "./support/cli.mjs";
 import { extend, filepath } from "./support/extend.mjs";
@@ -41,6 +41,7 @@ async function init(t, name = "package", ...options) {
 test("init, add and list a package with multiple types and escaped IDs", async (t) => {
   const dir = await init(t);
   await fs.mkdir(join(dir, "data", manifestName), { recursive: true });
+  await fs.mkdir(join(dir, "private"), { mode: 0o100 });
   await fs.mkdir(join(dirname(dir), manifestName));
   const manifest = await json(dir);
   assert.equal(manifest.issuer.legal_name, "Example");
@@ -52,30 +53,34 @@ test("init, add and list a package with multiple types and escaped IDs", async (
   refused(run(["list", dir, "--type", "NOPE"]), /Unknown object_type/);
 
   const { object_type, ...fields } = stakeholder;
+  await fs.writeFile(join(dir, people), "unlisted");
   assert.deepEqual(JSON.parse(success(add(dir, person, fields))), stakeholder);
-  const unrelated = join(dir, people + ".ocf-add");
-  await fs.writeFile(unrelated, "keep");
-  await fs.chmod(join(dir, people), 0o600);
+  assert.equal(await read(dir, people), "unlisted");
+  const [first] = (await json(dir)).stakeholders_files;
+  const bytes = await read(dir, first.filepath);
   success(add(dir, person, { ...fields, id: "a\tb\\c\nd" }));
-  assert.equal(await fs.readFile(unrelated, "utf8"), "keep");
-  if (process.platform !== "win32")
-    assert.equal((await fs.stat(join(dir, people))).mode & 0o777, 0o600);
-  const bytes = await read(dir, people);
   success(add(dir, tx, acceptance));
-  assert.notEqual((await json(dir)).generated_at, manifest.generated_at);
-  assert.equal(await read(dir, people), bytes);
+  const after = await json(dir);
+  assert.notEqual(after.generated_at, manifest.generated_at);
+  const [original, second] = after.stakeholders_files;
+  assert.deepEqual(original, first);
+  assert.equal(await read(dir, first.filepath), bytes);
+  assert.match(second.filepath, /^\.\/Stakeholders-[0-9a-f-]+\.ocf\.json$/);
+  assert.equal(second.md5, md5(await read(dir, second.filepath)));
+  const { mode } = await fs.stat(join(dir, second.filepath));
+  if (process.platform !== "win32") assert.equal(mode & 0o777, 0o600);
   const rows = [
     "ISSUER\ti1\tManifest.ocf.json",
-    "TX_CONVERTIBLE_ACCEPTANCE\tt1\t./Transactions.ocf.json",
-    "STAKEHOLDER\tp1\t./Stakeholders.ocf.json",
-    "STAKEHOLDER\ta\\tb\\\\c\\nd\t./Stakeholders.ocf.json",
+    "TX_CONVERTIBLE_ACCEPTANCE\tt1\t" + after.transactions_files[0].filepath,
+    "STAKEHOLDER\tp1\t" + first.filepath,
+    "STAKEHOLDER\ta\\tb\\\\c\\nd\t" + second.filepath,
   ];
   assert.equal(success(run(["list", dir])), rows.join("\n") + "\n");
   const filtered = success(run(["list", dir, "--type", person]));
   assert.equal(filtered, rows.slice(2).join("\n") + "\n");
 });
 
-test("add uses the last file and updates all its checksums, including extensions", async (t) => {
+test("directory add preserves aliases and ZIP add updates all matching checksums", async (t) => {
   const dir = await exported(t, current);
   const first = await read(dir, people);
   await extend(dir, { payload: JSON.parse(first) });
@@ -84,19 +89,20 @@ test("add uses the last file and updates all its checksums, including extensions
   const alias = { ...entry, filepath: "./" + filepath };
   manifest.stakeholders_files.push(entry, alias);
   await fs.writeFile(join(dir, manifestName), JSON.stringify(manifest));
-  success(add(dir, person, { ...stakeholder, id: "p2" }, ...current));
+  const zip = join(dirname(dir), "cap.zip");
+  const files = {};
+  for (const key of [people, filepath, manifestName])
+    files[key] = await fs.readFile(join(dir, key));
+  await fs.writeFile(zip, zipSync(files));
+  for (const target of [dir, zip]) {
+    success(add(target, person, { ...stakeholder, id: "p2" }, ...current));
+    const listed = success(run(["list", target, "--type", person, ...current]));
+    assert.equal(listed.trim().split(/\r?\n/).length, 3);
+  }
   assert.equal(await read(dir, people), first);
-  assert.equal((await json(dir, filepath)).items[1].id, "p2");
-  const listed = success(run(["list", dir, "--type", person, ...current]));
-  assert.equal(listed.trim().split(/\r?\n/).length, 3);
-  const parent = join(dir, "profiles");
-  const pending = addRecord(dir, schemas, person, async () => {
-    await fs.rename(parent, parent + "-old");
-    await fs.cp(parent + "-old", parent, { recursive: true });
-    return stakeholder;
-  });
-  await assert.rejects(pending, /changed during add/);
-  assert.equal((await json(dir, filepath)).items.length, 2);
+  assert.equal(await read(dir, filepath), files[filepath].toString());
+  const updated = unzipSync(await fs.readFile(zip));
+  assert.equal(JSON.parse(Buffer.from(updated[filepath])).items[1].id, "p2");
 });
 
 test("nested packages cannot share a writable items file", async (t) => {
@@ -111,7 +117,7 @@ test("nested packages cannot share a writable items file", async (t) => {
   refused(run(["init", join(outer, "new"), ...dated]), /Nested OCF/);
 });
 
-test("invalid inputs, checksum failures and unlisted files leave the package intact", async (t) => {
+test("invalid inputs and checksum failures leave the package intact", async (t) => {
   const dir = await exported(t);
   const saved = await read(dir);
   const bytes = await read(dir, people);
@@ -122,10 +128,6 @@ test("invalid inputs, checksum failures and unlisted files leave the package int
   refused(run(["add", dir]), /^ocf describe TYPE/);
   refused(run(["add", dir, person], "p9\n"), /Input ended at: \/name/);
   refused(run(["add", dir, tx], "t\nbad\ns\n\n"), /\/date must match format/);
-  const unlisted = join(dir, "Transactions.ocf.json");
-  await fs.writeFile(unlisted, "keep");
-  refused(add(dir, tx, acceptance), /is not listed/);
-  assert.equal(await fs.readFile(unlisted, "utf8"), "keep");
   assert.equal(await read(dir, people), bytes);
   await fs.appendFile(join(dir, people), " ");
   refused(run(["list", dir]), /MD5 checksum mismatch/);
@@ -134,14 +136,16 @@ test("invalid inputs, checksum failures and unlisted files leave the package int
   assert.equal(await read(dir), saved);
 });
 
-test("a failed manifest rename restores an existing file or removes a new one", async (t) => {
+test("only the manifest rename exposes the new record, even for a new category", async (t) => {
   const dir = await exported(t, current);
   const snapshot = () => Promise.all([read(dir), read(dir, people)]);
   const saved = await snapshot();
-  const rename = fs.rename;
   t.mock.method(fs, "rename", async (from, to) => {
-    if (to.endsWith(manifestName)) throw new Error("rename failed");
-    return rename(from, to);
+    assert.ok(to.endsWith(manifestName));
+    assert.deepEqual(await snapshot(), saved);
+    const rows = success(run(["list", dir, ...current]));
+    assert.equal(rows.trim().split(/\r?\n/).length, 2);
+    throw new Error("rename failed");
   });
   for (const data of [stakeholder, { ...acceptance, object_type: tx }]) {
     const edit = addRecord(dir, schemas, data.object_type, () => data);
