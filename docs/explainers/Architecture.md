@@ -7,7 +7,7 @@ challenging to model in a structured format_
 
 ## Event-Driven Architecture
 
-OCF is powered by an **event-driven architecture**. All securities—Stocks, Plan Securities,
+OCF is powered by an **event-driven architecture**. All securities—Stocks, Equity Compensation,
 Warrants, and Convertibles—have object-specific transaction events that are added to an event
 "stack" to represent the complete lifecycle history of that security. Each transaction event
 describes the relevant data needed to capture key events such as issuances, transfers, conversions,
@@ -84,11 +84,10 @@ available in our repo in the `/schema` folder.
 OCF objects are grouped and stored in file types defined in our
 [file schemas folder](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/files).
 
-_There are currently 10 file types that make up a complete cap table_:
+OCF defines 10 core file types.
 
 1. [A Manifest File](../schema_markdown/schema/files/OCFManifestFile.md) - The manifest holds basic
-   issuer information and references to the instances of the other 7 file types needed to represent
-   a company's capitalization history.
+   issuer information and references files of up to nine other types.
 2. [Stakeholders File(s)](../schema_markdown/schema/files/StakeholdersFile.md) - One or more files
    listing all stakeholders of the Company. Stakeholder types are enumerated in our standard, and we
    welcome comments on how to categorize stakeholders.
@@ -113,8 +112,8 @@ _There are currently 10 file types that make up a complete cap table_:
 
 ### OCF Container Format
 
-**We recommend combining all of these files into a single compressed archive with a `*.ocf.zip`
-extension:**
+We recommend combining the files into a single `*.ocf.zip` archive. Place `Manifest.ocf.json` at the
+archive root and make each file path in the manifest relative to that root.
 
 ![](../images/OCF%20Container.png)
 
@@ -124,7 +123,9 @@ This approach provides:
 -   **Integrity**: The manifest's MD5 checksums ensure file integrity
 -   **Compression**: Reduces storage and transfer size
 
-We are working on sample tooling to interact with compressed `*.ocf.zip` files.
+The
+[OCF CLI](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli)
+can create, read and validate these archives.
 
 ### Alternative Delivery Methods
 

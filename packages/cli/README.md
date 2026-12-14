@@ -42,27 +42,42 @@ only.
 ```sh
 ocf init ./cap-table --issuer issuer.json --as-of 2024-12-31
 ocf add ./cap-table STAKEHOLDER --in person.json
-ocf add ./cap-table TX_WARRANT_ISSUANCE
 ocf list ./cap-table --type STAKEHOLDER
-ocf validate ./cap-table
 ```
 
-`init` writes the smallest valid package: a manifest with the issuer, the as-of date and an empty
-list for each required file. Without `--issuer`, it asks for the issuer's fields.
+`init` accepts a new or empty directory or a new ZIP. `add` takes one record from `--in FILE` or
+`--in -` (stdin). Omit `--issuer` or `--in` for prompts. Leave a prompted `id` blank for a UUID.
 
-`add` checks the package, then adds one record from `--in FILE`, `--in -` (stdin), or answers to
-questions: each field the type's schema requires, then any optional field you name. Where the schema
-allows several shapes, such as a conversion trigger, right or mechanism, it lists them to choose
-from. A blank `id` gets a new UUID. The record goes at the end of the last file the manifest lists
-for its type, or into a new file. `add` rewrites that file as JSON indented by two spaces and
-updates its checksum and the manifest's `generated_at`. It refuses an invalid record or package and
-leaves the package as it was. It does not check that the IDs a record names exist.
+In a directory, each `add` writes one record to a uniquely named file and appends its path and MD5
+to the category's file list. It leaves previous files untouched. An atomic rename of
+`Manifest.ocf.json` makes the record visible. In a ZIP, `add` extends the last file for the category
+or creates one, updates matching checksums and replaces the archive after validation. Both update
+`generated_at` and print the saved JSON record even on cleanup warnings. `list` prints tab-separated
+type, ID and file with JSON string escaping for the issuer and core records.
 
-`list` checks the package, then prints the issuer and each record, one a line: object type, ID and
-file, separated by tabs. `--type` lists one type.
+Use one writer in a trusted directory. After an interrupted `add`, run `validate` and check `list`
+before retrying a missing record. Once the writer has stopped, move any abandoned `.ocf-…` staging
+directory aside. A file left unlisted by an interrupted directory add can stay in place during a
+retry. Check the manifest before removing it. Atomic publication assumes a filesystem with atomic
+rename and does not guarantee durability after power loss.
 
-These commands and `validate` also take a `.zip` with `Manifest.ocf.json` at the root of the
-archive. An entry with an absolute path, a `..` segment or a backslash in its name is refused.
+The CLI reserves the filename `Manifest.ocf.json` for one package root. Data subfolders are allowed.
+Nested packages are unsupported. ZIP paths must be unique and relative, without backslashes or
+empty, `.` or `..` segments. The archive and unpacked data each have a 512 MiB limit. For JSON or
+JSONL named `*.zip`, use `validate --format json` or `validate --format jsonl`.
+
+## Update checksums
+
+```sh
+ocf checksums ./export
+ocf validate ./export
+```
+
+After editing a listed file, run `ocf checksums` on the directory. It updates only the `md5` values
+in the manifest's `*_files` lists, including `profile_files` and `vendor_extension_files`, and
+prints each changed filepath. It preserves formatting and refuses to write through a manifest
+symlink. If an entry names the manifest itself, a missing file, a directory or a path outside the
+package, nothing is written. Run `ocf validate` afterward to check the schemas.
 
 ## Extensions
 
@@ -85,7 +100,7 @@ symbolic link under either directory is an error. Schemas without the extension 
 bundled 1.2.0 schemas, do not reserve those directories. The directory validation API accepts
 `{ includeExtensions: true }` as the third argument to `verifyDirectory`. Packages that declare no
 extensions never read the registry. The flag and the registry options apply only to validating a
-directory; with a single file, stdin, or another command they are an error.
+directory or ZIP. They are an error with a single JSON file, stdin or another command.
 
 ```sh
 ocf validate ./export --schema-dir ./schema --include-extensions --registry-dir ../OCF-Extensions-DRAFT

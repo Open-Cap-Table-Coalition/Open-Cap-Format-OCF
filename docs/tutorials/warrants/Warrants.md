@@ -1,59 +1,65 @@
 # Issuing and Exercising Warrants
 
-A warrant is the right to buy stock later, on terms fixed when the warrant is issued. In this
-walkthrough, Aperture Science, Inc., the company from the earlier tutorials, issues two warrants:
-one for a fixed number of shares of its Common Stock, and one for preferred stock in a financing
-that has not happened yet. Then the holder of the first one exercises it.
-
-We'll build on the cap table from the [options tutorial](../options/Options.md), adding each record
-with the OCF command line tool, which checks it against its schema as it goes.
-
-## Before you start
-
-From the root of this repository, build the command line tool and point `ocf` at it and at this
-checkout's schemas, then copy the options tutorial's package to work on:
-
-```sh
-(cd packages/cli && npm ci && npm run build)
-alias ocf="node \"$PWD/packages/cli/cli.mjs\" --schema-dir \"$PWD/schema\""
-cp -r docs/tutorials/options/samples ./aperture
-ocf list ./aperture
-```
-
-`ocf list` prints the issuer and each record in the package: its object type, its `id` and the file
-that holds it.
+A warrant gives its holder the right to buy stock later. We'll extend the
+[options tutorial](../options/Options.md) by issuing two warrants for Aperture Science, Inc.
+Ridgeline Capital exercises W-1 for Common Stock. Harbor Street Partners holds W-2 until a future
+financing sets the price of the preferred stock.
 
 ## How OCF describes what a warrant can become
 
-OCF describes what a warrant, a convertible or a class of stock can turn into with three nested
-parts (see [Conversions](../../explainers/Architecture.md#conversions)):
+Each entry in a warrant's `exercise_triggers` contains a `conversion_right`, which in turn contains
+a `conversion_mechanism`. These [three parts](../../explainers/Architecture.md#conversions) answer
+different questions.
 
-1. A **trigger** says _when_. A warrant lists its triggers in `exercise_triggers`. Each one has a
-   `trigger_id` and a [`type`](../../schema_markdown/schema/enums/ConversionTriggerType.md): the
-   warrant is exercised automatically or at the holder's election, on a date, within a range of
-   dates, at will or when a condition is met.
-2. Each trigger holds a **conversion right**, which says _what_ the warrant becomes. A warrant uses
-   a
-   [`WARRANT_CONVERSION_RIGHT`](../../schema_markdown/schema/types/conversion_rights/WarrantConversionRight.md).
-   It names an existing stock class in `converts_to_stock_class_id`, or sets
-   `converts_to_future_round` to `true` for stock of a round that has not happened yet.
-3. Each right holds a **conversion mechanism**, which says _how many_ shares. A warrant's right can
-   use a fixed number of shares (`FIXED_AMOUNT_CONVERSION`), a percentage of the company's
-   capitalization (`FIXED_PERCENT_OF_CAPITALIZATION_CONVERSION`), a valuation
-   (`VALUATION_BASED_CONVERSION`), the price per share of a future round (`PPS_BASED_CONVERSION`),
-   or terms written out in words (`CUSTOM_CONVERSION`).
+| Part                                               | W-1                                 | W-2                                                    |
+| -------------------------------------------------- | ----------------------------------- | ------------------------------------------------------ |
+| [Trigger][trigger] — When can the holder exercise? | March 1, 2024 through March 1, 2034 | After a qualifying financing and before expiry         |
+| [Right][right] — What does the holder receive?     | Common Stock                        | The round's preferred stock                            |
+| Mechanism — How many shares?                       | [A fixed 50,000 shares][fixed]      | [$250,000 divided by the round's price per share][pps] |
 
-A warrant can have several triggers, each with its own right and mechanism, for example a right to
-exercise at will and an automatic exercise just before an acquisition.
+[trigger]: ../../schema_markdown/schema/enums/ConversionTriggerType.md
+[right]: ../../schema_markdown/schema/types/conversion_rights/WarrantConversionRight.md
+[fixed]: ../../schema_markdown/schema/types/conversion_mechanisms/FixedAmountConversionMechanism.md
+[pps]:
+    ../../schema_markdown/schema/types/conversion_mechanisms/SharePriceBasedConversionMechanism.md
+
+A warrant can have several triggers. Give each a distinct `trigger_id` so the exercise can identify
+which terms applied.
+
+## Prepare the package
+
+Run the commands in one shell from the repository root with Node.js 22 or later, npm and `zip`. The
+CLI build reads its bundled schemas from the `v1.2.0` Git tag. Use `--schema-dir ./schema` to select
+the checkout's current OCF version, which matches the options
+[manifest](../options/samples/Manifest.ocf.json).
+
+```sh
+(cd packages/cli && npm ci && npm run build)
+ocf() { node packages/cli/cli.mjs --schema-dir ./schema "$@"; }
+```
+
+Start with a fresh copy of the options package. Set `as_of` to June 3, 2024, the date of the
+exercise, because `ocf add` leaves the snapshot date unchanged. The `-j` flag puts
+`Manifest.ocf.json` and the files it lists at the ZIP root.
+
+```sh
+options=docs/tutorials/options/samples
+work=$(mktemp -d)
+cp "$options"/*.ocf.json "$work/"
+sed 's/"as_of": "[^"]*"/"as_of": "2024-06-03"/' "$options/Manifest.ocf.json" > "$work/Manifest.ocf.json"
+zip -jX - "$work"/*.ocf.json > warrants.ocf.zip
+ocf list warrants.ocf.zip
+```
 
 ## Add the holders
 
-Each warrant goes to a [Stakeholder](../../schema_markdown/schema/objects/Stakeholder.md). `ocf add`
-reads the record from `--in`, here stdin, adds the `object_type`, checks the record and puts it in
-`Stakeholders.ocf.json`:
+Run each command once. `ocf add` reads a
+[stakeholder](../../schema_markdown/schema/objects/Stakeholder.md) from standard input (`--in -`),
+supplies `object_type` and validates the record. In this ZIP, it appends the record to
+`Stakeholders.ocf.json` and updates the checksum in the manifest.
 
 ```sh
-ocf add ./aperture STAKEHOLDER --in - <<'EOF'
+ocf add warrants.ocf.zip STAKEHOLDER --in - <<'EOF'
 {
   "id": "ridgeline-capital",
   "name": { "legal_name": "Ridgeline Capital, LLC" },
@@ -62,16 +68,24 @@ ocf add ./aperture STAKEHOLDER --in - <<'EOF'
 EOF
 ```
 
-Add Harbor Street Partners LP, with the `id` `harbor-street`, the same way.
+```sh
+ocf add warrants.ocf.zip STAKEHOLDER --in - <<'EOF'
+{
+  "id": "harbor-street",
+  "name": { "legal_name": "Harbor Street Partners LP" },
+  "stakeholder_type": "INSTITUTION"
+}
+EOF
+```
 
-## Issue a warrant for common stock
+## Issue W-1 for common stock
 
-Ridgeline Capital pays $500 for a warrant to buy 50,000 shares of Common Stock at $0.10 a share, at
-any time in the next ten years. That is a
-[`TX_WARRANT_ISSUANCE`](../../schema_markdown/schema/objects/transactions/issuance/WarrantIssuance.md):
+Ridgeline pays $500 for the warrant (`purchase_price`). It will pay another $0.10 per share
+(`exercise_price`) if it exercises. Record both in a
+[`TX_WARRANT_ISSUANCE`](../../schema_markdown/schema/objects/transactions/issuance/WarrantIssuance.md).
 
 ```sh
-ocf add ./aperture TX_WARRANT_ISSUANCE --in - <<'EOF'
+ocf add warrants.ocf.zip TX_WARRANT_ISSUANCE --in - <<'EOF'
 {
   "id": "issue-warrant-w1",
   "security_id": "warrant-w1",
@@ -90,8 +104,6 @@ ocf add ./aperture TX_WARRANT_ISSUANCE --in - <<'EOF'
   "exercise_triggers": [
     {
       "trigger_id": "w1-exercise-period",
-      "nickname": "Exercisable for ten years",
-      "trigger_description": "The holder may exercise this warrant at any time from its issue date until March 1, 2034.",
       "type": "ELECTIVE_IN_RANGE",
       "start_date": "2024-03-01",
       "end_date": "2034-03-01",
@@ -109,68 +121,30 @@ ocf add ./aperture TX_WARRANT_ISSUANCE --in - <<'EOF'
 EOF
 ```
 
-Reading the trigger from the outside in:
+[`ELECTIVE_IN_RANGE`](../../schema_markdown/schema/types/conversion_triggers/ElectiveConversionInDateRangeTrigger.md)
+lets Ridgeline choose any date in the range, including both endpoints. The right names the
+[Common Stock class](./samples/StockClasses.ocf.json) by ID. The instrument fixes the share count,
+so `quantity` and `converts_to_quantity` both say 50,000.
 
--   **When:** an
-    [`ELECTIVE_IN_RANGE`](../../schema_markdown/schema/types/conversion_triggers/ElectiveConversionInDateRangeTrigger.md)
-    trigger lets the holder choose to exercise between `start_date` and `end_date`, both included.
-    The exercise will name this trigger by its `trigger_id`.
--   **What:** the right converts into the stock class `e1d930f7-…`, Common Stock.
--   **How many:** a
-    [`FIXED_AMOUNT_CONVERSION`](../../schema_markdown/schema/types/conversion_mechanisms/FixedAmountConversionMechanism.md)
-    of 50,000 shares.
+Include `"type": "WARRANT_CONVERSION_RIGHT"`. Without it, the fixed amount fits both the warrant and
+convertible right schemas, so validation fails the `oneOf` check.
 
-Give the right its `type`, even though the schema does not require it. A right with a fixed amount
-mechanism and no `type` matches the schema of both the warrant right and the convertible right, and
-fails validation with `must match exactly one schema in oneOf`.
+To enter W-1 interactively, use `ocf add warrants.ocf.zip TX_WARRANT_ISSUANCE` in place of the
+command above. Choose `ELECTIVE_IN_RANGE`, `WARRANT_CONVERSION_RIGHT` and `FIXED_AMOUNT_CONVERSION`
+when prompted for the trigger, right and mechanism.
 
-The rest of the issuance describes the warrant itself. `purchase_price` is what Ridgeline paid for
-the warrant; `exercise_price` is what it will pay for each share. `quantity` is the number of shares
-the warrant can be exercised for, and `quantity_source` says it is fixed by the instrument.
+## Issue W-2 for preferred stock in a future round
 
-### Or answer questions
+Harbor Street pays $1,000 for the right to buy $250,000 of preferred stock at the next qualifying
+financing's price. The financing must raise at least $5 million. At $2 per share, for example,
+Harbor Street could buy 125,000 shares.
 
-Without `--in`, `ocf add` asks for each field the schema requires, then offers the optional ones.
-Where a field can take one of several shapes, it lists them, so you build the trigger, the right and
-the mechanism by choosing from what the schema allows. Here is part of that session for the same
-warrant:
-
-```text
-/exercise_triggers how many items? 1
-/exercise_triggers/0:
-  1) AUTOMATIC_ON_CONDITION
-  2) AUTOMATIC_ON_DATE
-  3) ELECTIVE_AT_WILL
-  4) ELECTIVE_IN_RANGE
-  5) ELECTIVE_ON_CONDITION
-  6) UNSPECIFIED
-Choose 1-6: 4
-/exercise_triggers/0/trigger_id: w1-exercise-period
-/exercise_triggers/0/conversion_right:
-  1) CONVERTIBLE_CONVERSION_RIGHT
-  2) WARRANT_CONVERSION_RIGHT
-  3) STOCK_CLASS_CONVERSION_RIGHT
-Choose 1-3: 2
-/exercise_triggers/0/conversion_right/conversion_mechanism:
-  1) CUSTOM_CONVERSION
-  2) FIXED_PERCENT_OF_CAPITALIZATION_CONVERSION
-  3) FIXED_AMOUNT_CONVERSION
-  4) VALUATION_BASED_CONVERSION
-  5) PPS_BASED_CONVERSION
-Choose 1-5: 3
-/exercise_triggers/0/conversion_right/conversion_mechanism/converts_to_quantity: 50000
-/exercise_triggers/0/conversion_right add an optional field (converts_to_future_round, converts_to_stock_class_id), or Enter to finish: converts_to_stock_class_id
-/exercise_triggers/0/conversion_right/converts_to_stock_class_id: e1d930f7-592d-4414-a3ab-a78fe4b932d1
-```
-
-## Issue a warrant for preferred stock in a future round
-
-Harbor Street Partners pays $1,000 for a warrant to buy $250,000 of the preferred stock Aperture
-sells in its next financing of at least $5,000,000, at the price the investors in that financing
-pay. Neither the stock class nor the number of shares exists yet:
+The round will determine both the exercise price and the share count. Omit the optional
+`exercise_price` and `quantity` fields at issuance. Record the formula in the mechanism's
+`description`.
 
 ```sh
-ocf add ./aperture TX_WARRANT_ISSUANCE --in - <<'EOF'
+ocf add warrants.ocf.zip TX_WARRANT_ISSUANCE --in - <<'EOF'
 {
   "id": "issue-warrant-w2",
   "security_id": "warrant-w2",
@@ -186,15 +160,13 @@ ocf add ./aperture TX_WARRANT_ISSUANCE --in - <<'EOF'
   "exercise_triggers": [
     {
       "trigger_id": "w2-next-financing",
-      "nickname": "Exercisable at the next preferred financing",
-      "trigger_description": "Once the Company closes a Qualified Financing, the holder may buy $250,000 of the preferred stock sold in it, at the price the investors pay.",
       "type": "ELECTIVE_ON_CONDITION",
       "trigger_condition": "The closing of the Company's next sale of its preferred stock with gross proceeds of at least $5,000,000 (a \"Qualified Financing\").",
       "conversion_right": {
         "type": "WARRANT_CONVERSION_RIGHT",
         "conversion_mechanism": {
           "type": "PPS_BASED_CONVERSION",
-          "description": "The holder may purchase the number of shares of the preferred stock sold in the Qualified Financing equal to $250,000 divided by the price per share paid by investors in the Qualified Financing.",
+          "description": "Divide $250,000 by the price per preferred share paid by investors in the Qualified Financing.",
           "discount": false
         },
         "converts_to_future_round": true
@@ -205,33 +177,21 @@ ocf add ./aperture TX_WARRANT_ISSUANCE --in - <<'EOF'
 EOF
 ```
 
-This time:
+[`ELECTIVE_ON_CONDITION`](../../schema_markdown/schema/types/conversion_triggers/ElectiveConversionOnConditionTrigger.md)
+lets Harbor Street decide whether to exercise once the condition is met. Set
+`converts_to_future_round` to `true` and omit `converts_to_stock_class_id` because the new class has
+no ID yet. With `discount` set to `false`, Harbor Street pays the investors' price.
 
--   **When:** an
-    [`ELECTIVE_ON_CONDITION`](../../schema_markdown/schema/types/conversion_triggers/ElectiveConversionOnConditionTrigger.md)
-    trigger. `trigger_condition` holds the condition, ideally in the instrument's own words.
--   **What:** `converts_to_future_round` is `true`, and there is no `converts_to_stock_class_id`,
-    because the stock class will be created in the financing.
--   **How many:** a
-    [`PPS_BASED_CONVERSION`](../../schema_markdown/schema/types/conversion_mechanisms/SharePriceBasedConversionMechanism.md):
-    the number of shares depends on the price per share of that financing. `discount` is `false`
-    because the holder pays the same price as the investors. A warrant priced at a discount would
-    set `discount` to `true` and give either `discount_percentage` or `discount_amount`.
+## Exercise W-1 in full
 
-The issuance has no `quantity` and no `exercise_price`: both are optional, so a warrant whose number
-of shares and price are set by a later financing leaves them out.
-
-A warrant for a fixed number of shares of the existing Preferred Shares class would look like the
-first warrant, with that class's `id` in `converts_to_stock_class_id`.
-
-## Exercise the common warrant
-
-On June 3, 2024, Ridgeline Capital pays the $5,000 exercise price and exercises all of W-1. As with
-the option exercise in the options tutorial, this takes two records. First, the 50,000 shares of
-Common Stock that Ridgeline receives, under a new `security_id`:
+On June 3, 2024, Ridgeline pays $5,000 for 50,000 shares at $0.10 each. Record the exercise in two
+transactions. First,
+[issue the stock](../../schema_markdown/schema/objects/transactions/issuance/StockIssuance.md) under
+a new `security_id`. As in the options tutorial, this example uses the per-share price for
+`cost_basis` and assumes no adjustments.
 
 ```sh
-ocf add ./aperture TX_STOCK_ISSUANCE --in - <<'EOF'
+ocf add warrants.ocf.zip TX_STOCK_ISSUANCE --in - <<'EOF'
 {
   "id": "issue-common-on-exercise-w1",
   "security_id": "common-c2",
@@ -243,18 +203,21 @@ ocf add ./aperture TX_STOCK_ISSUANCE --in - <<'EOF'
   ],
   "stock_class_id": "e1d930f7-592d-4414-a3ab-a78fe4b932d1",
   "share_price": { "amount": "0.10", "currency": "USD" },
+  "cost_basis": { "amount": "0.10", "currency": "USD" },
   "quantity": "50000",
   "stock_legend_ids": ["650a3a80-868a-411b-b3c0-03ea6a1773ea"]
 }
 EOF
 ```
 
-Then the
-[`TX_WARRANT_EXERCISE`](../../schema_markdown/schema/objects/transactions/exercise/WarrantExercise.md),
-which links the warrant to that stock:
+Then record the
+[`TX_WARRANT_EXERCISE`](../../schema_markdown/schema/objects/transactions/exercise/WarrantExercise.md).
+Use W-1's `security_id` and `trigger_id`. In `resulting_security_ids`, list the new stock's
+`security_id` (`common-c2`). The issuance transaction has its own `id`
+(`issue-common-on-exercise-w1`).
 
 ```sh
-ocf add ./aperture TX_WARRANT_EXERCISE --in - <<'EOF'
+ocf add warrants.ocf.zip TX_WARRANT_EXERCISE --in - <<'EOF'
 {
   "id": "exercise-w1",
   "security_id": "warrant-w1",
@@ -266,30 +229,20 @@ ocf add ./aperture TX_WARRANT_EXERCISE --in - <<'EOF'
 EOF
 ```
 
--   `security_id` is the warrant's: the security being exercised.
--   `trigger_id` is the trigger the holder exercised under, from the warrant's `exercise_triggers`.
--   `resulting_security_ids` lists the `security_id` of the stock issued for it.
+This [terminal transaction](../../explainers/TraversingTransactions.md) ends W-1. A warrant exercise
+has no `quantity` or `balance_security_id` field. W-2 remains outstanding.
 
-An exercise is a [terminal transaction](../../explainers/TraversingTransactions.md): after it,
-`warrant-w1` is no longer outstanding. A warrant exercise has no `quantity` and no
-`balance_security_id`, so this tutorial exercises the whole warrant.
-
-## Validate and bundle
-
-`ocf add` leaves the manifest's `as_of` date alone. Set it to the date of the last transaction,
-`"as_of": "2024-06-03"`, in `./aperture/Manifest.ocf.json`, then check the package:
+## Check the result
 
 ```sh
-ocf validate ./aperture
-ocf list ./aperture --type TX_WARRANT_ISSUANCE
+ocf validate warrants.ocf.zip
+ocf list warrants.ocf.zip --type TX_WARRANT_ISSUANCE
 ```
 
-`ocf validate` checks each record against its schema and each file against the checksum the manifest
-lists for it, which `ocf add` kept up to date. It does not check that the IDs a record names exist,
-or that the transactions are possible:
-[OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools) checks rules like that.
+Validation checks the schemas and file checksums. For cross-record rules, see
+[OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools). The list shows both issuance
+records, `issue-warrant-w1` and `issue-warrant-w2`, even though Ridgeline exercised W-1.
 
-The finished package is in this tutorial's
-[samples folder](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/docs/tutorials/warrants/samples),
-and zipped in [warrants_aperture_science_inc.ocf.zip](./warrants_aperture_science_inc.ocf.zip).
-`ocf validate` and `ocf list` read the zip as they read the folder.
+Compare your records with the [sample transactions](./samples/Transactions.ocf.json) or download the
+[completed package](./warrants_aperture_science_inc.ocf.zip). Your `generated_at` timestamp will
+differ, and differences in JSON formatting can change file checksums.

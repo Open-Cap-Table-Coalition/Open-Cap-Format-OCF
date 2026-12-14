@@ -1,50 +1,60 @@
-# Issuing and Converting Convertibles
+# Issuing and converting a SAFE
 
-A convertible, such as a SAFE or a convertible note, is an investment made now that becomes stock
-later, usually in the company's next priced financing. In this walkthrough Aperture Science, Inc.
-sells a SAFE that can convert into preferred stock or into Common Stock, depending on what happens
-first. Then a Series A financing closes, and the SAFE converts into Series A Preferred Stock.
+On July 1, 2024, Lakeshore Ventures invests $250,000 in Aperture Science, Inc. In return, it
+receives a simple agreement for future equity (SAFE). We'll add the investor and the SAFE to the
+[warrants tutorial](../warrants/Warrants.md) package, then convert the SAFE into Series A Preferred
+Stock when the financing closes.
 
-We'll build on the cap table from the [warrants tutorial](../warrants/Warrants.md), adding each
-record with the OCF command line tool.
+## What can the SAFE become?
 
-## Before you start
+Each entry in `conversion_triggers` describes one way the SAFE can convert. The
+[trigger](../../schema_markdown/schema/types/conversion_triggers/AutomaticConversionOnConditionTrigger.md)
+says when conversion happens. Its
+[conversion right](../../schema_markdown/schema/types/conversion_rights/ConvertibleConversionRight.md)
+identifies the stock. The right's
+[mechanism](../../schema_markdown/schema/types/conversion_mechanisms/SAFEConversionMechanism.md)
+gives the terms for calculating how many shares Lakeshore receives.
 
-From the root of this repository, build the command line tool and point `ocf` at it and at this
-checkout's schemas, then copy the warrants tutorial's package to work on:
+-   **Equity financing first.** The SAFE automatically converts into the preferred stock sold in the
+    round. Set `converts_to_future_round` to `true` because the class doesn't have an ID yet.
+-   **Change of control or IPO first.** Lakeshore receives the greater of $250,000 in cash and the
+    value of the Common Stock it would receive by converting at the valuation cap. This SAFE pays
+    cash on a tie. Only a higher stock value triggers conversion. The right names the
+    [existing Common Stock class](./samples/StockClasses.ocf.json) in `converts_to_stock_class_id`.
+
+If those shares are worth $300,000, Lakeshore receives the shares. If they're worth $200,000,
+Lakeshore receives $250,000 in cash. A cash payout does not trigger a stock conversion.
+
+## Prepare the package
+
+Run the commands in one shell from the repository root with Node.js 22 or later, npm and `zip`. The
+CLI build reads the `v1.2.0` Git tag for its bundled schemas. Use `--schema-dir ./schema` to match
+the current OCF version in the [warrants manifest](../warrants/samples/Manifest.ocf.json).
 
 ```sh
 (cd packages/cli && npm ci && npm run build)
-alias ocf="node \"$PWD/packages/cli/cli.mjs\" --schema-dir \"$PWD/schema\""
-cp -r docs/tutorials/warrants/samples ./aperture
+ocf() { node packages/cli/cli.mjs --schema-dir ./schema "$@"; }
 ```
 
-## How OCF describes a conversion
+Copy the warrants package and set `as_of` to February 3, 2025, the conversion date. The `-j` flag
+puts `Manifest.ocf.json` and its listed files at the ZIP root. Each `ocf add` below updates the ZIP
+and its checksums while leaving `as_of` unchanged.
 
-A convertible says what it can become in the same three nested parts as a warrant (see
-[the warrants tutorial](../warrants/Warrants.md#how-ocf-describes-what-a-warrant-can-become)):
-
-1. A **trigger** says _when_ it converts. A convertible lists at least one in `conversion_triggers`,
-   each with a `trigger_id` and a
-   [`type`](../../schema_markdown/schema/enums/ConversionTriggerType.md).
-2. Each trigger holds a **conversion right**, which says _what_ it converts into. A convertible uses
-   a
-   [`CONVERTIBLE_CONVERSION_RIGHT`](../../schema_markdown/schema/types/conversion_rights/ConvertibleConversionRight.md),
-   which names an existing stock class in `converts_to_stock_class_id` or sets
-   `converts_to_future_round` to `true`.
-3. Each right holds a **conversion mechanism**, which says _how much_ stock. A convertible's right
-   can use the terms of a SAFE (`SAFE_CONVERSION`) or of a convertible note
-   (`CONVERTIBLE_NOTE_CONVERSION`), a percentage of the company's capitalization
-   (`FIXED_PERCENT_OF_CAPITALIZATION_CONVERSION`), a fixed number of shares
-   (`FIXED_AMOUNT_CONVERSION`), or terms written out in words (`CUSTOM_CONVERSION`).
-
-As with a warrant, give each right its `type`: without it, a right with a fixed amount, fixed
-percentage or custom mechanism matches more than one right schema and fails validation.
+```sh
+warrants=docs/tutorials/warrants/samples
+work=$(mktemp -d)
+cp "$warrants"/*.ocf.json "$work/"
+sed 's/"as_of": "[^"]*"/"as_of": "2025-02-03"/' "$warrants/Manifest.ocf.json" > "$work/Manifest.ocf.json"
+zip -jX - "$work"/*.ocf.json > convertibles.ocf.zip
+```
 
 ## Add the investor
 
+Use the investor's `id` as the SAFE's `stakeholder_id`. The CLI reads one record from standard input
+(`--in -`) and supplies its `object_type`.
+
 ```sh
-ocf add ./aperture STAKEHOLDER --in - <<'EOF'
+ocf add convertibles.ocf.zip STAKEHOLDER --in - <<'EOF'
 {
   "id": "lakeshore-ventures",
   "name": { "legal_name": "Lakeshore Ventures Fund I, LP" },
@@ -53,15 +63,15 @@ ocf add ./aperture STAKEHOLDER --in - <<'EOF'
 EOF
 ```
 
-## Issue a SAFE
+## Issue the SAFE
 
-Lakeshore Ventures invests $250,000 in a post-money SAFE with a $10,000,000 valuation cap and no
-discount. That is a
-[`TX_CONVERTIBLE_ISSUANCE`](../../schema_markdown/schema/objects/transactions/issuance/ConvertibleIssuance.md)
-with two triggers:
+Record a
+[`TX_CONVERTIBLE_ISSUANCE`](../../schema_markdown/schema/objects/transactions/issuance/ConvertibleIssuance.md).
+For convertibles, `seniority` of 1 means highest priority. Both triggers use a post-money valuation
+cap of $10 million, with no discount or most favored nation clause (`conversion_mfn` is required).
 
 ```sh
-ocf add ./aperture TX_CONVERTIBLE_ISSUANCE --in - <<'EOF'
+ocf add convertibles.ocf.zip TX_CONVERTIBLE_ISSUANCE --in - <<'EOF'
 {
   "id": "issue-safe-1",
   "security_id": "safe-1",
@@ -78,10 +88,8 @@ ocf add ./aperture TX_CONVERTIBLE_ISSUANCE --in - <<'EOF'
   "conversion_triggers": [
     {
       "trigger_id": "safe-1-equity-financing",
-      "nickname": "Equity Financing",
-      "trigger_description": "The SAFE converts into the preferred stock sold in the Company's next Equity Financing.",
       "type": "AUTOMATIC_ON_CONDITION",
-      "trigger_condition": "The Company sells its preferred stock at a fixed valuation in a transaction whose main purpose is raising capital (an \"Equity Financing\").",
+      "trigger_condition": "The next sale of preferred stock at a fixed valuation to raise capital occurs before a change of control or initial public offering.",
       "conversion_right": {
         "type": "CONVERTIBLE_CONVERSION_RIGHT",
         "conversion_mechanism": {
@@ -95,10 +103,9 @@ ocf add ./aperture TX_CONVERTIBLE_ISSUANCE --in - <<'EOF'
     },
     {
       "trigger_id": "safe-1-liquidity-event",
-      "nickname": "Liquidity Event",
-      "trigger_description": "If the Company is acquired or goes public before an Equity Financing, the holder receives the greater of its purchase amount and the value of the Common Stock its purchase amount buys at the valuation cap.",
       "type": "AUTOMATIC_ON_CONDITION",
-      "trigger_condition": "A change of control of the Company, or its initial public offering, before an Equity Financing (a \"Liquidity Event\").",
+      "trigger_condition": "A change of control or initial public offering occurs before the next equity financing and the Common Stock issuable at the valuation cap is worth more than the purchase amount.",
+      "trigger_description": "The holder receives Common Stock if it is worth more than the purchase amount. Otherwise the holder receives the purchase amount in cash.",
       "conversion_right": {
         "type": "CONVERTIBLE_CONVERSION_RIGHT",
         "conversion_mechanism": {
@@ -116,43 +123,24 @@ ocf add ./aperture TX_CONVERTIBLE_ISSUANCE --in - <<'EOF'
 EOF
 ```
 
-The issuance itself says what kind of convertible this is (`convertible_type`), how much was
-invested (`investment_amount`) and where it ranks against Aperture's other convertibles
-(`seniority`, where 1 is the most senior). The SAFE's terms are in its two triggers, which convert
-it into different stock:
-
--   **Into preferred stock, in a financing.** The first trigger is
-    [`AUTOMATIC_ON_CONDITION`](../../schema_markdown/schema/types/conversion_triggers/AutomaticConversionOnConditionTrigger.md):
-    when the condition in `trigger_condition` is met, the SAFE converts without the holder doing
-    anything. Its right sets `converts_to_future_round`, because the preferred stock will be created
-    in the financing. Its
-    [`SAFE_CONVERSION`](../../schema_markdown/schema/types/conversion_mechanisms/SAFEConversionMechanism.md)
-    mechanism holds the terms that set the number of shares: the valuation cap, that the SAFE is
-    post-money (`conversion_timing`), and that it has no most favored nation clause
-    (`conversion_mfn`, which is required). A SAFE with a discount would add `conversion_discount`,
-    such as `"0.20"` for 20%.
--   **Into Common Stock, in a liquidity event.** The second trigger is also automatic, on a
-    different condition. Its right names the Common Stock class in `converts_to_stock_class_id`. Its
-    mechanism has the same cap, and `exit_multiple`, which the schema describes as being for
-    calculating cash proceeds in a liquidity event; here it is 1×, the purchase amount.
-
-Whichever condition is met first decides which right applies, and the conversion will name that
-trigger by its `trigger_id`.
+For `AUTOMATIC_ON_CONDITION`, put the full condition for receiving shares in `trigger_condition`.
+The liquidity trigger's `trigger_description` explains the cash alternative. This example uses an
+`exit_multiple` of 1/1 for a cash payment equal to the purchase amount.
 
 ## Close a Series A
 
-On February 3, 2025, Granite Peak Partners leads Aperture's Series A, buying 2,500,000 shares of a
-new class, Series A Preferred Stock, at $2.00 a share. First the investor and the class:
+On February 3, 2025, Granite Peak Partners buys 2,500,000 shares of Series A Preferred Stock at
+$2.00 a share, raising $5 million for Aperture. Add the investor and the new stock class.
 
 ```sh
-ocf add ./aperture STAKEHOLDER --in - <<'EOF'
+ocf add convertibles.ocf.zip STAKEHOLDER --in - <<'EOF'
 {
   "id": "granite-peak",
   "name": { "legal_name": "Granite Peak Partners II, LP" },
   "stakeholder_type": "INSTITUTION"
 }
 EOF
-ocf add ./aperture STOCK_CLASS --in - <<'EOF'
+ocf add convertibles.ocf.zip STOCK_CLASS --in - <<'EOF'
 {
   "id": "series-a-preferred",
   "name": "Series A Preferred Stock",
@@ -179,18 +167,18 @@ ocf add ./aperture STOCK_CLASS --in - <<'EOF'
 EOF
 ```
 
-The class's `conversion_rights` use the same parts as the SAFE's: a
+The class stores its
 [`STOCK_CLASS_CONVERSION_RIGHT`](../../schema_markdown/schema/types/conversion_rights/StockClassConversionRight.md)
-into Common Stock, with a
+directly in `conversion_rights`, without a trigger. Its
 [`RATIO_CONVERSION`](../../schema_markdown/schema/types/conversion_mechanisms/RatioConversionMechanism.md)
-of one share of common for each share of preferred. A stock class's right has no trigger. A stock
-class's `seniority` counts the other way from a convertible's: a class with a higher number is
-repaid first, so Series A, at 3, ranks above the Preferred Shares (2) and Common Stock (1).
+lets each Series A share convert into one share of Common Stock. For stock classes, higher
+`seniority` means higher repayment priority. Series A (3) ranks ahead of Preferred Shares (2) and
+Common Stock (1).
 
-Then the shares Granite Peak buys:
+Issue the shares to Granite Peak.
 
 ```sh
-ocf add ./aperture TX_STOCK_ISSUANCE --in - <<'EOF'
+ocf add convertibles.ocf.zip TX_STOCK_ISSUANCE --in - <<'EOF'
 {
   "id": "issue-series-a-pa1",
   "security_id": "series-a-pa1",
@@ -210,18 +198,17 @@ EOF
 
 ## Convert the SAFE
 
-The Series A is an Equity Financing, so the SAFE's first trigger is met and it converts
-automatically. Under a post-money SAFE, the conversion price is the valuation cap divided by the
-company's capitalization as the SAFE defines it. Say that comes to $1.00 a share. That is below the
-Series A price, so Lakeshore Ventures receives $250,000 ÷ $1.00 = 250,000 shares of Series A
-Preferred Stock.
+The Series A meets `safe-1-equity-financing`, so the SAFE converts automatically. For this example,
+assume the $10 million cap divided by the capitalization defined in the SAFE gives a price of $1.00
+per share. That's lower than the round's $2.00 price, so Lakeshore receives $250,000 ÷ $1.00 =
+250,000 shares.
 
-Converting takes two records, as exercising a warrant does. First the stock, under a new
-`security_id`. It names no `stock_plan_id`: stock from converting a convertible does not come from a
-plan.
+Record the conversion in two transactions. First, issue Lakeshore shares in the same Series A class
+as Granite Peak, using the SAFE's price and a new `security_id`. Omit `stock_plan_id` because the
+shares come from a SAFE conversion.
 
 ```sh
-ocf add ./aperture TX_STOCK_ISSUANCE --in - <<'EOF'
+ocf add convertibles.ocf.zip TX_STOCK_ISSUANCE --in - <<'EOF'
 {
   "id": "issue-series-a-pa2",
   "security_id": "series-a-pa2",
@@ -239,12 +226,14 @@ ocf add ./aperture TX_STOCK_ISSUANCE --in - <<'EOF'
 EOF
 ```
 
-Then the
-[`TX_CONVERTIBLE_CONVERSION`](../../schema_markdown/schema/objects/transactions/conversion/ConvertibleConversion.md),
-which links the SAFE to that stock:
+Then link the SAFE to the new shares with a
+[`TX_CONVERTIBLE_CONVERSION`](../../schema_markdown/schema/objects/transactions/conversion/ConvertibleConversion.md).
+Use the SAFE's `security_id` and the `trigger_id` that selects the financing terms. Explain why it
+converted in the required `reason_text`. In `resulting_security_ids`, use the new stock's
+`security_id` (`series-a-pa2`). The issuance transaction has its own `id` (`issue-series-a-pa2`).
 
 ```sh
-ocf add ./aperture TX_CONVERTIBLE_CONVERSION --in - <<'EOF'
+ocf add convertibles.ocf.zip TX_CONVERTIBLE_CONVERSION --in - <<'EOF'
 {
   "id": "convert-safe-1",
   "security_id": "safe-1",
@@ -256,37 +245,33 @@ ocf add ./aperture TX_CONVERTIBLE_CONVERSION --in - <<'EOF'
 EOF
 ```
 
--   `security_id` is the SAFE's: the security being converted.
--   `trigger_id` is the trigger that was met, so a reader knows which right and mechanism applied.
--   `reason_text`, which is required, says why it converted.
--   `resulting_security_ids` lists the `security_id` of the stock issued for it.
+This [terminal transaction](../../explainers/TraversingTransactions.md#terminal-transactions) ends
+`safe-1`. The entire SAFE converts, so omit `balance_security_id`. We record the 250,000 shares in
+the stock issuance's `quantity` and leave out the conversion's optional `quantity_converted`.
 
-A conversion is a [terminal transaction](../../explainers/TraversingTransactions.md): after it,
-`safe-1` is no longer outstanding.
+## What happens to W-2?
 
-The Series A is also the Qualified Financing that Harbor Street's warrant W-2, from the warrants
-tutorial, was waiting for. W-2 lets Harbor Street buy $250,000 of Series A Preferred Stock at the
-investors' price, $2.00: 125,000 shares. If Harbor Street exercises it, record it as the warrants
-tutorial records W-1's exercise, with new IDs: a `TX_STOCK_ISSUANCE` of 125,000 shares of
-`series-a-preferred` to `harbor-street` at $2.00 a share, and a `TX_WARRANT_EXERCISE` of
-`warrant-w2` under its `w2-next-financing` trigger, whose `resulting_security_ids` names that stock.
-This tutorial leaves W-2 unexercised.
+Granite Peak's $5 million meets
+[W-2's financing threshold](../warrants/Warrants.md#issue-w-2-for-preferred-stock-in-a-future-round).
+Harbor Street can choose whether to exercise. We leave W-2 outstanding.
 
-## Validate and bundle
+To model an exercise at closing, date both transactions February 3, 2025 and give each a new `id`.
+In a `TX_STOCK_ISSUANCE`, issue 125,000 shares of `series-a-preferred` to `harbor-street` at $2.00
+each ($250,000 total) under a new `security_id`. List that ID in `resulting_security_ids` on the
+`TX_WARRANT_EXERCISE` for `warrant-w2` with `trigger_id` set to `w2-next-financing`.
 
-`ocf add` leaves the manifest's `as_of` date alone. Set it to the date of the last transaction,
-`"as_of": "2025-02-03"`, in `./aperture/Manifest.ocf.json`, then check the package:
+## Check the result
 
 ```sh
-ocf validate ./aperture
-ocf list ./aperture --type STOCK_CLASS
+ocf validate convertibles.ocf.zip
+ocf list convertibles.ocf.zip --type TX_CONVERTIBLE_ISSUANCE
+ocf list convertibles.ocf.zip --type TX_CONVERTIBLE_CONVERSION
 ```
 
-`ocf validate` checks each record against its schema and each file against the checksum the manifest
-lists for it. It does not check that the IDs a record names exist, or that the transactions are
-possible: [OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools) checks rules like that.
+Validation checks the schemas and file checksums. The lists should show `issue-safe-1` and
+`convert-safe-1` in `Transactions.ocf.json`. For cross-record rules, see
+[OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools).
 
-The finished package is in this tutorial's
-[samples folder](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/docs/tutorials/convertibles/samples),
-and zipped in
-[convertibles_aperture_science_inc.ocf.zip](./convertibles_aperture_science_inc.ocf.zip).
+Compare your records with the [sample transactions](./samples/Transactions.ocf.json) or download the
+[completed package](./convertibles_aperture_science_inc.ocf.zip). Your `generated_at` timestamp will
+differ, and JSON formatting can change file checksums.
