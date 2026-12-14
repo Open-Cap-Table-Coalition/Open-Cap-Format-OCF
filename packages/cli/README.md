@@ -56,10 +56,12 @@ allows several shapes, such as a conversion trigger, right or mechanism, it list
 from. A blank `id` gets a new UUID. The record goes at the end of the last file the manifest lists
 for its type, or into a new file. `add` rewrites that file as JSON indented by two spaces and
 updates its checksum and the manifest's `generated_at`. It refuses an invalid record or package and
-leaves the package as it was. It does not check that the IDs a record names exist.
+leaves the package as it was. It does not check that the IDs a record names exist. Run one `add` at
+a time on a package: it does not lock the package against another writer.
 
 `list` checks the package, then prints the issuer and each record, one a line: object type, ID and
-file, separated by tabs. `--type` lists one type.
+file, separated by tabs. Each is escaped as in a JSON string, so a tab in an ID is printed as `\t`.
+`--type` lists one type.
 
 These commands and `validate` also take a `.zip` with `Manifest.ocf.json` at the root of the
 archive. An entry with an absolute path, a `..` segment or a backslash in its name is refused.

@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import {
+  chmod,
   lstat,
   mkdir,
   mkdtemp,
@@ -7,6 +9,7 @@ import {
   realpath,
   rename,
   rm,
+  stat,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -64,31 +67,44 @@ async function unpack(zip, dir) {
   }
 }
 
-// Zips every file under dir, then replaces the zip in one rename.
-async function pack(dir, zip) {
-  const entries = {};
+// Writes contents to a new file of its own beside path, never one that
+// exists, with the permissions of the file at path if there is one.
+async function stage(path, contents) {
+  const staged = join(dirname(path), "." + basename(path) + "." + randomUUID());
+  const mode = (await stat(path).catch(() => undefined))?.mode;
+  await writeFile(staged, contents, { flag: "wx", mode: mode ?? 0o666 });
+  if (mode !== undefined) await chmod(staged, mode);
+  return staged;
+}
+
+// Zips every file under dir, then replaces the zip in one rename. A new zip
+// is created only where nothing exists yet.
+async function pack(dir, zip, create) {
+  const entries = new Map();
+  let size = 0;
   async function walk(prefix) {
     for (const entry of await readdir(join(dir, prefix), {
       withFileTypes: true,
     })) {
       const name = prefix + entry.name;
       if (entry.isDirectory()) await walk(name + "/");
-      else if (entry.isFile())
-        entries[name] = [await readFile(join(dir, name)), { mtime }];
-      else
+      else if (entry.isFile()) {
+        const bytes = await readFile(join(dir, name));
+        size += bytes.length;
+        entries.set(name, [bytes, { mtime }]);
+      } else
         throw new Error("Cannot zip " + JSON.stringify(name) + ": not a file");
     }
   }
   await walk("");
-  const sorted = Object.fromEntries(
-    Object.keys(entries)
-      .sort()
-      .map((name) => [name, entries[name]])
-  );
-  const staged = join(dirname(zip), "." + basename(zip) + "." + process.pid);
+  // A zip the CLI could not unpack again is not written.
+  if (size > limit) throw new Error(zip + " would unpack to over 512 MiB");
+  const sorted = [...entries].sort(([a], [b]) => (a < b ? -1 : 1));
+  const bytes = zipSync(Object.fromEntries(sorted), { level: 9 });
   await mkdir(dirname(zip), { recursive: true });
+  if (create) return writeFile(zip, bytes, { flag: "wx" });
+  const staged = await stage(zip, bytes);
   try {
-    await writeFile(staged, zipSync(sorted, { level: 9 }));
     await rename(staged, zip);
   } finally {
     await rm(staged, { force: true });
@@ -115,7 +131,7 @@ export async function withPackage(target, use, { save, create } = {}) {
     const root = create ? join(dir, "package") : dir;
     if (!create) await unpack(target, dir);
     const result = await use(root);
-    if (save) await pack(root, target);
+    if (save) await pack(root, target, create);
     return result;
   } catch (error) {
     error.message = named(error.message);
@@ -127,8 +143,9 @@ export async function withPackage(target, use, { save, create } = {}) {
   }
 }
 
-const oneLine = (text) =>
-  text.replace(/[\r\n]/g, (c) => (c === "\n" ? "\\n" : "\\r"));
+// A field as in a JSON string, without its quotes: a tab, a line break or a
+// backslash is escaped, so the tabs between fields are the only ones.
+const field = (text) => JSON.stringify(text).slice(1, -1);
 
 // Lists the issuer and every record of a valid package, one line each:
 // object type, id and the file that holds it.
@@ -144,7 +161,7 @@ export async function listRecords(dir, schemas, type) {
     }
   for (const [{ object_type, id }, file] of rows)
     if (type === undefined || object_type === type)
-      console.log([object_type, id, file].map(oneLine).join("\t"));
+      console.log([object_type, id, file].map(field).join("\t"));
   return warnings;
 }
 
@@ -180,23 +197,33 @@ export async function addRecord(dir, schemas, read) {
   const bytes = serialized(data);
   schemas.checkFile(fileType, data, entry.filepath);
   entry.md5 = md5(bytes);
-  // Any other entry that names the same file gets its new checksum too.
-  for (const { field } of categories(schemas).values())
-    for (const other of manifest[field] ?? [])
-      if (
-        other !== entry &&
-        file === (await containedFile(root, other.filepath))
-      )
-        other.md5 = entry.md5;
+  // Any other entry that names the same file gets its new checksum too,
+  // in an extension's file list as well.
+  for (const [name, list] of Object.entries(manifest))
+    if (name.endsWith("_files") && Array.isArray(list))
+      for (const other of list)
+        if (
+          other !== entry &&
+          file === (await containedFile(root, other.filepath))
+        )
+          other.md5 = entry.md5;
   manifest.generated_at = new Date().toISOString();
   schemas.checkFile(manifestType, manifest, manifestName);
-  // Each file is replaced in one rename: a reader sees the old or the new one.
-  for (const [path, contents] of [
-    [file, bytes],
-    [manifestPath, serialized(manifest)],
-  ]) {
-    await writeFile(path + ".ocf-add", contents);
-    await rename(path + ".ocf-add", path);
+  // Both files are written before either replaces the one it is for, each in
+  // one rename. If the manifest cannot be replaced, the data file is restored.
+  const original = await readFile(file).catch(() => undefined);
+  const staged = [];
+  try {
+    staged.push(await stage(file, bytes));
+    staged.push(await stage(manifestPath, serialized(manifest)));
+    await rename(staged[0], file);
+    await rename(staged[1], manifestPath).catch(async (error) => {
+      if (original) await writeFile(file, original);
+      else await rm(file);
+      throw error;
+    });
+  } finally {
+    for (const path of staged) await rm(path, { force: true });
   }
   // A zip is replaced only if the package it would hold validates.
   await verifyDirectory(root, schemas);
