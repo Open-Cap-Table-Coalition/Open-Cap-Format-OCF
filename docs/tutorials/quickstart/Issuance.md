@@ -2,8 +2,7 @@
 
 ## Overview
 
-This is a minimalist example of a cap table may be exported, if it contains a single stock plan,
-single stakeholder, and issued some shares to that stakeholder.
+In this example, Aperture Science, Inc. issues 5,000 preferred shares to Jim Jangles.
 
 While an issuance is an event, it references a few static objects: a stakeholder, a stock class, and
 a stock legend. It's important to remember that Objects and Events have different semantics - all
@@ -42,8 +41,9 @@ simple, minimal stock class for preferred shares. This object would go into the
 ```
 
 We're also going to need the
-[StockLegend](../../schema_markdown/schema/objects/StockLegendTemplate.md), which is likely defined
-once and referenced across most shares. This object would go into the `StockLegends.ocf.json` file.
+[StockLegendTemplate](../../schema_markdown/schema/objects/StockLegendTemplate.md), which is likely
+defined once and referenced across most shares. This object would go into the
+`StockLegends.ocf.json` file.
 
 ```json
 {
@@ -62,9 +62,9 @@ This ties together the stock we have defined with the stakeholder Jim Jangles, a
 5000 shares to him. The lack of vesting terms indicates these shares are fully vested upon issuance.
 This **event** would go into the `Transactions.ocf.json` file.
 
-Note the stakeholder_id is the UUID we gave Jim initially, the stock_class_id is the UUID we gave
-the stock class, and the stock_legend_ids is the UUID we gave the stock legend. However, the
-security_id is new - it identifies this event.
+`stakeholder_id`, `stock_class_id` and `stock_legend_ids` refer to the records above. The issuance
+has its own `id`. Later transactions, such as a transfer, refer to the shares by their
+`security_id`. In this example, both the price and the cost basis are $1.00 per share.
 
 ```json
 {
@@ -77,25 +77,22 @@ security_id is new - it identifies this event.
     "custom_id": "PS-1",
     "stock_class_id": "0c21a4fd-f758-4e8a-b0ec-3fab5a5dc452",
     "share_price": {
-      "amount": "1.00",
-      "currency": "USD"
+        "amount": "1.00",
+        "currency": "USD"
     },
     "quantity": "5000",
     "cost_basis": {
-      "amount": "1.00",
-      "currency": "USD"
+        "amount": "1.00",
+        "currency": "USD"
     },
-    "stock_legend_ids": ["650a3a80-868a-411b-b3c0-03ea6a1773ea" ]
-  },
+    "stock_legend_ids": ["650a3a80-868a-411b-b3c0-03ea6a1773ea"]
+}
 ```
 
 ## Finishing with a Manifest
 
-No OCF export is complete without a manifest describing the issuer (aka, the company). There's only
-a few critically required fields, though the more you fill out, the better.
-
-It will also need to include md5 hashes and references to the other files mentioned, as it's the
-"starting point" of the format.
+The [manifest](./samples/Manifest.ocf.json) declares the OCF version and snapshot date, lists the
+files with their MD5 checksums and embeds the following `issuer` object.
 
 ```json
 {
@@ -128,5 +125,6 @@ node packages/cli/cli.mjs validate ./docs/tutorials/quickstart/samples --schema-
 
 ## Bundle into final format
 
-From inside `docs/tutorials/quickstart/samples/`, zip the files at the root of the archive with
-`zip ~/aperture_science.ocf.zip *.ocf.json`.
+From inside `docs/tutorials/quickstart/samples/`, run `zip ~/aperture_science.ocf.zip *.ocf.json`.
+This places `Manifest.ocf.json` at the archive root, as in the
+[completed package](./issuance_aperture_science_inc.ocf.zip).

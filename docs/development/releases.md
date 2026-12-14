@@ -20,6 +20,10 @@ snapshot used by both types packages. The authoring CLI has its own version and 
    the tag's leading `v`. Regenerate the docs, run the schema and sample checks, and review the
    resulting commit. Verify that every manifest under `samples/` and `docs/tutorials/` declares the
    new `ocf_version` and that `npm run samples:update-checksums` leaves those manifests unchanged.
+   Rebuild each tutorial ZIP from its `samples/` directory. For example, from
+   `docs/tutorials/options` run
+   `zip -jX - samples/*.ocf.json > issuance_aperture_science_inc.ocf.zip`. Run `npm test` in
+   `packages/cli` to verify the archives against the sample files.
 2. Tag that **release commit** and push the individual tag. For example, with `tag` set to the new
    tag name and `release_commit` set to the reviewed SHA, run `git tag "$tag" "$release_commit"`
    followed by `git push origin "refs/tags/$tag"`. The two types workflows build from that tag. A
