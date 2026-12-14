@@ -263,9 +263,10 @@ That's it!
 
 The
 [OCF CLI](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli)
-checks the manifest, each listed file's MD5 checksum and each core file's schema. Add
-`--include-extensions` to check extension schemas. For cap table rules, see
-[OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools).
+checks the manifest, verifies each listed file's MD5 checksum and validates each listed core file
+against its schema. Add `--include-extensions` to check extension schemas and resolve
+`ObjectReference` values in extension files. For ID references in core files and other cap table
+rules, see [OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools).
 
 From the repository root, build the CLI, update the checksums after any edits, then validate the
 package against the checked-out schemas.

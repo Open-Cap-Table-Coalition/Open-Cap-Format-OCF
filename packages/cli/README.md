@@ -46,9 +46,9 @@ ocf validate ./export
 
 After editing a listed file, run `ocf checksums` on the directory. It updates only the `md5` values
 in the manifest's `*_files` lists, including `profile_files` and `vendor_extension_files`, and
-prints each changed filepath. The manifest keeps its formatting. If any entry names the manifest
-itself, a missing file, a directory or a path outside the package, the command writes nothing. Run
-`ocf validate` afterward to check the schemas.
+prints each changed filepath. It preserves formatting and refuses to write through a manifest
+symlink. If an entry names the manifest itself, a missing file, a directory or a path outside the
+package, nothing is written. Run `ocf validate` afterward to check the schemas.
 
 ## Extensions
 
