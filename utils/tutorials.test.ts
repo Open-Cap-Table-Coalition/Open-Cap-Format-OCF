@@ -22,20 +22,29 @@ it.each(["quickstart/Issuance.md", "options/Options.md"])(
   }
 );
 
-it("the warrants package adds the page's six records to the options package", async () => {
-  const dir = "docs/tutorials/warrants";
-  const text = await readFile(join(dir, "Warrants.md"), "utf8");
-  const commands =
-    /^ocf add warrants\.ocf\.zip (\w+) --in - <<'EOF'\r?\n([\s\S]*?)^EOF$/gm;
-  const added = [...text.matchAll(commands)].map(([, object_type, json]) => ({
-    ...JSON.parse(json),
-    object_type,
-  }));
-  expect(added).toHaveLength(6);
+it.each([
+  { page: "Warrants", base: "options", count: 6 },
+  { page: "Convertibles", base: "warrants", count: 2 },
+])(
+  "The $page tutorial adds $count records to the $base package",
+  async ({ page, base, count }) => {
+    const name = page.toLowerCase();
+    const dir = join("docs/tutorials", name);
+    const text = await readFile(join(dir, page + ".md"), "utf8");
+    const commands =
+      /^ocf add (\S+) (\w+) --in - <<'EOF'\r?\n([\s\S]*?)^EOF$/gm;
+    const added = [...text.matchAll(commands)].map(
+      ([, zip, object_type, json]) => {
+        expect(zip).toBe(name + ".ocf.zip");
+        return { ...JSON.parse(json), object_type };
+      }
+    );
+    expect(added).toHaveLength(count);
 
-  const options = await sampleRecords("docs/tutorials/options");
-  const warrants = await sampleRecords(dir);
-  const byId = (a: { id: string }, b: { id: string }) =>
-    a.id.localeCompare(b.id);
-  expect(warrants.sort(byId)).toEqual([...options, ...added].sort(byId));
-});
+    const original = await sampleRecords(join("docs/tutorials", base));
+    const records = await sampleRecords(dir);
+    const byId = (a: { id: string }, b: { id: string }) =>
+      a.id.localeCompare(b.id);
+    expect(records.sort(byId)).toEqual([...original, ...added].sort(byId));
+  }
+);
