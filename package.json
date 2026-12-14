@@ -12,6 +12,7 @@
     "schema:validate-ocf-file-schemas": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/validate.mjs validate-ocf-schema -v -t",
     "schema:validate-example-ocf-files": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/validate.mjs validate-ocf-directory -v -p ./samples -t",
     "schema:validate-all-objects-have-samples": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/validate.mjs validate-all-objects-have-samples -t",
+    "samples:update-checksums": "node ./utils/update-sample-checksums.mjs",
     "schema:compose": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/schema-utils/ComposeSchemas.ts",
     "schema:gen-types": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/schema-utils/GenerateTypes.ts",
     "build:ocf-types": "npm run schema:gen-types -- --out packages/ocf-types/index.d.ts",

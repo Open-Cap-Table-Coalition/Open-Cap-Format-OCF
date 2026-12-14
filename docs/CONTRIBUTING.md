@@ -67,7 +67,8 @@ our code base.
 1. Install [VSCode](https://code.visualstudio.com/) if you don't already use it, and the Prettier
    extension.
 
-2. Create a working branch and start making your changes!
+2. Create a working branch and start making your changes! If you edit samples, see
+   [sample checksums](explainers/DeveloperInfo.md#sample-checksums).
 
 3. When you're finished with the changes, create a pull request, also known as a PR.
 
