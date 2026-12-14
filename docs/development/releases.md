@@ -17,13 +17,13 @@ snapshot used by both types packages. The authoring CLI has its own version and 
 1. Choose the version using the [schema versioning rules](versioning.md). Prepare a release branch
    from the intended commit. Set the manifest's `ocf_version`, update sample manifests and copyright
    links, and generate the release URLs for schema IDs and references. The version in the URLs omits
-   the tag's leading `v`. The sample manifests include each tutorial's `samples/Manifest.ocf.json`.
-   No checksum covers a manifest, so edit its `ocf_version`, then replace the tutorial's zip with
-   one of the folder's files, for example
-   `zip -jX -FS options/issuance_aperture_science_inc.ocf.zip options/samples/*` from
-   `docs/tutorials`. `npm test` in `packages/cli` checks that each tutorial package validates and
-   matches its zip. Regenerate the docs, run the schema and sample checks, and review the resulting
-   commit. See the [schema release preparation checklist][schema-checklist].
+   the tag's leading `v`. Regenerate the docs, run the schema and sample checks, and review the
+   resulting commit. Verify that every manifest under `samples/` and `docs/tutorials/` declares the
+   new `ocf_version` and that `npm run samples:update-checksums` leaves those manifests unchanged.
+   Rebuild each tutorial ZIP from its `samples/` directory. For example, from
+   `docs/tutorials/options` run
+   `zip -jX - samples/*.ocf.json > issuance_aperture_science_inc.ocf.zip`. Run `npm test` in
+   `packages/cli` to verify the archives against the sample files.
 2. Tag that **release commit** and push the individual tag. For example, with `tag` set to the new
    tag name and `release_commit` set to the reviewed SHA, run `git tag "$tag" "$release_commit"`
    followed by `git push origin "refs/tags/$tag"`. The two types workflows build from that tag. A
@@ -146,6 +146,5 @@ clone's `gh-pages` branch and `v*` tags to the remote's. For the current tree al
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/release-cli.yml
 [docs-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/generate-and-publish-mkdocs.yml
-[schema-checklist]: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/issues/519
 [v1.2.1-notes]: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/releases/tag/v1.2.1
 [site]: https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/

@@ -4,6 +4,7 @@ on:
     paths:
       - "packages/cli/**"
       - "docs/tutorials/**"
+      - "samples/**"
       - "schema/**"
       - "utils/schema-utils/**"
       - ".github/workflows/check-cli.yml"

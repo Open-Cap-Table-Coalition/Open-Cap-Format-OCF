@@ -1,43 +1,48 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
 import { run } from "./support/cli.mjs";
 
-const at = (path) => fileURLToPath(new URL(path, import.meta.url));
-const schemaDir = at("../../../schema");
-const tutorials = at("../../../docs/tutorials");
+const root = join(import.meta.dirname, "../../..");
+const schema = ["--schema-dir", join(root, "schema")];
+const tutorials = join(root, "docs/tutorials");
 
-// Each tutorial that ships a package keeps it valid against the checked-out
-// schemas, checksums included, and its zip holds exactly the same files.
-for (const name of readdirSync(tutorials)) {
-  const samples = join(tutorials, name, "samples");
-  if (!existsSync(samples)) continue;
-  test(
-    "the " + name + " tutorial's package and zip validate and agree",
-    async () => {
-      const valid = run(["validate", samples, "--schema-dir", schemaDir]);
-      assert.equal(valid.status, 0, valid.stderr);
-      const zips = readdirSync(join(tutorials, name)).filter((file) =>
-        file.endsWith(".ocf.zip")
-      );
-      assert.equal(zips.length, 1, name + " has one .ocf.zip");
-      const zip = join(tutorials, name, zips[0]);
-      const zipped = run(["validate", zip, "--schema-dir", schemaDir]);
-      assert.equal(zipped.status, 0, zipped.stderr);
-      const entries = unzipSync(await readFile(zip));
-      const files = readdirSync(samples).sort();
-      assert.deepEqual(Object.keys(entries).sort(), files);
-      for (const file of files)
-        assert.ok(
-          Buffer.from(entries[file]).equals(
-            await readFile(join(samples, file))
-          ),
-          zips[0] + " " + file + " differs from samples/" + file
-        );
+for (const dir of readdirSync(tutorials, { withFileTypes: true })) {
+  if (!dir.isDirectory()) continue;
+  const path = join(tutorials, dir.name);
+  const files = readdirSync(path);
+  const zips = files.filter((file) => file.endsWith(".ocf.zip"));
+  if (!files.includes("samples") && !zips.length) continue;
+
+  test(`${dir.name} tutorial examples, package and ZIP agree`, () => {
+    assert.equal(zips.length, 1, "Expected one .ocf.zip");
+    const samples = join(path, "samples");
+    const zip = join(path, zips[0]);
+    for (const target of [samples, zip]) {
+      const { status, stderr } = run(["validate", target, ...schema]);
+      assert.equal(status, 0, stderr);
     }
-  );
+
+    const entries = unzipSync(readFileSync(zip));
+    assert.deepEqual(Object.keys(entries).sort(), readdirSync(samples).sort());
+    const records = Object.entries(entries).flatMap(([name, bytes]) => {
+      const source = readFileSync(join(samples, name));
+      assert.ok(source.equals(bytes), name + " differs from samples/" + name);
+      const { items, issuer } = JSON.parse(source);
+      return items ?? issuer;
+    });
+
+    for (const page of files.filter((file) => file.endsWith(".md"))) {
+      const text = readFileSync(join(path, page), "utf8");
+      for (const [, json] of text.matchAll(/^```json\r?\n([\s\S]*?)^```/gm)) {
+        const example = JSON.parse(json);
+        const record = records.find(
+          (r) => r.object_type === example.object_type && r.id === example.id
+        );
+        assert.deepEqual(example, record, page + " example " + example.id);
+      }
+    }
+  });
 }
