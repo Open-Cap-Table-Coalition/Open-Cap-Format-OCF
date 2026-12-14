@@ -469,10 +469,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#what-is-ocf" class="md-nav__link">
+  <a href="#highlights" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What is OCF?
+        Highlights
       
     </span>
   </a>
@@ -480,10 +480,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#create-and-validate-an-ocf-export" class="md-nav__link">
+  <a href="#the-data-model" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Create and validate an OCF export
+        The data model
       
     </span>
   </a>
@@ -491,10 +491,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#documentation" class="md-nav__link">
+  <a href="#quickstart" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Documentation
+        Quickstart
       
     </span>
   </a>
@@ -502,10 +502,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#ocf-schema" class="md-nav__link">
+  <a href="#use-ocf-in-your-code" class="md-nav__link">
     <span class="md-ellipsis">
       
-        OCF Schema
+        Use OCF in your code
       
     </span>
   </a>
@@ -513,10 +513,43 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#contributors-alphabetical" class="md-nav__link">
+  <a href="#learn-more" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Contributors (alphabetical)
+        Learn more
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#companion-projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Companion projects
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#get-involved" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Get involved
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#license" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        License
       
     </span>
   </a>
@@ -7802,77 +7835,201 @@
 
 <h1 id="open-cap-table-format-ocf">Open Cap Table Format (OCF)<a class="headerlink" href="#open-cap-table-format-ocf" title="Permanent link">#</a></h1>
 <p><img alt="" src="images/ocf_mark.png" /></p>
-<h2 id="what-is-ocf">What is OCF?<a class="headerlink" href="#what-is-ocf" title="Permanent link">#</a></h2>
-<p>OCF (or <strong>O</strong>pen <strong>C</strong>ap Table <strong>F</strong>ormat) is an open source data standard for company
-capitalization data developed by the <a href="https://opencaptablecoalition.com">Open Cap Table Coalition</a>
-to enable the easy and accurate exchange and use of company capitalization information through a
-standardized format.</p>
-<p>OCF is a JSON-based format, wherein individual objects required to describe a company cap table are
-stored in JSONs that match our OCF JSON Schemas. Our reference implementation suggests storing these
-JSONs in a specific set of files in a zip archive, but OCF-compatible data could be provided via API
-as well. Please see our documentation for more details on JSON Schema, OCF's schemas or how to use
-them.</p>
+<p><strong>An open data standard for company capitalization: who owns what, on what terms, and how it got
+that way.</strong> OCF is a set of JSON Schemas that lets cap table platforms, law firms and investors
+exchange cap tables without keying them in again.</p>
+<p><a href="https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/">Documentation</a> ·
+<a href="#quickstart">Quickstart</a> ·
+<a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema">Schemas</a> ·
+<a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/releases">Releases</a> ·
+<a href="https://www.opencaptablecoalition.com/">Coalition website</a> ·
+<a href="https://medium.com/@opencaptable">Blog</a></p>
+<p>OCF is developed in the open by the
+<a href="https://www.opencaptablecoalition.com/">Open Cap Table Coalition</a>, a non-profit trade organization
+of more than 35 law firms, equity management providers and other startup ecosystem members working
+to make cap table data interoperable, transparent and portable.</p>
+<h2 id="highlights">Highlights<a class="headerlink" href="#highlights" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>History, not just a snapshot.</strong> A security starts with an issuance. Transfers, exercises,
+    conversions and cancellations are added as new records, so you can trace how the cap table got
+    to where it is.</li>
+<li><strong>The instruments startups use.</strong> Stock, options, RSUs, SARs, warrants, SAFEs and convertible
+    notes, along with stock plans, valuations and financings.</li>
+<li><strong>Complex terms as data.</strong> Vesting is a graph of time-based and event-based conditions. A
+    conversion states what a security converts into, what triggers it and how the amount is
+    calculated.</li>
+<li><strong>Plain JSON.</strong> The schemas are JSON Schema Draft 7, so any language can read and validate OCF.</li>
+<li><strong>Tools included.</strong> An offline command line tool, and types for TypeScript and Python.</li>
+</ul>
+<h2 id="the-data-model">The data model<a class="headerlink" href="#the-data-model" title="Permanent link">#</a></h2>
+<p>An OCF package is a manifest plus the files it lists, and can be zipped into one <code>*.ocf.zip</code> file.
+An API can carry the same objects.</p>
+<pre class="mermaid"><code>flowchart TD
+    M["Manifest.ocf.json&lt;br/&gt;the issuer, an as-of date and a list of files"]
+    M --&gt; records
+    subgraph records[" "]
+        direction LR
+        T["Transactions: what happened&lt;br/&gt;issuances, transfers, exercises, ..."]
+        O["Objects: what exists&lt;br/&gt;stakeholders, stock classes, plans, ..."]
+        T -- "refer to by id" --&gt; O
+    end</code></pre>
+<p>For example, this transaction says that stakeholder <code>person-1</code> was issued 1,000 shares of the stock
+class <code>common</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">    </span><span class="nt">&quot;object_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;TX_STOCK_ISSUANCE&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;issuance-1&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span><span class="nt">&quot;date&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2020-01-02&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">    </span><span class="nt">&quot;security_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;cs-1&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">    </span><span class="nt">&quot;custom_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;CS-1&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">    </span><span class="nt">&quot;stakeholder_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;person-1&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">    </span><span class="nt">&quot;stock_class_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;common&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">    </span><span class="nt">&quot;share_price&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;amount&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0.0001&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;currency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;USD&quot;</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">    </span><span class="nt">&quot;quantity&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1000&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">    </span><span class="nt">&quot;stock_legend_ids&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">    </span><span class="nt">&quot;security_law_exemptions&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">}</span>
+</code></pre></div>
+<p><code>security_id</code> names this holding from here on: a later transfer or cancellation refers to it.
+Numbers are written as strings, so that no precision is lost.</p>
+<h2 id="quickstart">Quickstart<a class="headerlink" href="#quickstart" title="Permanent link">#</a></h2>
+<p>With Node.js 22 or later, build a one-holder cap table, export it and validate it. The CLI includes
+the OCF 1.2.0 schemas and works offline.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>npm<span class="w"> </span>install<span class="w"> </span>--global<span class="w"> </span>@open-captable/cli
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>mkdir<span class="w"> </span>ocf-demo<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>ocf-demo
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="c1"># The company</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="nb">echo</span><span class="w"> </span><span class="s1">&#39;{&quot;id&quot;:&quot;issuer-1&quot;,&quot;legal_name&quot;:&quot;Example Inc.&quot;,&quot;formation_date&quot;:&quot;2020-01-01&quot;,&quot;country_of_formation&quot;:&quot;US&quot;}&#39;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">  </span><span class="p">|</span><span class="w"> </span>ocf<span class="w"> </span>object<span class="w"> </span>ISSUER<span class="w"> </span>&gt;<span class="w"> </span>issuer.json
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="c1"># A stakeholder, a stock class, and 1,000 shares issued to that stakeholder</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="nb">echo</span><span class="w"> </span><span class="s1">&#39;{&quot;id&quot;:&quot;person-1&quot;,&quot;name&quot;:{&quot;legal_name&quot;:&quot;Alex Lee&quot;},&quot;stakeholder_type&quot;:&quot;INDIVIDUAL&quot;}&#39;</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">  </span><span class="p">|</span><span class="w"> </span>ocf<span class="w"> </span>object<span class="w"> </span>STAKEHOLDER<span class="w"> </span>&gt;&gt;<span class="w"> </span>records.jsonl
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="nb">echo</span><span class="w"> </span><span class="s1">&#39;{</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="s1">  &quot;id&quot;: &quot;common&quot;, &quot;name&quot;: &quot;Common Stock&quot;, &quot;class_type&quot;: &quot;COMMON&quot;, &quot;default_id_prefix&quot;: &quot;CS-&quot;,</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="s1">  &quot;initial_shares_authorized&quot;: &quot;10000000&quot;, &quot;votes_per_share&quot;: &quot;1&quot;, &quot;seniority&quot;: &quot;1&quot;</span>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="s1">}&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>ocf<span class="w"> </span>object<span class="w"> </span>STOCK_CLASS<span class="w"> </span>&gt;&gt;<span class="w"> </span>records.jsonl
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="nb">echo</span><span class="w"> </span><span class="s1">&#39;{</span>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="s1">  &quot;id&quot;: &quot;issuance-1&quot;, &quot;date&quot;: &quot;2020-01-02&quot;, &quot;security_id&quot;: &quot;cs-1&quot;, &quot;custom_id&quot;: &quot;CS-1&quot;,</span>
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="s1">  &quot;stakeholder_id&quot;: &quot;person-1&quot;, &quot;stock_class_id&quot;: &quot;common&quot;,</span>
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="s1">  &quot;share_price&quot;: { &quot;amount&quot;: &quot;0.0001&quot;, &quot;currency&quot;: &quot;USD&quot; }, &quot;quantity&quot;: &quot;1000&quot;,</span>
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="s1">  &quot;stock_legend_ids&quot;: [], &quot;security_law_exemptions&quot;: []</span>
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="s1">}&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>ocf<span class="w"> </span>object<span class="w"> </span>TX_STOCK_ISSUANCE<span class="w"> </span>&gt;&gt;<span class="w"> </span>records.jsonl
+<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>ocf<span class="w"> </span><span class="nb">export</span><span class="w"> </span>records.jsonl<span class="w"> </span>--issuer<span class="w"> </span>issuer.json<span class="w"> </span>--as-of<span class="w"> </span><span class="m">2025</span>-12-31<span class="w"> </span>--out<span class="w"> </span>./export
+<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>ocf<span class="w"> </span>validate<span class="w"> </span>./export
+</code></pre></div>
+<p><code>./export</code> now holds <code>Manifest.ocf.json</code> and one file each for stakeholders, stock classes and
+transactions. <code>ocf describe TYPE</code> shows the fields of any type, for example
+<code>ocf describe TX_STOCK_ISSUANCE</code>. See the
+<a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli">CLI reference</a>
+for other commands and schema versions.</p>
+<p><strong>What validation checks:</strong> each record against its schema, and each file against its checksum. It
+does not check that an ID a record refers to exists, so an issuance to a stakeholder who is not in
+the package still passes. <a href="https://github.com/Open-Cap-Table-Coalition/OCF-Tools">OCF-Tools</a> checks
+rules like that.</p>
+<h2 id="use-ocf-in-your-code">Use OCF in your code<a class="headerlink" href="#use-ocf-in-your-code" title="Permanent link">#</a></h2>
+<p>Both packages are generated from the schemas, and their version is the OCF release they describe.
+They check shapes as you write code; validate the data itself against the schemas.</p>
+<p><strong>TypeScript</strong>
+(<a href="https://www.npmjs.com/package/@open-captable/ocf-types"><code>@open-captable/ocf-types</code></a>)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>npm<span class="w"> </span>install<span class="w"> </span>--save-dev<span class="w"> </span>@open-captable/ocf-types
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">import</span><span class="w"> </span><span class="kr">type</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">OCFStakeholder</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">&quot;@open-captable/ocf-types&quot;</span><span class="p">;</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">legalName</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="nx">holder</span><span class="o">:</span><span class="w"> </span><span class="kt">OCFStakeholder</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">string</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">holder</span><span class="p">.</span><span class="nx">name</span><span class="p">.</span><span class="nx">legal_name</span><span class="p">;</span>
+</code></pre></div>
+<p><strong>Python</strong> 3.10 or later (<a href="https://pypi.org/project/ocf-types/"><code>ocf-types</code></a>)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pip<span class="w"> </span>install<span class="w"> </span>ocf-types
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">ocf_types</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">ocf</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">legal_name</span><span class="p">(</span><span class="n">holder</span><span class="p">:</span> <span class="n">ocf</span><span class="o">.</span><span class="n">Stakeholder</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="k">return</span> <span class="n">holder</span><span class="p">[</span><span class="s2">&quot;name&quot;</span><span class="p">][</span><span class="s2">&quot;legal_name&quot;</span><span class="p">]</span>
+</code></pre></div>
+<p><strong>Other languages:</strong> use the JSON Schemas in
+<a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema"><code>/schema</code></a>.
+Released schemas are also served by URL, for example
+<code>https://schema.opencaptablecoalition.com/v/1.2.0/files/OCFManifestFile.schema.json</code>.</p>
+<h2 id="learn-more">Learn more<a class="headerlink" href="#learn-more" title="Permanent link">#</a></h2>
 <table>
 <thead>
 <tr>
-<th style="text-align: right;">Useful links</th>
-<th></th>
+<th>I want to</th>
+<th>Read</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: right;"><a href="https://www.opencaptablecoalition.com/">Primary Website</a></td>
-<td>Sharable landing site for OCF and the Coalition</td>
+<td>understand the design</td>
+<td><a href="explainers/Architecture/">Architecture</a></td>
 </tr>
 <tr>
-<td style="text-align: right;"><a href="https://medium.com/@opencaptable">Medium Page</a></td>
-<td>Past announcements related to OCF and the Coalition</td>
+<td>follow an example</td>
+<td><a href="tutorials/quickstart/Issuance/">Issue stock</a>, <a href="tutorials/options/Options/">grant options</a>, <a href="tutorials/transfers/Transfers/">transfer shares</a></td>
 </tr>
 <tr>
-<td style="text-align: right;"><a href="/docs/PROJECTS.md">PROJECTS.md</a></td>
-<td>Collection of public projects in the OCF ecosystem listed in</td>
+<td>look up a field</td>
+<td><a href="schema_markdown/schema/files/OCFManifestFile/">Manifest</a>, <a href="schema_markdown/schema/objects/Stakeholder/">Stakeholder</a>, <a href="schema_markdown/schema/objects/StockClass/">Stock class</a>, <a href="schema_markdown/schema/objects/transactions/issuance/StockIssuance/">Stock issuance</a></td>
+</tr>
+<tr>
+<td>model vesting</td>
+<td><a href="explainers/VestingTerms/">Vesting terms</a></td>
+</tr>
+<tr>
+<td>work out who holds what</td>
+<td><a href="explainers/TraversingTransactions/">Traversing transactions</a></td>
+</tr>
+<tr>
+<td>rely on a version</td>
+<td><a href="development/versioning/">Schema versioning</a></td>
+</tr>
+<tr>
+<td>change the schema</td>
+<td><a href="CONTRIBUTING/">Contributing</a>, <a href="explainers/DesignPatterns/">Design patterns</a>, <a href="explainers/DeveloperInfo/">Developer information</a></td>
 </tr>
 </tbody>
 </table>
-<h2 id="create-and-validate-an-ocf-export">Create and validate an OCF export<a class="headerlink" href="#create-and-validate-an-ocf-export" title="Permanent link">#</a></h2>
-<p>The <code>ocf</code> command in <code>@open-captable/cli</code> turns supplied field values into schema-validated OCF
-objects. With Node.js 22 or later, install the CLI and inspect the fields for a stakeholder:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>npm<span class="w"> </span>install<span class="w"> </span>--global<span class="w"> </span>@open-captable/cli
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>ocf<span class="w"> </span>describe<span class="w"> </span>STAKEHOLDER
-</code></pre></div>
-<p>In a new directory, create an issuer and a stakeholder, then assemble an export as of December
-31, 2025. The <code>object</code> command reads JSON from stdin and writes one validated record to stdout.
-Append more records to <code>records.jsonl</code> as needed.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">echo</span><span class="w"> </span><span class="s1">&#39;{&quot;id&quot;:&quot;issuer-1&quot;,&quot;legal_name&quot;:&quot;Example Inc.&quot;,&quot;formation_date&quot;:&quot;2020-01-01&quot;,&quot;country_of_formation&quot;:&quot;US&quot;}&#39;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="p">|</span><span class="w"> </span>ocf<span class="w"> </span>object<span class="w"> </span>ISSUER<span class="w"> </span>&gt;<span class="w"> </span>issuer.json
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="nb">echo</span><span class="w"> </span><span class="s1">&#39;{&quot;id&quot;:&quot;person-1&quot;,&quot;name&quot;:{&quot;legal_name&quot;:&quot;Alex Lee&quot;},&quot;stakeholder_type&quot;:&quot;INDIVIDUAL&quot;}&#39;</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="p">|</span><span class="w"> </span>ocf<span class="w"> </span>object<span class="w"> </span>STAKEHOLDER<span class="w"> </span>&gt;&gt;<span class="w"> </span>records.jsonl
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>ocf<span class="w"> </span>validate<span class="w"> </span>records.jsonl
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>ocf<span class="w"> </span><span class="nb">export</span><span class="w"> </span>records.jsonl<span class="w"> </span>--issuer<span class="w"> </span>issuer.json<span class="w"> </span>--as-of<span class="w"> </span><span class="m">2025</span>-12-31<span class="w"> </span>--out<span class="w"> </span>./export
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>ocf<span class="w"> </span>validate<span class="w"> </span>./export
-</code></pre></div>
-<p>The export directory contains <code>Manifest.ocf.json</code> and a typed file for the stakeholder. Directory
-validation checks each referenced file against its schema and verifies its checksum.</p>
-<p>The bundled schemas work offline. To select a different schema source, pass <code>--ocf-version 1.2.0</code>
-for a hosted release, <code>--schema-ref &lt;branch-tag-or-commit&gt;</code> for a GitHub snapshot, or
-<code>--schema-dir ./schema</code> for a local OCF checkout. Use the same source for authoring, export, and
-validation.
-<a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli">CLI reference</a></p>
-<h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">#</a></h2>
-<p>We have extensive, auto-generated documentation available on our
-<a href="https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/">documentation page</a>. It opens on
-the latest release; the version selector in the header switches to an earlier release or to <code>main</code>.</p>
-<p>You can find samples in our repo in the samples folder, or check out our tutorials (again, through
-the documentation) to see how to get started with OCF and download complete, sample OCF cap tables.</p>
-<p>For schema, types, CLI, and documentation releases, see the
-<a href="development/releases/">maintainer release guide</a>.</p>
-<h2 id="ocf-schema">OCF Schema<a class="headerlink" href="#ocf-schema" title="Permanent link">#</a></h2>
-<p>OCF's schema is defined in our JSON Schemas, which can be found in the /schema folder of our
-repository. All of our documentation is automatically generated from these source files, so they
-should remain in sync.</p>
-<h2 id="contributors-alphabetical">Contributors (alphabetical)<a class="headerlink" href="#contributors-alphabetical" title="Permanent link">#</a></h2>
-<p>Please see the Open Cap Table Coalition Website or our GitHub Code Contributors List.</p>
+<p>The documentation site opens on the latest release. The version selector in its header switches to
+an earlier release or to <code>main</code>.</p>
+<h2 id="companion-projects">Companion projects<a class="headerlink" href="#companion-projects" title="Permanent link">#</a></h2>
+<p>From the Coalition:</p>
+<ul>
+<li><a href="https://github.com/Open-Cap-Table-Coalition/OCF-Tools">OCF-Tools</a>: checks a package against
+    rules the schemas cannot express.</li>
+<li><a href="https://github.com/Open-Cap-Table-Coalition/ocx">OCX</a>: converts OCF files into a standardized
+    Excel workbook.</li>
+<li><a href="https://github.com/Open-Cap-Table-Coalition/OCF-Extensions-DRAFT">OCF Extensions</a> (draft): a
+    proposed registry for optional data outside the core schema.</li>
+</ul>
+<p>From the community:</p>
+<ul>
+<li><a href="https://github.com/transfer-agent-protocol/tap-cap-table">Transfer Agent Protocol</a>: an onchain
+    and offchain cap table based on OCF.</li>
+<li><a href="https://github.com/Shoobx/pyocf">PyOCF</a>: a Python library to read and create OCF files.</li>
+<li><a href="https://github.com/gunderson-dettmer/CE2OCF">CE2OCF</a>: exports Contract Express data to OCF.</li>
+</ul>
+<p>See <a href="PROJECTS/">more projects</a>, or open a pull request to add yours.</p>
+<h2 id="get-involved">Get involved<a class="headerlink" href="#get-involved" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>Report a problem or propose a change:</strong>
+    <a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/issues/new/choose">open an issue</a>.</li>
+<li><strong>Ask a question:</strong>
+    <a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/discussions">GitHub Discussions</a>.</li>
+<li><strong>Contribute:</strong> start with the <a href="CONTRIBUTING/">contributing guide</a>. Pull requests need a
+    signed Contributor License Agreement.</li>
+<li><strong>Join the Coalition:</strong> email
+    <a href="mailto:join@opencaptablecoalition.com">join@opencaptablecoalition.com</a>.</li>
+<li><strong>Background:</strong>
+    <a href="https://medium.com/@opencaptable/launching-the-first-open-cap-table-format-c8d348c39796">Launching the First Open Cap Table Format</a>.</li>
+</ul>
+<h2 id="license">License<a class="headerlink" href="#license" title="Permanent link">#</a></h2>
+<p>The schemas and documentation are under the
+<a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/LICENSE.md">OCF Schema and Documentation License</a>:
+you may copy and implement them without fee, with the copyright notice the license requires, but you
+may not publish a derivative work as a technical specification. Code, including sample files, is
+under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>.</p>
+<p>Maintainers: see the <a href="development/releases/">release guide</a>.</p>
 
 
 
