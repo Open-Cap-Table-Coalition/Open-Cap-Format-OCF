@@ -695,6 +695,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sample-checksums" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sample checksums
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#documentation-scripts" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7930,6 +7941,15 @@ and then set up the repo on WSL.</p>
 <li><strong>Validate all objects have samples</strong>: <code>npm run schema:validate-all-objects-have-samples</code><br />
     Ensures every OCF Object type has at least one example in the samples folder</li>
 </ul>
+<h3 id="sample-checksums">Sample checksums<a class="headerlink" href="#sample-checksums" title="Permanent link">#</a></h3>
+<p>When committing JSON under <code>samples/</code> or <code>docs/</code>, stage or stash all JSON edits there, including new
+files. The pre-commit hook stops if any remain unstaged. After formatting, it computes each listed
+file's MD5 checksum from the staged bytes and stages the updated manifests.</p>
+<p><strong>Check Example OCF Files</strong> rejects stale checksums and validates each package. To fix a mismatch,
+run <code>npm run samples:update-checksums</code> from the repository root. It reads the working tree and
+updates only the <code>md5</code> values in each <code>Manifest.ocf.json</code>. Commit the changed manifests.</p>
+<p>If a push to <code>main</code> leaves stale checksums, <strong>Update Sample Checksums</strong> opens or refreshes a repair
+PR and runs the package check on that branch. A maintainer reviews and merges the fix.</p>
 <h3 id="documentation-scripts">Documentation Scripts<a class="headerlink" href="#documentation-scripts" title="Permanent link">#</a></h3>
 <ul>
 <li><strong>Generate documentation</strong>: <code>npm run docs:generate</code><br />

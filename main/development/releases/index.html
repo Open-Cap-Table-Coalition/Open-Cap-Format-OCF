@@ -7853,7 +7853,8 @@ snapshot used by both types packages. The authoring CLI has its own version and 
    from the intended commit. Set the manifest's <code>ocf_version</code>, update sample manifests and copyright
    links, and generate the release URLs for schema IDs and references. The version in the URLs omits
    the tag's leading <code>v</code>. Regenerate the docs, run the schema and sample checks, and review the
-   resulting commit. See the <a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/issues/519">schema release preparation checklist</a>.</li>
+   resulting commit. Verify that every manifest under <code>samples/</code> and <code>docs/tutorials/</code> declares the
+   new <code>ocf_version</code> and that <code>npm run samples:update-checksums</code> leaves those manifests unchanged.</li>
 <li>Tag that <strong>release commit</strong> and push the individual tag. For example, with <code>tag</code> set to the new
    tag name and <code>release_commit</code> set to the reviewed SHA, run <code>git tag "$tag" "$release_commit"</code>
    followed by <code>git push origin "refs/tags/$tag"</code>. The two types workflows build from that tag. A
