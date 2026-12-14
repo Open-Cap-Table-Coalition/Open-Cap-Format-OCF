@@ -1,17 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 
-// A description, shortened, as a hint above a question.
 function hint(schema) {
   const text = schema.description?.replace(/\s+/g, " ").trim();
   if (!text || text.length <= 160) return text;
-  return text.slice(0, text.lastIndexOf(" ", 159)) + " …";
+  return text.slice(0, 159).trimEnd() + " …";
 }
-// How a choice among schemas is named: by the `type` that tells the flavors
-// apart, or by its stability and description when it is a version.
+
 function label(schema, index) {
   const type = schema.properties?.type?.const;
   if (type !== undefined) return type;
+  if (schema.type === "null") return "null (leave it empty)";
   const stability = schema["x-ocf-stability"];
   return (
     [stability && "[" + stability + "]", hint(schema)]
@@ -37,20 +36,18 @@ async function count(ask, at, minimum) {
   for (;;) {
     const answer = await ask(at + " how many items? ");
     const number = Number(answer);
-    if (answer && Number.isInteger(number) && number >= minimum) return number;
+    if (answer && Number.isSafeInteger(number) && number >= minimum)
+      return number;
     ask.say("Enter a whole number, at least " + minimum + ".");
   }
 }
 
-async function scalar(ask, at, schema, name) {
-  const format =
-    schema.format === "date"
-      ? " (YYYY-MM-DD)"
-      : schema.format === "date-time"
-      ? " (date and time, ISO 8601)"
-      : "";
-  const generated = name === "id" && schema.type === "string";
-  if (hint(schema)) ask.say("  " + hint(schema));
+async function scalar(ask, at, schema) {
+  const formats = { date: " (YYYY-MM-DD)", "date-time": " (ISO 8601)" };
+  const format = formats[schema.format] ?? "";
+  const generated = at.endsWith("/id") && schema.type === "string";
+  const description = hint(schema);
+  if (description) ask.say("  " + description);
   for (;;) {
     const answer = await ask(
       at + format + (generated ? " (Enter for a new UUID)" : "") + ": "
@@ -68,14 +65,13 @@ async function scalar(ask, at, schema, name) {
   }
 }
 
-// Builds a value for a dereferenced schema (`ocf describe`) from answers. It
-// asks for each required property, then offers the optional ones. A choice
-// among schemas, such as a conversion trigger, is made by number. Rules on an
-// object are not asked about: the record is validated once it is complete.
+// In a dereferenced schema, a union on an object constrains its fields.
+// A standalone union asks the user to choose a shape or record version.
 async function fill(schema, ask, at = "", given = {}) {
   if ("const" in schema) return schema.const;
+  if (schema.type === "null") return null;
   const choices = schema.oneOf ?? schema.anyOf;
-  if (choices && !Object.keys(schema.properties ?? {}).length) {
+  if (choices && schema.type !== "object") {
     const index = await choose(ask, at || "/", choices.map(label));
     return fill(choices[index], ask, at, given);
   }
@@ -87,11 +83,10 @@ async function fill(schema, ask, at = "", given = {}) {
       items.push(await fill(schema.items ?? {}, ask, at + "/" + i));
     return items;
   }
-  if (schema.type !== "object")
-    return scalar(ask, at, schema, at.split("/").pop());
+  if (schema.type !== "object") return scalar(ask, at, schema);
   const properties = schema.properties ?? {};
   const required = new Set(schema.required ?? []);
-  const record = { ...given };
+  const record = Object.assign(Object.create(null), given);
   for (const [name, property] of Object.entries(properties))
     if (!(name in record) && (required.has(name) || "const" in property))
       record[name] = await fill(property, ask, at + "/" + name);
@@ -100,11 +95,9 @@ async function fill(schema, ask, at = "", given = {}) {
       (name) => !(name in record)
     );
     if (!optional.length) return record;
+    const fields = optional.join(", ");
     const name = await ask(
-      (at || "/") +
-        " add an optional field (" +
-        optional.join(", ") +
-        "), or Enter to finish: "
+      `${at || "/"} add an optional field (${fields}), or Enter to finish: `
     );
     if (!name) return record;
     if (optional.includes(name))
@@ -113,13 +106,10 @@ async function fill(schema, ask, at = "", given = {}) {
   }
 }
 
-// Builds a value for the schema from answers on stdin, one a line. Questions
-// go to stderr, so stdout carries only the result. Input that ends before the
-// value is complete is an error.
-export async function prompted(schema, at, given) {
+// Use one iterator for both piped and terminal input. Keep stdout for JSON.
+export async function prompted(schema, given) {
   const { stdin: input, stderr: output } = process;
-  const terminal = Boolean(input.isTTY);
-  const reader = createInterface({ input, output, terminal });
+  const reader = createInterface({ input, output, terminal: !!input.isTTY });
   const lines = reader[Symbol.asyncIterator]();
   const ask = async (question) => {
     output.write(question);
@@ -129,7 +119,7 @@ export async function prompted(schema, at, given) {
   };
   ask.say = (text) => output.write(text + "\n");
   try {
-    return await fill(schema, ask, at, given);
+    return await fill(schema, ask, "", given);
   } finally {
     reader.close();
   }

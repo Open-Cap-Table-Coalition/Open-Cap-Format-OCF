@@ -261,15 +261,18 @@ That's it!
 
 ## Validation
 
-Our current validation tools will check that your OCF files have the appropriate data shapes /
-schemas. We are working on additional tooling to check internal id references and cap table
-constraints, but this second-order validation is currently not ready for release.
+The
+[OCF CLI](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli)
+checks the manifest, verifies each listed file's MD5 checksum and validates each listed core file
+against its schema. Add `--include-extensions` to check extension schemas and resolve
+`ObjectReference` values in extension files. For ID references in core files and other cap table
+rules, see [OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools).
 
-To check your OCF files implement the proper schema, you can point our TypeScript validation tool at
-your sample directory. Assuming you're running your terminal / shell from the root of this
-repository (and you've first run `nvm use` and `npm install`), to validate the examples for this
-walkthrough, type:
+From the repository root, build the CLI, update the checksums after any edits, then validate the
+package against the checked-out schemas.
 
-```commandline
-node --loader ts-node/esm --no-warnings ./utils/validate.mjs validate-ocf-directory -v -p ./docs/tutorials/options/samples -t
+```sh
+cd packages/cli && npm ci && npm run build && cd ../..
+node packages/cli/cli.mjs checksums ./docs/tutorials/options/samples
+node packages/cli/cli.mjs validate ./docs/tutorials/options/samples --schema-dir ./schema
 ```

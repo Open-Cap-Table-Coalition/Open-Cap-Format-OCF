@@ -110,22 +110,23 @@ It will also need to include md5 hashes and references to the other files mentio
 
 ## Validate Your OCF
 
-Our current validation tools will check that your OCF files have the appropriate data shapes /
-schemas. We are working on additional tooling to check internal id references and cap table
-constraints, but this second-order validation is currently not ready for release.
+The
+[OCF CLI](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli)
+checks the manifest, verifies each listed file's MD5 checksum and validates each listed core file
+against its schema. Add `--include-extensions` to check extension schemas and resolve
+`ObjectReference` values in extension files. For ID references in core files and other cap table
+rules, see [OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools).
 
-To check your OCF files, you can point our TypeScript validation tool at your sample directory.
-Assuming you're running your terminal / shell from the root of this repository (and you've first run
-`nvm use` and `npm install`), to validate the examples for this walkthrough, type:
+From the repository root, build the CLI, update the checksums after any edits, then validate the
+package against the checked-out schemas.
 
-```commandline
-node --loader ts-node/esm --no-warnings ./utils/validate.mjs validate-ocf-directory -v -p ./docs/tutorials/quickstart/samples -t
+```sh
+cd packages/cli && npm ci && npm run build && cd ../..
+node packages/cli/cli.mjs checksums ./docs/tutorials/quickstart/samples
+node packages/cli/cli.mjs validate ./docs/tutorials/quickstart/samples --schema-dir ./schema
 ```
 
 ## Bundle into final format
 
-Once all the files are assembled into a folder (as demonstrated in this
-[Directory](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/docs/tutorials/quickstart/samples)),
-you'll need to generate the md5 hashes of these files to reference them in the manifest file (use
-`md5 *.json` on macos), and finally zip them into a file with the `.ocf.zip` extension, as
-demonstrated with this [ZipFile](./issuance_aperture_science_inc.ocf.zip).
+From inside `docs/tutorials/quickstart/samples/`, zip the files at the root of the archive with
+`zip ~/aperture_science.ocf.zip *.ocf.json`.

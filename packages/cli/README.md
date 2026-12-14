@@ -47,22 +47,36 @@ ocf list ./cap-table --type STAKEHOLDER
 ocf validate ./cap-table
 ```
 
-`init` writes the smallest valid package: a manifest with the issuer, the as-of date and an empty
-list for each required file. Without `--issuer`, it asks for the issuer's fields.
+`init` creates a manifest with the issuer, the as-of date and the required file lists. Use a new or
+empty directory or a new ZIP. Omit `--issuer` to enter the issuer interactively.
 
-`add` checks the package, then adds one record from `--in FILE`, `--in -` (stdin), or answers to
-questions: each field the type's schema requires, then any optional field you name. Where the schema
-allows several shapes, such as a conversion trigger, right or mechanism, it lists them to choose
-from. A blank `id` gets a new UUID. The record goes at the end of the last file the manifest lists
-for its type, or into a new file. `add` rewrites that file as JSON indented by two spaces and
-updates its checksum and the manifest's `generated_at`. It refuses an invalid record or package and
-leaves the package as it was. It does not check that the IDs a record names exist.
+`add` reads one record from `--in FILE` or `--in -` (stdin). Without `--in` it prompts for required
+fields, offers optional fields and lets you choose between schema versions and conversion shapes.
+Leave a prompted `id` blank for a new UUID. On success it prints the added record as JSON.
 
-`list` checks the package, then prints the issuer and each record, one a line: object type, ID and
-file, separated by tabs. `--type` lists one type.
+`add` appends to the last file listed for that type, creating one if necessary. It updates the
+file's checksums and the manifest's `generated_at`. Invalid input leaves the package unchanged. The
+CLI does not check whether referenced IDs exist.
 
-These commands and `validate` also take a `.zip` with `Manifest.ocf.json` at the root of the
-archive. An entry with an absolute path, a `..` segment or a backslash in its name is refused.
+`list` prints the issuer and each core record, optionally filtered by `--type`. Each line gives the
+object type, ID and file separated by tabs. Fields use JSON string escaping without quotes.
+
+These commands and `validate` check the package as a directory or a `.zip` with `Manifest.ocf.json`
+at its root. ZIP paths must be unique and relative, without backslashes or empty, `.` or `..`
+segments. The unpacked size limit is 512 MiB.
+
+## Update checksums
+
+```sh
+ocf checksums ./export
+ocf validate ./export
+```
+
+After editing a listed file, run `ocf checksums` on the directory. It updates only the `md5` values
+in the manifest's `*_files` lists, including `profile_files` and `vendor_extension_files`, and
+prints each changed filepath. It preserves formatting and refuses to write through a manifest
+symlink. If an entry names the manifest itself, a missing file, a directory or a path outside the
+package, nothing is written. Run `ocf validate` afterward to check the schemas.
 
 ## Extensions
 
@@ -85,7 +99,7 @@ symbolic link under either directory is an error. Schemas without the extension 
 bundled 1.2.0 schemas, do not reserve those directories. The directory validation API accepts
 `{ includeExtensions: true }` as the third argument to `verifyDirectory`. Packages that declare no
 extensions never read the registry. The flag and the registry options apply only to validating a
-directory; with a single file, stdin, or another command they are an error.
+directory or ZIP. They are an error with a single JSON file, stdin or another command.
 
 ```sh
 ocf validate ./export --schema-dir ./schema --include-extensions --registry-dir ../OCF-Extensions-DRAFT

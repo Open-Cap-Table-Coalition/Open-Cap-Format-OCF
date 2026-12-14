@@ -17,9 +17,18 @@ echo '{"id":"p1","name":{"legal_name":"A Lee"},"stakeholder_type":"INDIVIDUAL"}'
 echo '{"id":"i1","object_type":"ISSUER","legal_name":"Example","formation_date":"2020-01-01","country_of_formation":"US"}' > issuer.json
 "$ocf" export records.jsonl --issuer issuer.json --as-of 2024-12-31 --out export
 "$ocf" validate export
+# A changed file fails its checksum until checksums sets it again.
+echo >> export/Stakeholders.ocf.json
+if "$ocf" validate export 2> /dev/null; then
+  echo "A changed file passed its old checksum" >&2
+  exit 1
+fi
+[ "$("$ocf" checksums export)" = "Updated ./Stakeholders.ocf.json" ]
+"$ocf" validate export
+
 "$ocf" init cap.ocf.zip --issuer issuer.json --as-of 2024-12-31
 "$ocf" add cap.ocf.zip STAKEHOLDER --in records.jsonl
-"$ocf" list cap.ocf.zip | grep -q "^STAKEHOLDER	p1	"
+[ "$("$ocf" list cap.ocf.zip --type STAKEHOLDER)" = "STAKEHOLDER	p1	./Stakeholders.ocf.json" ]
 "$ocf" validate cap.ocf.zip
 
 # The bundled 1.2.0 schemas have no extension fields. With the checked-out schemas plus those
