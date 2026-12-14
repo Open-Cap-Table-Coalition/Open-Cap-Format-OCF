@@ -2,8 +2,7 @@
 
 ## Overview
 
-This is a minimal example of how a cap table may be exported if it has a single stock class and a
-single stakeholder, and has issued some shares to that stakeholder.
+In this example, Aperture Science, Inc. issues 5,000 preferred shares to Jim Jangles.
 
 While an issuance is an event, it references a few static objects: a stakeholder, a stock class, and
 a stock legend. It's important to remember that Objects and Events have different semantics - all
@@ -42,8 +41,9 @@ simple, minimal stock class for preferred shares. This object would go into the
 ```
 
 We're also going to need the
-[StockLegend](../../schema_markdown/schema/objects/StockLegendTemplate.md), which is likely defined
-once and referenced across most shares. This object would go into the `StockLegends.ocf.json` file.
+[StockLegendTemplate](../../schema_markdown/schema/objects/StockLegendTemplate.md), which is likely
+defined once and referenced across most shares. This object would go into the
+`StockLegends.ocf.json` file.
 
 ```json
 {
@@ -62,10 +62,9 @@ This ties together the stock we have defined with the stakeholder Jim Jangles, a
 5000 shares to him. The lack of vesting terms indicates these shares are fully vested upon issuance.
 This **event** would go into the `Transactions.ocf.json` file.
 
-Note the stakeholder_id is the UUID we gave Jim initially, the stock_class_id is the UUID we gave
-the stock class, and the stock_legend_ids is the UUID we gave the stock legend. The `security_id` is
-new: it names the shares this issuance creates, and later transactions on them, such as a transfer,
-refer to it. The `id` identifies the issuance event itself.
+`stakeholder_id`, `stock_class_id` and `stock_legend_ids` refer to the records above. The issuance
+has its own `id`. Later transactions, such as a transfer, refer to the shares by their
+`security_id`. In this example, both the price and the cost basis are $1.00 per share.
 
 ```json
 {
@@ -92,11 +91,8 @@ refer to it. The `id` identifies the issuance event itself.
 
 ## Finishing with a Manifest
 
-No OCF export is complete without a manifest describing the issuer (aka, the company). There's only
-a few critically required fields, though the more you fill out, the better.
-
-It will also need to include md5 hashes and references to the other files mentioned, as it's the
-"starting point" of the format.
+The [manifest](./samples/Manifest.ocf.json) declares the OCF version and snapshot date, lists the
+files with their MD5 checksums and embeds the following `issuer` object.
 
 ```json
 {
@@ -112,25 +108,23 @@ It will also need to include md5 hashes and references to the other files mentio
 ## Validate Your OCF
 
 The
-[OCF command line tool](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli)
-checks each file against its schema and against the MD5 checksum the manifest lists for it. It does
-not check that the IDs a record names exist, or that the transactions are possible:
-[OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools) checks rules like that.
+[OCF CLI](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli)
+checks the manifest, verifies each listed file's MD5 checksum and validates each listed core file
+against its schema. Add `--include-extensions` to check extension schemas and resolve
+`ObjectReference` values in extension files. For ID references in core files and other cap table
+rules, see [OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools).
 
-From the root of this repository, build the tool once with
-`(cd packages/cli && npm ci && npm run build)`, then point it at the folder or the zip.
-`--schema-dir ./schema` checks against this checkout's schemas, which the package's `ocf_version`
-names:
+From the repository root, build the CLI, update the checksums after any edits, then validate the
+package against the checked-out schemas.
 
-```commandline
+```sh
+cd packages/cli && npm ci && npm run build && cd ../..
+node packages/cli/cli.mjs checksums ./docs/tutorials/quickstart/samples
 node packages/cli/cli.mjs validate ./docs/tutorials/quickstart/samples --schema-dir ./schema
 ```
 
 ## Bundle into final format
 
-Once all the files are assembled into a folder (as demonstrated in this
-[Directory](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/docs/tutorials/quickstart/samples)),
-you'll need to generate the md5 hashes of these files to reference them in the manifest file (use
-`md5 *.json` on macos), and finally zip them into a file with the `.ocf.zip` extension, as
-demonstrated with this [ZipFile](./issuance_aperture_science_inc.ocf.zip). Put the files at the root
-of the archive, not in a folder inside it.
+From inside `docs/tutorials/quickstart/samples/`, run `zip ~/aperture_science.ocf.zip *.ocf.json`.
+This places `Manifest.ocf.json` at the archive root, as in the
+[completed package](./issuance_aperture_science_inc.ocf.zip).

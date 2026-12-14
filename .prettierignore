@@ -5,8 +5,5 @@ CLA.md
 
 # Generated OCF types output (auto-generated; not hand-formatted)
 packages/ocf-types/index.d.ts
-
-# Tutorial OCF packages: their manifests hold the MD5 checksum of each file's exact bytes
-docs/tutorials/*/samples/
 /packages/cli/build/
 /build/
