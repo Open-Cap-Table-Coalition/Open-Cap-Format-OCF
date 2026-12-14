@@ -32,6 +32,14 @@
       },
       "stakeholder_type": "INSTITUTION",
       "object_type": "STAKEHOLDER"
+    },
+    {
+      "id": "granite-peak",
+      "name": {
+        "legal_name": "Granite Peak Partners II, LP"
+      },
+      "stakeholder_type": "INSTITUTION",
+      "object_type": "STAKEHOLDER"
     }
   ]
 }

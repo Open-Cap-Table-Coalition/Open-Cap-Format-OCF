@@ -24,7 +24,7 @@ it.each(["quickstart/Issuance.md", "options/Options.md"])(
 
 it.each([
   { page: "Warrants", base: "options", count: 6 },
-  { page: "Convertibles", base: "warrants", count: 2 },
+  { page: "Convertibles", base: "warrants", count: 7 },
 ])(
   "The $page tutorial adds $count records to the $base package",
   async ({ page, base, count }) => {
