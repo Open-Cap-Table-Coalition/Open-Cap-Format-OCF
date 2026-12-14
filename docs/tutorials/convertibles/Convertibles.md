@@ -265,8 +265,12 @@ A conversion is a [terminal transaction](../../explainers/TraversingTransactions
 `safe-1` is no longer outstanding.
 
 The Series A is also the Qualified Financing that Harbor Street's warrant W-2, from the warrants
-tutorial, was waiting for. Harbor Street may now exercise it, with the two records shown there and
-`series-a-preferred` as the stock class.
+tutorial, was waiting for. W-2 lets Harbor Street buy $250,000 of Series A Preferred Stock at the
+investors' price, $2.00: 125,000 shares. If Harbor Street exercises it, record it as the warrants
+tutorial records W-1's exercise, with new IDs: a `TX_STOCK_ISSUANCE` of 125,000 shares of
+`series-a-preferred` to `harbor-street` at $2.00 a share, and a `TX_WARRANT_EXERCISE` of
+`warrant-w2` under its `w2-next-financing` trigger, whose `resulting_security_ids` names that stock.
+This tutorial leaves W-2 unexercised.
 
 ## Validate and bundle
 
