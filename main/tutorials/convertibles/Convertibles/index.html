@@ -29,7 +29,7 @@
     
     
       
-        <title>Issuing a SAFE with two conversion triggers - Open Cap Table Format Documentation</title>
+        <title>Issuing and converting a SAFE - Open Cap Table Format Documentation</title>
       
     
     
@@ -72,7 +72,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#issuing-a-safe-with-two-conversion-triggers" class="md-skip">
+        <a href="#issuing-and-converting-a-safe" class="md-skip">
           Skip to content
         </a>
       
@@ -111,7 +111,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Issuing a SAFE with two conversion triggers
+              Issuing and converting a SAFE
             
           </span>
         </div>
@@ -7449,7 +7449,7 @@
   <span class="md-ellipsis">
     
   
-    Issuing a SAFE with two conversion triggers
+    Issuing and converting a SAFE
   
 
     
@@ -7467,7 +7467,7 @@
   <span class="md-ellipsis">
     
   
-    Issuing a SAFE with two conversion triggers
+    Issuing and converting a SAFE
   
 
     
@@ -7530,6 +7530,39 @@
     <span class="md-ellipsis">
       
         Issue the SAFE
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#close-a-series-a" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Close a Series A
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#convert-the-safe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Convert the SAFE
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-happens-to-w-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What happens to W-2?
       
     </span>
   </a>
@@ -7863,11 +7896,11 @@
   
 
 
-<h1 id="issuing-a-safe-with-two-conversion-triggers">Issuing a SAFE with two conversion triggers<a class="headerlink" href="#issuing-a-safe-with-two-conversion-triggers" title="Permanent link">#</a></h1>
+<h1 id="issuing-and-converting-a-safe">Issuing and converting a SAFE<a class="headerlink" href="#issuing-and-converting-a-safe" title="Permanent link">#</a></h1>
 <p>On July 1, 2024, Lakeshore Ventures invests $250,000 in Aperture Science, Inc. In return, it
 receives a simple agreement for future equity (SAFE). We'll add the investor and the SAFE to the
-<a href="../../warrants/Warrants/">warrants tutorial</a> package. This snapshot records the issuance. The SAFE
-remains outstanding until a later event determines what Lakeshore receives.</p>
+<a href="../../warrants/Warrants/">warrants tutorial</a> package, then convert the SAFE into Series A Preferred
+Stock when the financing closes.</p>
 <h2 id="what-can-the-safe-become">What can the SAFE become?<a class="headerlink" href="#what-can-the-safe-become" title="Permanent link">#</a></h2>
 <p>Each entry in <code>conversion_triggers</code> describes one way the SAFE can convert. The
 <a href="../../../schema_markdown/schema/types/conversion_triggers/AutomaticConversionOnConditionTrigger/">trigger</a>
@@ -7875,8 +7908,7 @@ says when conversion happens. Its
 <a href="../../../schema_markdown/schema/types/conversion_rights/ConvertibleConversionRight/">conversion right</a>
 identifies the stock. The right's
 <a href="../../../schema_markdown/schema/types/conversion_mechanisms/SAFEConversionMechanism/">mechanism</a>
-gives the terms for calculating how many shares Lakeshore receives. For example, at a conversion
-price of $1 per share, $250,000 converts into 250,000 shares.</p>
+gives the terms for calculating how many shares Lakeshore receives.</p>
 <ul>
 <li><strong>Equity financing first.</strong> The SAFE automatically converts into the preferred stock sold in the
     round. Set <code>converts_to_future_round</code> to <code>true</code> because the class doesn't have an ID yet.</li>
@@ -7894,13 +7926,13 @@ the current OCF version in the <a href="../../warrants/samples/Manifest.ocf.json
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">(</span><span class="nb">cd</span><span class="w"> </span>packages/cli<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>ci<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>run<span class="w"> </span>build<span class="o">)</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>ocf<span class="o">()</span><span class="w"> </span><span class="o">{</span><span class="w"> </span>node<span class="w"> </span>packages/cli/cli.mjs<span class="w"> </span>--schema-dir<span class="w"> </span>./schema<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$@</span><span class="s2">&quot;</span><span class="p">;</span><span class="w"> </span><span class="o">}</span>
 </code></pre></div>
-<p>Copy the warrants package and set <code>as_of</code> to the issuance date. The <code>-j</code> flag puts
-<code>Manifest.ocf.json</code> and its listed files at the ZIP root. Each <code>ocf add</code> below updates the ZIP and
-its checksums while leaving <code>as_of</code> unchanged.</p>
+<p>Copy the warrants package and set <code>as_of</code> to February 3, 2025, the conversion date. The <code>-j</code> flag
+puts <code>Manifest.ocf.json</code> and its listed files at the ZIP root. Each <code>ocf add</code> below updates the ZIP
+and its checksums while leaving <code>as_of</code> unchanged.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">warrants</span><span class="o">=</span>docs/tutorials/warrants/samples
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nv">work</span><span class="o">=</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>cp<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$warrants</span><span class="s2">&quot;</span>/*.ocf.json<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$work</span><span class="s2">/&quot;</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>sed<span class="w"> </span><span class="s1">&#39;s/&quot;as_of&quot;: &quot;[^&quot;]*&quot;/&quot;as_of&quot;: &quot;2024-07-01&quot;/&#39;</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$warrants</span><span class="s2">/Manifest.ocf.json&quot;</span><span class="w"> </span>&gt;<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$work</span><span class="s2">/Manifest.ocf.json&quot;</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>sed<span class="w"> </span><span class="s1">&#39;s/&quot;as_of&quot;: &quot;[^&quot;]*&quot;/&quot;as_of&quot;: &quot;2025-02-03&quot;/&#39;</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$warrants</span><span class="s2">/Manifest.ocf.json&quot;</span><span class="w"> </span>&gt;<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$work</span><span class="s2">/Manifest.ocf.json&quot;</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>zip<span class="w"> </span>-jX<span class="w"> </span>-<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$work</span><span class="s2">&quot;</span>/*.ocf.json<span class="w"> </span>&gt;<span class="w"> </span>convertibles.ocf.zip
 </code></pre></div>
 <h2 id="add-the-investor">Add the investor<a class="headerlink" href="#add-the-investor" title="Permanent link">#</a></h2>
@@ -7973,19 +8005,130 @@ cap of $10 million, with no discount or most favored nation clause (<code>conver
 <p>For <code>AUTOMATIC_ON_CONDITION</code>, put the full condition for receiving shares in <code>trigger_condition</code>.
 The liquidity trigger's <code>trigger_description</code> explains the cash alternative. This example uses an
 <code>exit_multiple</code> of 1/1 for a cash payment equal to the purchase amount.</p>
-<p>A later
-<a href="../../../schema_markdown/schema/objects/transactions/conversion/ConvertibleConversion/">conversion</a>
-identifies the SAFE by its <code>security_id</code> (<code>safe-1</code>) and selects the applicable terms by
-<code>trigger_id</code>.</p>
-<h2 id="check-the-result">Check the result<a class="headerlink" href="#check-the-result" title="Permanent link">#</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>ocf<span class="w"> </span>validate<span class="w"> </span>convertibles.ocf.zip
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>ocf<span class="w"> </span>list<span class="w"> </span>convertibles.ocf.zip<span class="w"> </span>--type<span class="w"> </span>TX_CONVERTIBLE_ISSUANCE
+<h2 id="close-a-series-a">Close a Series A<a class="headerlink" href="#close-a-series-a" title="Permanent link">#</a></h2>
+<p>On February 3, 2025, Granite Peak Partners buys 2,500,000 shares of Series A Preferred Stock at
+$2.00 a share, raising $5 million for Aperture. Add the investor and the new stock class.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>ocf<span class="w"> </span>add<span class="w"> </span>convertibles.ocf.zip<span class="w"> </span>STAKEHOLDER<span class="w"> </span>--in<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="s">{</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="s">  &quot;id&quot;: &quot;granite-peak&quot;,</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="s">  &quot;name&quot;: { &quot;legal_name&quot;: &quot;Granite Peak Partners II, LP&quot; },</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="s">  &quot;stakeholder_type&quot;: &quot;INSTITUTION&quot;</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="s">}</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="s">EOF</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>ocf<span class="w"> </span>add<span class="w"> </span>convertibles.ocf.zip<span class="w"> </span>STOCK_CLASS<span class="w"> </span>--in<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="s">{</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="s">  &quot;id&quot;: &quot;series-a-preferred&quot;,</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="s">  &quot;name&quot;: &quot;Series A Preferred Stock&quot;,</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="s">  &quot;class_type&quot;: &quot;PREFERRED&quot;,</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="s">  &quot;default_id_prefix&quot;: &quot;PA-&quot;,</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="s">  &quot;initial_shares_authorized&quot;: &quot;5000000&quot;,</span>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="s">  &quot;board_approval_date&quot;: &quot;2025-01-27&quot;,</span>
+<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="s">  &quot;votes_per_share&quot;: &quot;1&quot;,</span>
+<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="s">  &quot;seniority&quot;: &quot;3&quot;,</span>
+<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="s">  &quot;price_per_share&quot;: { &quot;amount&quot;: &quot;2.00&quot;, &quot;currency&quot;: &quot;USD&quot; },</span>
+<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="s">  &quot;conversion_rights&quot;: [</span>
+<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="s">    {</span>
+<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="s">      &quot;type&quot;: &quot;STOCK_CLASS_CONVERSION_RIGHT&quot;,</span>
+<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="s">      &quot;conversion_mechanism&quot;: {</span>
+<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="s">        &quot;type&quot;: &quot;RATIO_CONVERSION&quot;,</span>
+<a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a><span class="s">        &quot;ratio&quot;: { &quot;numerator&quot;: &quot;1&quot;, &quot;denominator&quot;: &quot;1&quot; },</span>
+<a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a><span class="s">        &quot;conversion_price&quot;: { &quot;amount&quot;: &quot;2.00&quot;, &quot;currency&quot;: &quot;USD&quot; },</span>
+<a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a><span class="s">        &quot;rounding_type&quot;: &quot;NORMAL&quot;</span>
+<a id="__codelineno-4-27" name="__codelineno-4-27" href="#__codelineno-4-27"></a><span class="s">      },</span>
+<a id="__codelineno-4-28" name="__codelineno-4-28" href="#__codelineno-4-28"></a><span class="s">      &quot;converts_to_stock_class_id&quot;: &quot;e1d930f7-592d-4414-a3ab-a78fe4b932d1&quot;</span>
+<a id="__codelineno-4-29" name="__codelineno-4-29" href="#__codelineno-4-29"></a><span class="s">    }</span>
+<a id="__codelineno-4-30" name="__codelineno-4-30" href="#__codelineno-4-30"></a><span class="s">  ]</span>
+<a id="__codelineno-4-31" name="__codelineno-4-31" href="#__codelineno-4-31"></a><span class="s">}</span>
+<a id="__codelineno-4-32" name="__codelineno-4-32" href="#__codelineno-4-32"></a><span class="s">EOF</span>
 </code></pre></div>
-<p>Validation checks the schemas and file checksums. The list should show <code>issue-safe-1</code> in
-<code>Transactions.ocf.json</code>. For cross-record rules, see
+<p>The class stores its
+<a href="../../../schema_markdown/schema/types/conversion_rights/StockClassConversionRight/"><code>STOCK_CLASS_CONVERSION_RIGHT</code></a>
+directly in <code>conversion_rights</code>, without a trigger. Its
+<a href="../../../schema_markdown/schema/types/conversion_mechanisms/RatioConversionMechanism/"><code>RATIO_CONVERSION</code></a>
+lets each Series A share convert into one share of Common Stock. For stock classes, higher
+<code>seniority</code> means higher repayment priority. Series A (3) ranks ahead of Preferred Shares (2) and
+Common Stock (1).</p>
+<p>Issue the shares to Granite Peak.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>ocf<span class="w"> </span>add<span class="w"> </span>convertibles.ocf.zip<span class="w"> </span>TX_STOCK_ISSUANCE<span class="w"> </span>--in<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="s">{</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="s">  &quot;id&quot;: &quot;issue-series-a-pa1&quot;,</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="s">  &quot;security_id&quot;: &quot;series-a-pa1&quot;,</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="s">  &quot;date&quot;: &quot;2025-02-03&quot;,</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="s">  &quot;custom_id&quot;: &quot;PA-1&quot;,</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="s">  &quot;stakeholder_id&quot;: &quot;granite-peak&quot;,</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="s">  &quot;security_law_exemptions&quot;: [</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="s">    { &quot;description&quot;: &quot;Rule 506(b)&quot;, &quot;jurisdiction&quot;: &quot;US&quot; }</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="s">  ],</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="s">  &quot;stock_class_id&quot;: &quot;series-a-preferred&quot;,</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="s">  &quot;share_price&quot;: { &quot;amount&quot;: &quot;2.00&quot;, &quot;currency&quot;: &quot;USD&quot; },</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="s">  &quot;quantity&quot;: &quot;2500000&quot;,</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="s">  &quot;stock_legend_ids&quot;: [&quot;650a3a80-868a-411b-b3c0-03ea6a1773ea&quot;]</span>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="s">}</span>
+<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="s">EOF</span>
+</code></pre></div>
+<h2 id="convert-the-safe">Convert the SAFE<a class="headerlink" href="#convert-the-safe" title="Permanent link">#</a></h2>
+<p>The Series A meets <code>safe-1-equity-financing</code>, so the SAFE converts automatically. For this example,
+assume the $10 million cap divided by the capitalization defined in the SAFE gives a price of $1.00
+per share. That's lower than the round's $2.00 price, so Lakeshore receives $250,000 ÷ $1.00 =
+250,000 shares.</p>
+<p>Record the conversion in two transactions. First, issue Lakeshore shares in the same Series A class
+as Granite Peak, using the SAFE's price and a new <code>security_id</code>. Omit <code>stock_plan_id</code> because the
+shares come from a SAFE conversion.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>ocf<span class="w"> </span>add<span class="w"> </span>convertibles.ocf.zip<span class="w"> </span>TX_STOCK_ISSUANCE<span class="w"> </span>--in<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="s">{</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="s">  &quot;id&quot;: &quot;issue-series-a-pa2&quot;,</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="s">  &quot;security_id&quot;: &quot;series-a-pa2&quot;,</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="s">  &quot;date&quot;: &quot;2025-02-03&quot;,</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="s">  &quot;custom_id&quot;: &quot;PA-2&quot;,</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="s">  &quot;stakeholder_id&quot;: &quot;lakeshore-ventures&quot;,</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="s">  &quot;security_law_exemptions&quot;: [</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="s">    { &quot;description&quot;: &quot;Rule 506(b)&quot;, &quot;jurisdiction&quot;: &quot;US&quot; }</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="s">  ],</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="s">  &quot;stock_class_id&quot;: &quot;series-a-preferred&quot;,</span>
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="s">  &quot;share_price&quot;: { &quot;amount&quot;: &quot;1.00&quot;, &quot;currency&quot;: &quot;USD&quot; },</span>
+<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="s">  &quot;quantity&quot;: &quot;250000&quot;,</span>
+<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a><span class="s">  &quot;stock_legend_ids&quot;: [&quot;650a3a80-868a-411b-b3c0-03ea6a1773ea&quot;]</span>
+<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a><span class="s">}</span>
+<a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a><span class="s">EOF</span>
+</code></pre></div>
+<p>Then link the SAFE to the new shares with a
+<a href="../../../schema_markdown/schema/objects/transactions/conversion/ConvertibleConversion/"><code>TX_CONVERTIBLE_CONVERSION</code></a>.
+Use the SAFE's <code>security_id</code> and the <code>trigger_id</code> that selects the financing terms. Explain why it
+converted in the required <code>reason_text</code>. In <code>resulting_security_ids</code>, use the new stock's
+<code>security_id</code> (<code>series-a-pa2</code>). The issuance transaction has its own <code>id</code> (<code>issue-series-a-pa2</code>).</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>ocf<span class="w"> </span>add<span class="w"> </span>convertibles.ocf.zip<span class="w"> </span>TX_CONVERTIBLE_CONVERSION<span class="w"> </span>--in<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="s">{</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="s">  &quot;id&quot;: &quot;convert-safe-1&quot;,</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="s">  &quot;security_id&quot;: &quot;safe-1&quot;,</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="s">  &quot;date&quot;: &quot;2025-02-03&quot;,</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="s">  &quot;trigger_id&quot;: &quot;safe-1-equity-financing&quot;,</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="s">  &quot;reason_text&quot;: &quot;Converted in the Series A Preferred financing&quot;,</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="s">  &quot;resulting_security_ids&quot;: [&quot;series-a-pa2&quot;]</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="s">}</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="s">EOF</span>
+</code></pre></div>
+<p>This <a href="../../../explainers/TraversingTransactions/#terminal-transactions">terminal transaction</a> ends
+<code>safe-1</code>. The entire SAFE converts, so omit <code>balance_security_id</code>. We record the 250,000 shares in
+the stock issuance's <code>quantity</code> and leave out the conversion's optional <code>quantity_converted</code>.</p>
+<h2 id="what-happens-to-w-2">What happens to W-2?<a class="headerlink" href="#what-happens-to-w-2" title="Permanent link">#</a></h2>
+<p>Granite Peak's $5 million meets
+<a href="../../warrants/Warrants/#issue-w-2-for-preferred-stock-in-a-future-round">W-2's financing threshold</a>.
+Harbor Street can choose whether to exercise. We leave W-2 outstanding.</p>
+<p>To model an exercise at closing, date both transactions February 3, 2025 and give each a new <code>id</code>.
+In a <code>TX_STOCK_ISSUANCE</code>, issue 125,000 shares of <code>series-a-preferred</code> to <code>harbor-street</code> at $2.00
+each ($250,000 total) under a new <code>security_id</code>. List that ID in <code>resulting_security_ids</code> on the
+<code>TX_WARRANT_EXERCISE</code> for <code>warrant-w2</code> with <code>trigger_id</code> set to <code>w2-next-financing</code>.</p>
+<h2 id="check-the-result">Check the result<a class="headerlink" href="#check-the-result" title="Permanent link">#</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>ocf<span class="w"> </span>validate<span class="w"> </span>convertibles.ocf.zip
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>ocf<span class="w"> </span>list<span class="w"> </span>convertibles.ocf.zip<span class="w"> </span>--type<span class="w"> </span>TX_CONVERTIBLE_ISSUANCE
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>ocf<span class="w"> </span>list<span class="w"> </span>convertibles.ocf.zip<span class="w"> </span>--type<span class="w"> </span>TX_CONVERTIBLE_CONVERSION
+</code></pre></div>
+<p>Validation checks the schemas and file checksums. The lists should show <code>issue-safe-1</code> and
+<code>convert-safe-1</code> in <code>Transactions.ocf.json</code>. For cross-record rules, see
 <a href="https://github.com/Open-Cap-Table-Coalition/OCF-Tools">OCF-Tools</a>.</p>
 <p>Compare your records with the <a href="../samples/Transactions.ocf.json">sample transactions</a> or download the
-<a href="../convertibles_aperture_science_inc.ocf.zip">completed package</a>.</p>
+<a href="../convertibles_aperture_science_inc.ocf.zip">completed package</a>. Your <code>generated_at</code> timestamp will
+differ, and JSON formatting can change file checksums.</p>
 
 
 
