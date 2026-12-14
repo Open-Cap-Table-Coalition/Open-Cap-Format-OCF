@@ -16,7 +16,7 @@ import {
   listRecords,
   withPackage,
 } from "./lib/package.mjs";
-import { prompted } from "./lib/prompt.mjs";
+import { prompted, skeleton } from "./lib/prompt.mjs";
 
 const help = `ocf describe TYPE
 ocf object TYPE [--in FILE|-]
@@ -25,6 +25,7 @@ ocf validate FILE|DIR|ZIP|- [--format json|jsonl]
 ocf init DIR|ZIP --as-of YYYY-MM-DD [--issuer FILE]
 ocf list DIR|ZIP [--type TYPE]
 ocf add DIR|ZIP TYPE [--in FILE|-]
+ocf template TYPE
 Schema source: --schema-dir DIR | --ocf-version VERSION | --schema-ref BRANCH|TAG|SHA
 Extension checks, for validate DIR only: --include-extensions [--accepted-only]
 Extension registry: --registry-ref BRANCH|TAG|SHA (default: main) | --registry-dir DIR
@@ -74,7 +75,7 @@ async function main() {
     return;
   }
   // Each command takes one positional argument; add takes two.
-  const commands = /^(describe|object|export|validate|init|list|add)$/;
+  const commands = /^(describe|object|export|validate|init|list|add|template)$/;
   if (!commands.test(command) || args.length !== (command === "add" ? 2 : 1))
     throw new Error(help);
   const [target, type] = args;
@@ -96,6 +97,15 @@ async function main() {
       resolvedSha = sha;
     })
   );
+  if (command === "template") {
+    // object_type is the type asked for, also for a type with two names.
+    const record = {
+      ...skeleton(schemas.describe(target)),
+      object_type: target,
+    };
+    console.log(JSON.stringify(record, null, 2));
+    return;
+  }
   if (command === "describe") {
     console.log(JSON.stringify(schemas.describe(target), null, 2));
     return;

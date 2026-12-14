@@ -12,6 +12,7 @@ function hint(schema) {
 function label(schema, index) {
   const type = schema.properties?.type?.const;
   if (type !== undefined) return type;
+  if (schema.type === "null") return "null (leave it empty)";
   const stability = schema["x-ocf-stability"];
   return (
     [stability && "[" + stability + "]", hint(schema)]
@@ -74,8 +75,9 @@ async function scalar(ask, at, schema, name) {
 // object are not asked about: the record is validated once it is complete.
 async function fill(schema, ask, at = "", given = {}) {
   if ("const" in schema) return schema.const;
+  if (schema.type === "null") return null;
   const choices = schema.oneOf ?? schema.anyOf;
-  if (choices && !Object.keys(schema.properties ?? {}).length) {
+  if (choices && schema.type !== "object") {
     const index = await choose(ask, at || "/", choices.map(label));
     return fill(choices[index], ask, at, given);
   }
@@ -111,6 +113,33 @@ async function fill(schema, ask, at = "", given = {}) {
       record[name] = await fill(properties[name], ask, at + "/" + name);
     else ask.say("Not one of the fields listed: " + name);
   }
+}
+
+// The smallest value the schema accepts, as a skeleton to fill in: each
+// required property and each `const`, the first shape where several are
+// allowed, and the fewest items an array needs. A value to supply is a
+// placeholder in angle brackets, such as "<date>". An `id` is a new UUID.
+export function skeleton(schema, name) {
+  if ("const" in schema) return schema.const;
+  if (schema.type === "null") return null;
+  const choices = schema.oneOf ?? schema.anyOf;
+  if (choices && schema.type !== "object") return skeleton(choices[0], name);
+  if (schema.enum) return "<" + schema.enum.join("|") + ">";
+  if (schema.type === "array")
+    return Array.from({ length: schema.minItems ?? 0 }, () =>
+      skeleton(schema.items ?? {})
+    );
+  if (schema.type === "object")
+    return Object.fromEntries(
+      Object.entries(schema.properties ?? {})
+        .filter(
+          ([key, value]) => schema.required?.includes(key) || "const" in value
+        )
+        .map(([key, value]) => [key, skeleton(value, key)])
+    );
+  if (name === "id" && schema.type === "string") return randomUUID();
+  const kind = [schema.format ?? schema.type, schema.pattern];
+  return "<" + kind.filter(Boolean).join(" matching ") + ">";
 }
 
 // Builds a value for the schema from answers on stdin, one a line. Questions

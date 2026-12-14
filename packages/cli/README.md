@@ -45,6 +45,7 @@ ocf add ./cap-table STAKEHOLDER --in person.json
 ocf add ./cap-table TX_WARRANT_ISSUANCE
 ocf list ./cap-table --type STAKEHOLDER
 ocf validate ./cap-table
+ocf template TX_STOCK_ISSUANCE > issuance.json
 ```
 
 `init` writes the smallest valid package: a manifest with the issuer, the as-of date and an empty
@@ -57,6 +58,12 @@ from. A blank `id` gets a new UUID. The record goes at the end of the last file 
 for its type, or into a new file. `add` rewrites that file as JSON indented by two spaces and
 updates its checksum and the manifest's `generated_at`. It refuses an invalid record or package and
 leaves the package as it was. It does not check that the IDs a record names exist.
+
+`template` prints the smallest record of a type as a skeleton to fill in: its required fields, the
+first shape wherever the schema allows several, the fewest items each list needs, and a new UUID as
+its `id`. Each value to supply is a placeholder in angle brackets, such as `<date>`; some, such as
+`<string>`, would pass validation as they are, so replace every one. Then add the record with
+`ocf add --in`.
 
 `list` checks the package, then prints the issuer and each record, one a line: object type, ID and
 file, separated by tabs. `--type` lists one type.
