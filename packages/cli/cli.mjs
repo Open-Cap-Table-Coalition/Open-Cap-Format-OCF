@@ -4,7 +4,6 @@ import {
   checkExtensionOptions,
   exportRecords,
   verifyDirectory,
-  writePackage,
 } from "./lib/export.mjs";
 import { parseArgs } from "node:util";
 import { catalog, loadSchemas } from "./lib/schema.mjs";
@@ -68,9 +67,6 @@ async function main() {
     acceptedOnly: values["accepted-only"],
     registryDir: values["registry-dir"],
     registryRef: values["registry-ref"],
-    reportCommit: (sha) => {
-      registrySha = sha;
-    },
   };
   if (values["registry-dir"] === "")
     throw new Error("--registry-dir needs a directory");
@@ -97,36 +93,33 @@ async function main() {
     console.log(JSON.stringify(schemas.describe(target), null, 2));
     return;
   }
-  async function readObject(type, file, format = values.format) {
-    if (file === undefined)
-      return {
-        data: await prompted(schemas.describe(type), { object_type: type }),
-        source: type,
-      };
+  async function readObject(target, file, format = values.format) {
+    if (file === undefined) return prompted(schemas, target);
     const rows = await records(file, format);
     if (rows.length !== 1) throw new Error("Expected one object");
     const [{ data, source }] = rows;
     if (!data || typeof data !== "object" || Array.isArray(data))
       throw new Error(source + " expected an object");
-    if (Object.hasOwn(data, "object_type") && data.object_type !== type)
-      throw new Error(source + " /object_type conflicts with " + type);
-    return { data: { ...data, object_type: type }, source };
+    if (Object.hasOwn(data, "object_type") && data.object_type !== target)
+      throw new Error(source + " /object_type conflicts with " + target);
+    const object = { ...data, object_type: target };
+    schemas.validate(object, source);
+    return object;
   }
   if (command === "object") {
-    const { data, source } = await readObject(target, values.in ?? "-");
-    schemas.validate(data, source);
-    console.log(JSON.stringify(data));
+    const object = await readObject(target, values.in ?? "-");
+    console.log(JSON.stringify(object));
     return;
   }
   if (command === "export") return exportRecords(target, values, schemas);
   const usePackage = (use) =>
     packages.withPackage(target, command, schemas, use);
   if (command === "init") {
-    const asOf = values["as-of"];
-    if (!asOf) throw new Error("init requires --as-of YYYY-MM-DD");
-    await packages.checkNew(target);
-    const { data: issuer } = await readObject("ISSUER", values.issuer, "json");
-    return usePackage((dir) => writePackage(dir, { issuer, asOf }, schemas));
+    if (!values["as-of"]) throw new Error("init requires --as-of YYYY-MM-DD");
+    const issuer = () => readObject("ISSUER", values.issuer, "json");
+    return usePackage((out) =>
+      exportRecords(undefined, { ...values, out }, schemas, issuer)
+    );
   }
   if (command === "list") {
     if (values.type !== undefined) schemas.describe(values.type);
@@ -135,15 +128,23 @@ async function main() {
   if (command === "add") {
     const [type] = extra;
     const read = () => readObject(type, values.in);
-    const { data, warnings } = await usePackage((dir) =>
-      packages.addRecord(dir, schemas, type, read)
+    const { data, warnings } = await usePackage((dir, scratch) =>
+      packages.addRecord(dir, schemas, type, read, scratch)
     );
     console.log(JSON.stringify(data));
     return warnings;
   }
   const archive = packages.isZip(target) && values.format === undefined;
   if (target !== "-" && (archive || (await stat(target)).isDirectory()))
-    return usePackage((dir) => verifyDirectory(dir, schemas, extensionOptions));
+    return usePackage(validate);
+  function validate(target) {
+    return verifyDirectory(target, schemas, {
+      ...extensionOptions,
+      reportCommit: (sha) => {
+        registrySha = sha;
+      },
+    });
+  }
   if (values["include-extensions"]) throw new Error(directoryOnly);
   for (const { data, source } of await records(target, values.format)) {
     if (data?.file_type) schemas.checkFile(data.file_type, data, source);

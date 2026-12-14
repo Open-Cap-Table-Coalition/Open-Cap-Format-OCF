@@ -461,6 +461,7 @@ export async function verifyPackage(pkg, schemas, options = {}) {
 }
 
 async function inputs(target, issuer) {
+  if (target === undefined) return [];
   if (target === "-" || !(await stat(target)).isDirectory()) return [target];
   const issuerPath = await realpath(issuer);
   const files = [];
@@ -472,24 +473,14 @@ async function inputs(target, issuer) {
   return files.sort();
 }
 
-export async function exportRecords(target, options, schemas) {
+export async function exportRecords(target, options, schemas, readIssuer) {
   const { issuer: issuerFile, out, "as-of": asOf } = options;
-  if (!issuerFile || !out || !asOf)
+  if ((!issuerFile && !readIssuer) || !out || !asOf)
     throw new Error(
       "export requires --issuer FILE --as-of YYYY-MM-DD --out DIR"
     );
-  await checkDestination(out);
-  const issuer = JSON.parse(await readFile(issuerFile, "utf8"));
-  const files = await inputs(target, issuerFile);
-  return writePackage(
-    out,
-    { issuer, asOf, files, format: options.format },
-    schemas
-  );
-}
-
-export async function checkDestination(out) {
   const destination = resolve(out);
+  // Publishing by rename keeps a failed export from leaving half-written files.
   const existing = await lstat(destination).catch((error) => {
     if (error.code !== "ENOENT") throw error;
   });
@@ -498,15 +489,10 @@ export async function checkDestination(out) {
     (!existing.isDirectory() || (await readdir(destination)).length)
   )
     throw new Error("Output must be a new or empty directory: " + out);
-  return destination;
-}
 
-export async function writePackage(
-  out,
-  { issuer, asOf, files = [], format },
-  schemas
-) {
-  const destination = await checkDestination(out);
+  const issuer = readIssuer
+    ? await readIssuer()
+    : JSON.parse(await readFile(issuerFile, "utf8"));
   const manifestSchema = schemas.files.get(manifestType);
   const manifest = {
     file_type: manifestType,
@@ -517,8 +503,8 @@ export async function writePackage(
   };
   const groups = new Map();
   const fileCategories = categories(schemas);
-  for (const file of files) {
-    for (const { data, source } of await records(file, format)) {
+  for (const file of await inputs(target, issuerFile)) {
+    for (const { data, source } of await records(file, options.format)) {
       schemas.validate(data, source);
       const type = schemas.routes.get(data.object_type);
       if (!fileCategories.has(type))
@@ -530,7 +516,6 @@ export async function writePackage(
     }
   }
   await mkdir(dirname(destination), { recursive: true });
-  // Publish by rename only once the package validates.
   const staged = await mkdtemp(join(dirname(destination), ".ocf-export-"));
   try {
     for (const [type, { field, filename }] of fileCategories) {

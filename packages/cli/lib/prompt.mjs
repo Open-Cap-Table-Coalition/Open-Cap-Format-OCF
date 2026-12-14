@@ -3,8 +3,7 @@ import { createInterface } from "node:readline";
 
 function hint(schema) {
   const text = schema.description?.replace(/\s+/g, " ").trim();
-  if (!text || text.length <= 160) return text;
-  return text.slice(0, 159).trimEnd() + " …";
+  return text?.length > 160 ? text.slice(0, 159).trimEnd() + " …" : text;
 }
 
 function label(schema, index) {
@@ -12,11 +11,8 @@ function label(schema, index) {
   if (type !== undefined) return type;
   if (schema.type === "null") return "null (leave it empty)";
   const stability = schema["x-ocf-stability"];
-  return (
-    [stability && "[" + stability + "]", hint(schema)]
-      .filter(Boolean)
-      .join(" ") || "option " + (index + 1)
-  );
+  const name = hint(schema) || "option " + (index + 1);
+  return stability ? "[" + stability + "] " + name : name;
 }
 
 async function choose(ask, at, names) {
@@ -44,14 +40,12 @@ async function count(ask, at, minimum) {
 
 async function scalar(ask, at, schema) {
   const formats = { date: " (YYYY-MM-DD)", "date-time": " (ISO 8601)" };
-  const format = formats[schema.format] ?? "";
   const generated = at.endsWith("/id") && schema.type === "string";
+  const format = generated ? " (Enter for a new UUID)" : formats[schema.format];
   const description = hint(schema);
   if (description) ask.say("  " + description);
   for (;;) {
-    const answer = await ask(
-      at + format + (generated ? " (Enter for a new UUID)" : "") + ": "
-    );
+    const answer = await ask(at + (format ?? "") + ": ");
     if (generated && !answer) return randomUUID();
     if (schema.type === "boolean") {
       if (/^(y|yes|true)$/i.test(answer)) return true;
@@ -128,7 +122,8 @@ async function fill(schema, ask, at = "", given = {}) {
 }
 
 // Use one iterator for both piped and terminal input. Keep stdout for JSON.
-export async function prompted(schema, given) {
+export async function prompted(schemas, type) {
+  const schema = schemas.describe(type);
   const { stdin: input, stderr: output } = process;
   const reader = createInterface({ input, output, terminal: !!input.isTTY });
   const lines = reader[Symbol.asyncIterator]();
@@ -140,7 +135,9 @@ export async function prompted(schema, given) {
   };
   ask.say = (text) => output.write(text + "\n");
   try {
-    return await fill(schema, ask, "", given);
+    const data = await fill(schema, ask, "", { object_type: type });
+    schemas.validate(data, type);
+    return data;
   } finally {
     reader.close();
   }

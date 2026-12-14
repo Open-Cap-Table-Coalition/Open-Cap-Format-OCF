@@ -47,28 +47,22 @@ ocf list ./cap-table --type STAKEHOLDER
 ocf validate ./cap-table
 ```
 
-`init` creates a manifest with the issuer, the as-of date and the required file lists. Use a new or
-empty directory or a new ZIP. Omit `--issuer` to enter the issuer interactively.
+`init` accepts a new or empty directory or a new ZIP. Omit `--issuer` to enter the issuer
+interactively. `add` reads one record from `--in FILE` or `--in -` (stdin). Without `--in`, choose
+schema versions and enter required and optional fields at the prompts. Leave `id` blank for a UUID.
 
-`add` reads one record from `--in FILE` or `--in -` (stdin). Without `--in` it prompts for required
-fields, offers optional fields and lets you choose between schema versions and conversion shapes.
-Leave a prompted `id` blank for a new UUID. On success it prints the added record as JSON.
+`add` appends to the last file for that type or creates one, updates checksums and `generated_at`,
+then prints the saved record as JSON. A cleanup warning means the change succeeded. Use one writer
+in a trusted directory where others cannot replace paths during edits. After an interruption, check
+the package and retain any `.ocf-…/original` backup before moving the staging directory aside.
 
-`add` appends to the last file listed for that type, creating one if necessary. It updates the
-file's checksums and the manifest's `generated_at`. Invalid input leaves the package unchanged. The
-CLI does not check whether referenced IDs exist.
+`list` prints the issuer and core records, optionally filtered by `--type`. Each line gives the
+object type, ID and file separated by tabs, with JSON string escaping and no quotes.
 
-Run one writer at a time. An interrupted write can leave a private `.ocf-…` staging directory.
-Before moving it aside, confirm the writer stopped, check which changes landed and retain any
-`original` file for recovery.
-
-`list` prints the issuer and each core record, optionally filtered by `--type`. Each line gives the
-object type, ID and file separated by tabs. Fields use JSON string escaping without quotes.
-
-These commands and `validate` check the package as a directory or a `.zip` with `Manifest.ocf.json`
-at its root. ZIP paths must be unique and relative, without backslashes or empty, `.` or `..`
-segments. The unpacked size limit is 512 MiB. For plain JSON or JSONL with a `.zip` filename, pass
-`validate --format json` or `validate --format jsonl`.
+These commands and `validate` accept a directory or a `.zip` with `Manifest.ocf.json` at the root.
+ZIP paths must be unique and relative, without backslashes or empty, `.` or `..` segments. Both the
+archive and its unpacked contents must fit within 512 MiB. For JSON or JSONL with a `.zip` name,
+pass `validate --format json` or `validate --format jsonl`.
 
 ## Update checksums
 

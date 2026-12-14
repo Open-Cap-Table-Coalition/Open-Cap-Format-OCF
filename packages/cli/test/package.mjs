@@ -68,13 +68,12 @@ test("add creates and appends to the right files and list escapes each field", a
   const manifest = await json(dir);
   assert.notEqual(manifest.generated_at, before.generated_at);
   assert.equal(await read(dir, people), bytes);
-  const transactions = "Transactions.ocf.json";
-  const sum = md5(await read(dir, transactions));
+  const sum = md5(await read(dir, "Transactions.ocf.json"));
   assert.deepEqual(manifest, {
     ...before,
     generated_at: manifest.generated_at,
     stakeholders_files: [{ filepath: "./" + people, md5: md5(bytes) }],
-    transactions_files: [{ filepath: "./" + transactions, md5: sum }],
+    transactions_files: [{ filepath: "./Transactions.ocf.json", md5: sum }],
   });
   const rows = [
     "ISSUER\ti1\tManifest.ocf.json",
@@ -106,6 +105,15 @@ test("add uses the last file and updates all its checksums, including extensions
   assert.equal((await json(dir, filepath)).items[1].id, "p2");
   const listed = success(run(["list", dir, "--type", person, ...current]));
   assert.equal(listed.trim().split(/\r?\n/).length, 3);
+  const parent = join(dir, "profiles");
+  const moved = parent + "-old";
+  const pending = addRecord(dir, schemas, person, async () => {
+    await fs.rename(parent, moved);
+    await fs.cp(moved, parent, { recursive: true });
+    return stakeholder;
+  });
+  await assert.rejects(pending, /changed during add/);
+  assert.equal((await json(dir, filepath)).items.length, 2);
 });
 
 test("invalid inputs, checksum failures and unlisted files leave the package intact", async (t) => {
@@ -141,10 +149,8 @@ test("a failed manifest rename restores an existing file or removes a new one", 
     return rename(from, to);
   });
   for (const data of [stakeholder, { ...acceptance, object_type: tx }]) {
-    await assert.rejects(
-      addRecord(dir, schemas, data.object_type, () => ({ data })),
-      /rename failed/
-    );
+    const edit = addRecord(dir, schemas, data.object_type, () => data);
+    await assert.rejects(edit, /rename failed/);
     assert.deepEqual((await fs.readdir(dir)).sort(), [manifestName, people]);
     assert.equal(await read(dir, people), bytes);
     assert.equal(await read(dir), saved);
@@ -155,7 +161,7 @@ test("a second add cannot silently overwrite a completed edit", async (t) => {
   const dir = await exported(t, current);
   const pending = addRecord(dir, schemas, person, () => {
     success(add(dir, tx, acceptance, ...current));
-    return { data: stakeholder };
+    return stakeholder;
   });
   await assert.rejects(pending, /changed during add/);
   success(run(["validate", dir, ...current]));
@@ -170,13 +176,10 @@ test("add prompts for required fields, optional fields and nested choices", asyn
   assert.match(record.id, /^[0-9a-f]{8}-[0-9a-f]{4}-/);
   assert.deepEqual(record, { ...stakeholder, id: record.id });
   assert.match(asked.stderr, /\/name\/legal_name: /);
-  const warrant = [
-    ...["w1", "2024-02-01", "w-sec-1", "W-1", "p1", "0", "1.00", "USD"],
-    ...["1", "ELECTIVE_AT_WILL", "T1", "WARRANT_CONVERSION_RIGHT", "3"],
-    ...["1000", "converts_to_stock_class_id", "common", ""],
-    ...["nope", "", "quantity", "1000", ""],
-  ];
-  const input = warrant.join("\n") + "\n";
+  const input =
+    "w1\n2024-02-01\nw-sec-1\nW-1\np1\n0\n1.00\nUSD\n" +
+    "1\nELECTIVE_AT_WILL\nT1\nWARRANT_CONVERSION_RIGHT\n3\n" +
+    "1000\nconverts_to_stock_class_id\ncommon\n\nnope\n\nquantity\n1000\n\n";
   const built = run(["add", dir, "TX_WARRANT_ISSUANCE"], input);
   const issued = JSON.parse(success(built));
   assert.match(built.stderr, /1\) AUTOMATIC_ON_CONDITION/);
@@ -250,7 +253,7 @@ test("ZIPs require a root manifest and safe, unique paths", async (t) => {
   refused(run(["validate", zip]), /test\.zip[\\/]Manifest.ocf.json/);
   for (const name of ["../escape", "a//b", "a\\b", "/abs", "D:/abs", "../"]) {
     await fs.writeFile(zip, zipSync({ ...entries, [name]: manifest }));
-    refused(run(["validate", zip]), /entry is not a relative path/);
+    refused(run(["validate", zip]), /Invalid ZIP path/);
   }
   // Give two central directory entries the same name.
   const other = "another-file.json";
@@ -263,7 +266,7 @@ test("ZIPs require a root manifest and safe, unique paths", async (t) => {
     success(run(["validate", zip, "--format", format]));
 });
 
-test("an edit that exceeds the unpacked size limit keeps the original ZIP", async (t) => {
+test("ZIP limits apply before reading and before publishing", async (t) => {
   const zip = await init(t, "size.zip", ...current);
   const original = await fs.readFile(zip);
   const edit = withPackage(zip, "add", schemas, async (dir) => {
@@ -273,4 +276,26 @@ test("an edit that exceeds the unpacked size limit keeps the original ZIP", asyn
   });
   await assert.rejects(edit, /would unpack to over 512 MiB/);
   assert.deepEqual(await fs.readFile(zip), original);
+  await fs.truncate(zip, 512 * 1024 * 1024 + 1);
+  refused(run(["validate", zip]), /ZIP exceeds 512 MiB/);
+});
+
+test("cleanup errors still return the committed record with warnings", async (t) => {
+  const dir = await exported(t, current);
+  const zip = await init(t, "cap.zip", ...current);
+  const remove = fs.rm;
+  t.mock.method(fs, "rm", async (...args) => {
+    await remove(...args);
+    throw new Error("cleanup failed");
+  });
+  for (const target of [dir, zip]) {
+    const edit = (root, scratch) =>
+      addRecord(root, schemas, person, () => stakeholder, scratch);
+    const { data, warnings } = await withPackage(target, "add", schemas, edit);
+    assert.deepEqual(data, stakeholder);
+    assert.equal(warnings.length, target === dir ? 1 : 2);
+    assert.match(warnings[0], /cleanup failed/);
+    success(run(["validate", target, ...current]));
+  }
+  t.mock.restoreAll();
 });
