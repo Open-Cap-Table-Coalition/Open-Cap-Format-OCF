@@ -1,1 +1,5 @@
 docs/schema_markdown/** linguist-generated=true
+
+# Tutorial OCF packages: their manifests hold the MD5 checksum of each file's exact bytes, so Git
+# must not change their line endings on checkout.
+docs/tutorials/*/samples/** -text
