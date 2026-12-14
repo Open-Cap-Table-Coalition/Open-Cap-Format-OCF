@@ -5,9 +5,15 @@ npm run schema:enforce-copyright-notices && git add schema
 npm run docs:generate && git add docs/schema_markdown
 npx lint-staged
 # A sample package's manifest lists the MD5 checksum of each of its files. Once
-# lint-staged has formatted the staged files, set the checksums of any sample
-# package this commit changes and stage the manifests that change.
-if ! git diff --cached --quiet -- samples docs; then
+# lint-staged has formatted the staged files, set the checksums of the sample
+# packages and stage the manifests that change. The checksums are taken from the
+# working tree, so a sample file must not differ from what is staged.
+if ! git diff --cached --quiet -- 'samples/*.json' 'docs/*.json'; then
+  if ! git diff --quiet -- 'samples/*.json' 'docs/*.json' ||
+    [ -n "$(git ls-files --others --exclude-standard -- 'samples/*.json' 'docs/*.json')" ]; then
+    echo "Stage or stash every change to the sample files under samples/ and docs/ first: their checksums are taken from the working tree." >&2
+    exit 1
+  fi
   npm run samples:update-checksums
-  git add --update -- '*Manifest.ocf.json'
+  git add --update -- 'samples/*Manifest.ocf.json' 'docs/*Manifest.ocf.json'
 fi
