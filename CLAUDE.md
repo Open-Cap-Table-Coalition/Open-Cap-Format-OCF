@@ -61,6 +61,9 @@ Run these before pushing:
 
 ## Reuse the shared helpers
 
+When fixing a bug, check the shared utility first. If the same behavior applies to its callers, fix
+it there and add a regression test. Keep caller-specific behavior in the caller.
+
 Code and tests that read `/schema` or validate against it use the helpers in `utils/schema-utils`,
 so the validator, the generators, the CLI and their tests read schemas and report problems the same
 way. Look here before writing a walk over `/schema`, an Ajv instance or a schema URL:

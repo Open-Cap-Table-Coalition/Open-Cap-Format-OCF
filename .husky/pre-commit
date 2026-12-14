@@ -1,16 +1,13 @@
 #!/bin/sh
 . "$(dirname "$0")/_/husky.sh"
 
-# A sample package's manifest lists the MD5 checksum of each of its files. The
-# hook sets them from the working tree, after lint-staged has formatted the
-# staged files, so a commit that stages a sample JSON file stops here if a
-# sample file differs from what is staged.
+# Refuse partial sample edits before staging anything, including generated docs.
 samples_staged=false
 if ! git diff --cached --quiet -- 'samples/*.json' 'docs/*.json'; then
   samples_staged=true
   if ! git diff --quiet -- 'samples/*.json' 'docs/*.json' ||
     [ -n "$(git ls-files --others --exclude-standard -- 'samples/*.json' 'docs/*.json')" ]; then
-    echo "Stage or stash every change to the sample files under samples/ and docs/ first: their checksums are taken from the working tree." >&2
+    echo "Stage or stash all changes to sample JSON files under samples/ and docs/ first." >&2
     exit 1
   fi
 fi
@@ -19,6 +16,6 @@ npm run schema:enforce-copyright-notices && git add schema
 npm run docs:generate && git add docs/schema_markdown
 npx lint-staged
 if [ "$samples_staged" = true ]; then
-  npm run samples:update-checksums
-  git add --update -- 'samples/*Manifest.ocf.json' 'docs/*Manifest.ocf.json'
+  npm run samples:update-checksums -- --staged
+  git add --update -- ':(glob)samples/**/Manifest.ocf.json' ':(glob)docs/**/Manifest.ocf.json'
 fi

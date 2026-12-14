@@ -1,17 +1,14 @@
 // The files of an OCF package and the checksums its manifest lists for them.
 // Node's own modules only, so the repository's scripts can use it without
 // installing or building the CLI.
+import { isUtf8 } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
-import {
-  readFile,
-  realpath,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import fs from "node:fs/promises";
+import { isAbsolute, join, relative, sep } from "node:path";
 
+// Manifest paths and JSON error messages can contain line breaks.
+export const oneLine = (text) =>
+  text.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
 export const manifestName = "Manifest.ocf.json";
 export const md5 = (bytes) => createHash("md5").update(bytes).digest("hex");
 
@@ -26,81 +23,74 @@ export function parsed(bytes, name) {
 export async function containedFile(root, filepath, scope = "export") {
   if (isAbsolute(filepath))
     throw new Error("Expected relative manifest path: " + filepath);
-  const path = await realpath(join(root, filepath));
+  const path = await fs.realpath(join(root, filepath));
   const rel = relative(root, path);
   if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel))
     throw new Error("Path outside " + scope + ": " + filepath);
-  if (!(await stat(path)).isFile())
+  if (!(await fs.stat(path)).isFile())
     throw new Error("Expected file: " + filepath);
   return path;
 }
 
+export async function readManifest(dir, scope = "export") {
+  const root = await fs.realpath(dir);
+  if (!(await fs.stat(root)).isDirectory())
+    throw new Error("Expected a package directory: " + dir);
+  const path = await containedFile(root, manifestName, scope);
+  const bytes = await fs.readFile(path);
+  if (!isUtf8(bytes)) throw new Error(manifestName + " is not UTF-8");
+  const text = bytes.toString();
+  return { root, path, scope, text, manifest: parsed(text, manifestName) };
+}
+
+// Validation and repair must agree on the file and the bytes being checked.
+export async function listedFile(pkg, entry, read = fs.readFile) {
+  const file = await containedFile(pkg.root, entry.filepath, pkg.scope);
+  if (file === pkg.path) throw new Error(manifestName + " cannot list itself");
+  const bytes = await read(file);
+  const sum = md5(bytes);
+  const matches =
+    typeof entry.md5 === "string" && entry.md5.toLowerCase() === sum;
+  return { file, bytes, sum, matches };
+}
+
 const token = (key) => String(key).replace(/~/g, "~0").replace(/\//g, "~1");
 
-// Where each value of JSON text starts and ends, by JSON pointer, so that one
-// value can be replaced and every other byte kept. The text must parse.
-function valueRanges(text) {
+// JSON.parse already checked the syntax. Walk the values in source order,
+// keeping strings (including escapes) intact and skipping separators.
+function checksumRanges(text) {
+  const tokens = text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]]|[^\s,:{}[\]"]+/g);
+  const take = () => tokens.next().value;
   const ranges = new Map();
-  let at = 0;
-  const space = () => {
-    while (" \t\n\r".includes(text[at])) at++;
-  };
-  const string = () => {
-    const start = at++;
-    while (text[at] !== '"') at += text[at] === "\\" ? 2 : 1;
-    return text.slice(start, ++at);
-  };
-  const value = (pointer) => {
-    space();
-    const start = at;
-    const open = text[at];
-    if (open === "{" || open === "[") {
-      at++;
-      space();
-      for (let index = 0; text[at] !== (open === "{" ? "}" : "]"); index++) {
-        let key = index;
-        if (open === "{") {
-          key = JSON.parse(string());
-          space();
-          at++; // the colon
-        }
-        value(pointer + "/" + token(key));
-        space();
-        if (text[at] === ",") at++;
-        space();
+  function visit(pointer, first) {
+    let last = first;
+    const object = first[0] === "{";
+    if (object || first[0] === "[") {
+      for (let index = 0; ; index++) {
+        last = take();
+        if (last[0] === "}" || last[0] === "]") break;
+        const key = object ? JSON.parse(last[0]) : index;
+        visit(pointer + "/" + token(key), object ? take() : last);
       }
-      at++;
-    } else if (open === '"') string();
-    else while (at < text.length && !",]} \t\n\r".includes(text[at])) at++;
-    ranges.set(pointer, [start, at]);
-  };
-  value("");
+    }
+    if (pointer.endsWith("/md5"))
+      ranges.set(pointer, [first.index, last.index + last[0].length]);
+  }
+  visit("", take());
   return ranges;
 }
 
-// Sets the md5 of each file the manifest in `dir` lists, in every top-level
-// list whose name ends in _files, to the checksum of the file's bytes. Only
-// those values change in the manifest's text. A listed file must be a file
-// inside the package. Nothing is written unless every listed file is read.
-// Returns the filepaths whose checksum changed, in the manifest's order.
-export async function updateChecksums(dir) {
-  const root = await realpath(dir);
-  if (!(await stat(root)).isDirectory())
-    throw new Error("Expected a package directory: " + dir);
-  const path = await containedFile(root, manifestName, "package");
-  let text;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      await readFile(path)
-    );
-  } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
-    throw new Error(manifestName + " is not UTF-8");
-  }
-  const manifest = parsed(text, manifestName);
+// Update only the md5 values in top-level *_files lists, after reading every
+// file. Return the changed paths in manifest order. The hook reads staged bytes.
+export async function updateChecksums(dir, read) {
+  const pkg = await readManifest(dir, "package");
+  const { path, text, manifest } = pkg;
+  const info = await fs.lstat(join(pkg.root, manifestName));
+  if (info.isSymbolicLink())
+    throw new Error(manifestName + " must not be a symbolic link");
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest))
     throw new Error(manifestName + " must be an object");
-  const ranges = valueRanges(text);
+  let ranges;
   const changes = [];
   for (const [field, list] of Object.entries(manifest)) {
     if (!field.endsWith("_files")) continue;
@@ -113,11 +103,9 @@ export async function updateChecksums(dir) {
         throw new Error(manifestName + " " + at + "/filepath must be a string");
       if (!Object.hasOwn(entry, "md5"))
         throw new Error(manifestName + " " + at + " has no md5");
-      const file = await containedFile(root, entry.filepath, "package");
-      const sum = md5(await readFile(file));
-      // Validation compares checksums without regard to case.
-      if (typeof entry.md5 === "string" && entry.md5.toLowerCase() === sum)
-        continue;
+      const { sum, matches } = await listedFile(pkg, entry, read);
+      if (matches) continue;
+      ranges ??= checksumRanges(text);
       const range = ranges.get(at + "/md5");
       if (!range)
         throw new Error(manifestName + " " + at + "/md5 cannot be located");
@@ -125,25 +113,25 @@ export async function updateChecksums(dir) {
     }
   }
   if (!changes.length) return [];
-  let updated = text;
-  // From the end, so that the ranges still to be replaced do not move.
-  for (const { sum, range } of [...changes].sort(
-    (a, b) => b.range[0] - a.range[0]
-  ))
-    updated =
-      updated.slice(0, range[0]) +
-      JSON.stringify(sum) +
-      updated.slice(range[1]);
+  const parts = [];
+  let offset = 0;
+  for (const {
+    sum,
+    range: [start, end],
+  } of changes.toSorted((a, b) => a.range[0] - b.range[0])) {
+    parts.push(text.slice(offset, start), JSON.stringify(sum));
+    offset = end;
+  }
+  parts.push(text.slice(offset));
   // Publishing by rename keeps a failed write from leaving half a manifest.
-  const temporary = join(dirname(path), "." + randomUUID() + ".tmp");
+  const temporary = join(pkg.root, "." + randomUUID() + ".tmp");
+  const mode = info.mode & 0o777;
   try {
-    await writeFile(temporary, updated, {
-      flag: "wx",
-      mode: (await stat(path)).mode,
-    });
-    await rename(temporary, path);
+    await fs.writeFile(temporary, parts.join(""), { flag: "wx", mode });
+    await fs.chmod(temporary, mode); // Restore permissions masked by the umask.
+    await fs.rename(temporary, path);
   } catch (error) {
-    await rm(temporary, { force: true });
+    if (error.code !== "EEXIST") await fs.rm(temporary, { force: true });
     throw error;
   }
   return changes.map(({ filepath }) => filepath);

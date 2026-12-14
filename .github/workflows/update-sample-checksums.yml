@@ -1,12 +1,7 @@
 name: Update Sample Checksums
 
-# A sample package's manifest lists the MD5 checksum of each of its files.
-# After each merge to main, this sets them with the CLI's `ocf checksums`
-# (npm run samples:update-checksums). main takes changes only through an
-# approved pull request of signed commits, so a change goes on the
-# automation/sample-checksums branch, as one commit that GitHub signs, in a
-# pull request for a maintainer to approve. Each run resets that branch to main
-# first, and a run that finds the checksums right closes the pull request.
+# main requires approved pull requests with signed commits. Keep one repair
+# PR current and close it when main no longer needs a correction.
 on:
   push:
     branches:
@@ -24,72 +19,60 @@ concurrency:
 jobs:
   update-sample-checksums:
     name: Update sample package checksums
-    # A manual run from another branch would reset the branch to that branch.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      # To reset the branch and commit to it.
       contents: write
-      # To open or close the pull request.
       pull-requests: write
-    env:
-      BRANCH: automation/sample-checksums
-      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
+      # A queued or re-run job must repair the latest main.
+      - uses: actions/checkout@v6
         with:
+          ref: main
           persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - uses: actions/setup-node@v6
         with:
           node-version-file: ".nvmrc"
 
-      # Uses only Node's own modules, so nothing is installed.
-      - name: Set the checksums
-        run: npm run samples:update-checksums
+      - run: npm run samples:update-checksums
 
       - name: Propose the new checksums
+        shell: bash
+        env:
+          BRANCH: automation/sample-checksums
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mapfile -t changed < <(git diff --name-only -- samples docs)
-          open=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
-          if [ "${#changed[@]}" -eq 0 ]; then
+          git diff --name-only -z -- ':(glob)samples/**/Manifest.ocf.json' ':(glob)docs/**/Manifest.ocf.json' > "$RUNNER_TEMP/manifests"
+          open=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f base=main -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
+          if [ ! -s "$RUNNER_TEMP/manifests" ]; then
             echo "The sample checksums on main are right."
-            if [ -n "$open" ]; then
-              gh pr close "$open" --comment "The sample checksums are right on main as of $GITHUB_SHA."
-            fi
+            if [ -n "$open" ]; then gh pr close "$open"; fi
             exit 0
           fi
 
-          # Start the branch at the commit this run checked.
+          base=$(git rev-parse HEAD)
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --silent 2>/dev/null; then
-            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" -f sha="$GITHUB_SHA" -F force=true --silent
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" -f sha="$base" -F force=true --silent
           else
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$GITHUB_SHA" --silent
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$base" --silent
           fi
 
-          # GitHub signs a commit made with createCommitOnBranch, as main's
-          # rules require of the commits a pull request brings.
-          for path in "${changed[@]}"; do
-            jq -n --arg path "$path" --arg contents "$(base64 -w0 "$path")" '{path: $path, contents: $contents}'
-          done | jq -s '{
+          # GitHub signs commits made with createCommitOnBranch.
+          while IFS= read -r -d '' path; do
+            jq -Rs --arg path "$path" '{path: $path, contents: @base64}' "$path"
+          done < "$RUNNER_TEMP/manifests" | jq -s --arg base "$base" '{
             query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { url } } }",
             variables: {input: {
               branch: {repositoryNameWithOwner: env.GITHUB_REPOSITORY, branchName: env.BRANCH},
-              expectedHeadOid: env.GITHUB_SHA,
-              message: {
-                headline: "Update sample package checksums",
-                body: ("Set by npm run samples:update-checksums for " + env.GITHUB_SHA + ".")
-              },
+              expectedHeadOid: $base,
+              message: {headline: "Update sample package checksums"},
               fileChanges: {additions: .}
             }}
           }' > "$RUNNER_TEMP/commit.json"
           gh api graphql --input "$RUNNER_TEMP/commit.json" --jq .data.createCommitOnBranch.commit.url
 
           if [ -z "$open" ]; then
-            body="On main at $GITHUB_SHA, a sample package's manifest lists checksums that do not match its files. This sets them with \`npm run samples:update-checksums\`, which runs the CLI's \`ocf checksums\`.
-
-          The Update Sample Checksums workflow opened this pull request. It resets the branch on each push to main and closes the pull request once main is right. Workflows do not run on a pull request that a workflow opens."
-            gh pr create --base main --head "$BRANCH" --title "Update sample package checksums" --body "$body"
+            gh pr create --base main --head "$BRANCH" --title "Update sample package checksums" \
+              --body 'Generated by npm run samples:update-checksums. The workflow refreshes this branch on each push to main and closes this PR when the checksums match.'
           fi

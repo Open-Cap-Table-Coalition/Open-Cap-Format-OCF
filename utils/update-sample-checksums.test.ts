@@ -1,68 +1,72 @@
-import { afterAll, beforeAll, describe, expect, it } from "@jest/globals";
-import { spawnSync } from "node:child_process";
+import { afterEach, beforeEach, expect, it } from "@jest/globals";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-describe("utils/update-sample-checksums.mjs", () => {
-  // A copy of two sample packages, each with a file changed, and a package
-  // whose manifest lists a file that does not exist.
-  let root: string;
-  const packages = ["docs/tutorials/options/samples", "samples"];
-  const run = () =>
-    spawnSync(
-      process.execPath,
-      ["utils/update-sample-checksums.mjs", "--root", root],
-      { encoding: "utf8" }
-    );
-  const manifest = (folder: string) =>
-    readFile(join(root, folder, "Manifest.ocf.json"), "utf8");
-
-  beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), "ocf-sample-checksums-"));
-    for (const folder of packages) {
-      await cp(folder, join(root, folder), { recursive: true });
-      const plans = join(root, folder, "StockPlans.ocf.json");
-      await writeFile(plans, (await readFile(plans, "utf8")) + "\n");
-    }
-    await mkdir(join(root, "docs/broken"));
-    await writeFile(
-      join(root, "docs/broken/Manifest.ocf.json"),
-      JSON.stringify({
-        stakeholders_files: [{ filepath: "./Missing.ocf.json", md5: "" }],
-      })
-    );
+let root: string;
+const run = (...args: string[]) =>
+  spawnSync(
+    process.execPath,
+    ["utils/update-sample-checksums.mjs", "--root", root, ...args],
+    { encoding: "utf8" }
+  );
+const manifest = (folder: string) => join(root, folder, "Manifest.ocf.json");
+const listed = (md5: string) =>
+  JSON.stringify({
+    stock_plans_files: [{ filepath: "./StockPlans.ocf.json", md5 }],
   });
-  afterAll(() => rm(root, { recursive: true }));
+const checksum = (text: string) => createHash("md5").update(text).digest("hex");
 
-  it("updates every sample package it can, reports the one it cannot and exits with 1", async () => {
-    const before = await Promise.all(packages.map(manifest));
-    const { status, stdout, stderr } = run();
-    expect(status).toBe(1);
-    expect(stdout).toBe(
-      packages
-        .map(
-          (folder) =>
-            `${folder}/Manifest.ocf.json: updated ./StockPlans.ocf.json\n`
-        )
-        .join("")
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "ocf-sample-checksums-"));
+});
+afterEach(() => rm(root, { recursive: true }));
+
+async function sample(folder: string, text?: string) {
+  await mkdir(join(root, folder), { recursive: true });
+  await writeFile(manifest(folder), listed(""));
+  if (text) await writeFile(join(root, folder, "StockPlans.ocf.json"), text);
+}
+
+it("updates all sample packages, reports missing files and is idempotent", async () => {
+  const packages = ["docs/a tutorial/samples", "samples"];
+  for (const folder of packages) await sample(folder, folder);
+  await sample("docs/broken");
+  const { status, stdout, stderr } = run();
+  expect(status).toBe(1);
+  expect(stdout.trim().split(/\r?\n/)).toEqual(
+    packages.map(
+      (folder) => folder + "/Manifest.ocf.json: updated ./StockPlans.ocf.json"
+    )
+  );
+  expect(stderr).toMatch(
+    /^docs\/broken: ENOENT: .*StockPlans\.ocf\.json'\r?\n$/
+  );
+  for (const folder of packages)
+    expect(await readFile(manifest(folder), "utf8")).toBe(
+      listed(checksum(folder))
     );
-    expect(stderr).toMatch(/^docs\/broken: ENOENT: .*Missing\.ocf\.json'\n$/);
-    for (const [index, folder] of packages.entries()) {
-      // Only the checksum of the changed file changed.
-      const old = JSON.parse(before[index]).stock_plans_files[0].md5;
-      const bytes = await readFile(join(root, folder, "StockPlans.ocf.json"));
-      const sum = createHash("md5").update(bytes).digest("hex");
-      expect(await manifest(folder)).toBe(before[index].replace(old, sum));
-    }
-  });
 
-  it("changes nothing once the checksums are right", async () => {
-    await rm(join(root, "docs/broken"), { recursive: true });
-    const before = await Promise.all(packages.map(manifest));
-    const { status, stdout, stderr } = run();
-    expect([status, stdout, stderr]).toEqual([0, "", ""]);
-    expect(await Promise.all(packages.map(manifest))).toEqual(before);
+  await rm(join(root, "docs/broken"), { recursive: true });
+  expect(run()).toMatchObject({ status: 0, stdout: "", stderr: "" });
+});
+
+it("hashes staged LF bytes even if the working copy uses CRLF", async () => {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: root, stdio: "pipe" });
+  git("init", "-q");
+  await writeFile(join(root, ".gitattributes"), "*.ocf.json text eol=lf\n");
+  await sample("samples", "{}\n");
+  git("add", ".");
+  await writeFile(join(root, "samples/StockPlans.ocf.json"), "{}\r\n");
+  expect(run("--staged")).toMatchObject({
+    status: 0,
+    stderr: "",
+    stdout: "samples/Manifest.ocf.json: updated ./StockPlans.ocf.json\n",
   });
+  expect(await readFile(manifest("samples"), "utf8")).toBe(
+    listed(checksum("{}\n"))
+  );
 });

@@ -112,30 +112,20 @@ It will also need to include md5 hashes and references to the other files mentio
 
 The
 [OCF CLI](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli)
-checks a folder as one OCF package: the manifest, each file it lists against the checksum the
-manifest lists for it, and each core OCF file against its schema. Extension files are checked
-against their schemas only with `--include-extensions`. It does not check that the IDs records refer
-to exist, or other cap table rules;
-[OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools) checks those.
+checks the manifest, each listed file's MD5 checksum and each core file's schema. Add
+`--include-extensions` to check extension schemas. For cap table rules, see
+[OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools).
 
-From the root of this repository, build the CLI once, then validate the examples for this
-walkthrough against the repository's schemas:
+From the repository root, build the CLI, update the checksums after any edits, then validate the
+package against the checked-out schemas.
 
-```commandline
+```sh
 cd packages/cli && npm ci && npm run build && cd ../..
+node packages/cli/cli.mjs checksums ./docs/tutorials/quickstart/samples
 node packages/cli/cli.mjs validate ./docs/tutorials/quickstart/samples --schema-dir ./schema
 ```
 
 ## Bundle into final format
 
-Once all the files are assembled into a folder (as demonstrated in this
-[Directory](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/docs/tutorials/quickstart/samples)),
-the manifest needs the md5 checksum of each file it lists. The CLI sets them, and validation then
-checks them:
-
-```commandline
-node packages/cli/cli.mjs checksums ./docs/tutorials/quickstart/samples
-```
-
-Finally, zip the folder's files into one file with the `.ocf.zip` extension. For example, from
-inside the folder, `zip ~/aperture_science.ocf.zip *.ocf.json`.
+From inside `docs/tutorials/quickstart/samples/`, zip the files at the root of the archive with
+`zip ~/aperture_science.ocf.zip *.ocf.json`.

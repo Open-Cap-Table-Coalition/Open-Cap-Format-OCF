@@ -8,7 +8,7 @@ import {
 import { parseArgs } from "node:util";
 import { catalog, loadSchemas } from "./lib/schema.mjs";
 import { records } from "./lib/input.mjs";
-import { updateChecksums } from "./lib/manifest.mjs";
+import { oneLine, updateChecksums } from "./lib/manifest.mjs";
 
 const help = `ocf describe TYPE
 ocf object TYPE [--in FILE|-]
@@ -71,10 +71,11 @@ async function main() {
     throw new Error(directoryOnly);
   // Reads no schemas: a checksum is of a file's bytes.
   if (command === "checksums") {
-    for (const filepath of await updateChecksums(target))
-      console.log(
-        "Updated " + filepath.replace(/\r/g, "\\r").replace(/\n/g, "\\n")
-      );
+    const changed = await updateChecksums(target).catch((error) => {
+      if (values.json) throw error;
+      throw new Error(oneLine(error.message));
+    });
+    for (const filepath of changed) console.log("Updated " + oneLine(filepath));
     return;
   }
   const schemas = catalog(

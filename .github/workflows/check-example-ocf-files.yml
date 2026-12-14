@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v2.4.0
+        uses: actions/checkout@v6
         with:
           # The CLI's build reads the schemas of the v1.2.0 tag.
           fetch-depth: 0
@@ -50,18 +50,8 @@ jobs:
           npm ci
           npm run build
 
-      # The CLI checks a package as a whole: its manifest, each file it lists
-      # and their checksums. Every package is checked, then the step fails if
-      # any is invalid.
-      - name: Validate the sample packages with the CLI
+      - name: Validate each sample package with the CLI
+        shell: bash
         run: |
-          status=0
-          for manifest in $(git ls-files -- 'samples/*Manifest.ocf.json' 'docs/*Manifest.ocf.json'); do
-            package=$(dirname "$manifest")
-            if node packages/cli/cli.mjs validate "$package" --schema-dir schema; then
-              echo "$package is a valid OCF package"
-            else
-              status=1
-            fi
-          done
-          exit "$status"
+          find samples docs -name Manifest.ocf.json -printf '%h\0' |
+            xargs -0 -n1 node packages/cli/cli.mjs validate --schema-dir schema

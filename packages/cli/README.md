@@ -44,12 +44,11 @@ ocf checksums ./export
 ocf validate ./export
 ```
 
-A manifest lists the MD5 checksum of each file in the package. After changing a listed file, run
-`ocf checksums` on the directory. It sets the `md5` of every entry in the manifest's `*_files`
-lists, including `profile_files` and `vendor_extension_files`, to the checksum of the file the entry
-names, and prints each filepath whose checksum changed. Only those values change: the rest of the
-manifest's text stays as written. A listed file must be a file inside the directory; if one is not,
-the command reports it and writes nothing. It reads no schemas, so validate the package afterward.
+After editing a listed file, run `ocf checksums` on the directory. It updates only the `md5` values
+in the manifest's `*_files` lists, including `profile_files` and `vendor_extension_files`, and
+prints each changed filepath. The manifest keeps its formatting. If any entry names the manifest
+itself, a missing file, a directory or a path outside the package, the command writes nothing. Run
+`ocf validate` afterward to check the schemas.
 
 ## Extensions
 
