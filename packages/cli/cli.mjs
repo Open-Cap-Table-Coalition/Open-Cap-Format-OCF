@@ -4,15 +4,21 @@ import {
   checkExtensionOptions,
   exportRecords,
   verifyDirectory,
+  writePackage,
 } from "./lib/export.mjs";
 import { parseArgs } from "node:util";
 import { catalog, loadSchemas } from "./lib/schema.mjs";
 import { records } from "./lib/input.mjs";
+import { addRecord, isZip, listRecords, withPackage } from "./lib/package.mjs";
+import { prompted } from "./lib/prompt.mjs";
 
 const help = `ocf describe TYPE
 ocf object TYPE [--in FILE|-]
 ocf export FILE|DIR|- --issuer FILE --as-of YYYY-MM-DD --out DIR
-ocf validate FILE|DIR|- [--format json|jsonl]
+ocf validate FILE|DIR|ZIP|- [--format json|jsonl]
+ocf init DIR|ZIP --as-of YYYY-MM-DD [--issuer FILE]
+ocf list DIR|ZIP [--type TYPE]
+ocf add DIR|ZIP TYPE [--in FILE|-]
 Schema source: --schema-dir DIR | --ocf-version VERSION | --schema-ref BRANCH|TAG|SHA
 Extension checks, for validate DIR only: --include-extensions [--accepted-only]
 Extension registry: --registry-ref BRANCH|TAG|SHA (default: main) | --registry-dir DIR
@@ -21,10 +27,22 @@ Options: --json (structured errors), --help`;
 const directoryOnly =
   "--include-extensions applies only to validating a directory";
 let resolvedSha, registrySha;
+// The one object in a file or stdin, given the object type.
+async function oneObject(file, format, type) {
+  const rows = await records(file, format);
+  if (rows.length !== 1) throw new Error("Expected one object");
+  const [{ data, source }] = rows;
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    throw new Error(source + " expected an object");
+  if (Object.hasOwn(data, "object_type") && data.object_type !== type)
+    throw new Error(source + " /object_type conflicts with " + type);
+  return { data: { ...data, object_type: type }, source };
+}
+
 async function main() {
   const {
     values,
-    positionals: [command, target, ...extra],
+    positionals: [command, ...args],
   } = parseArgs({
     allowPositionals: true,
     options: {
@@ -32,6 +50,7 @@ async function main() {
       "as-of": { type: "string" },
       out: { type: "string" },
       in: { type: "string" },
+      type: { type: "string" },
       format: { type: "string" },
       "ocf-version": { type: "string" },
       "schema-ref": { type: "string" },
@@ -48,12 +67,11 @@ async function main() {
     console.log(help);
     return;
   }
-  if (
-    !target ||
-    extra.length ||
-    !["describe", "object", "validate", "export"].includes(command)
-  )
+  // Each command takes one positional argument; add takes two.
+  const commands = /^(describe|object|export|validate|init|list|add)$/;
+  if (!commands.test(command) || args.length !== (command === "add" ? 2 : 1))
     throw new Error(help);
+  const [target, type] = args;
   const extensionOptions = {
     includeExtensions: values["include-extensions"],
     acceptedOnly: values["accepted-only"],
@@ -77,26 +95,66 @@ async function main() {
     return;
   }
   if (command === "object") {
-    const rows = await records(values.in ?? "-", values.format);
-    if (rows.length !== 1) throw new Error("Expected one object");
-    const [{ data, source }] = rows;
-    if (!data || typeof data !== "object" || Array.isArray(data))
-      throw new Error(source + " expected an object");
-    if (Object.hasOwn(data, "object_type") && data.object_type !== target)
-      throw new Error(source + " /object_type conflicts with " + target);
-    const object = { ...data, object_type: target };
-    schemas.validate(object, source);
-    console.log(JSON.stringify(object));
+    const { data, source } = await oneObject(
+      values.in ?? "-",
+      values.format,
+      target
+    );
+    schemas.validate(data, source);
+    console.log(JSON.stringify(data));
     return;
   }
   if (command === "export") return exportRecords(target, values, schemas);
+  if (command === "init") {
+    const asOf = values["as-of"];
+    if (!asOf) throw new Error("init requires --as-of YYYY-MM-DD");
+    const issuer = values.issuer
+      ? (await oneObject(values.issuer, "json", "ISSUER")).data
+      : await prompted(schemas.describe("ISSUER"), "/issuer", {
+          object_type: "ISSUER",
+        });
+    return withPackage(
+      target,
+      (dir) => writePackage(dir, { issuer, asOf, rows: [] }, schemas),
+      { save: true, create: true }
+    );
+  }
+  if (command === "list") {
+    // An unknown type is an error, not an empty list.
+    if (values.type !== undefined) schemas.describe(values.type);
+    return withPackage(target, (dir) => listRecords(dir, schemas, values.type));
+  }
+  if (command === "add") {
+    const schema = schemas.describe(type);
+    let added;
+    const read = async () =>
+      (added =
+        values.in === undefined
+          ? {
+              data: await prompted(schema, "", { object_type: type }),
+              source: type,
+            }
+          : await oneObject(values.in, values.format, type));
+    const warnings = await withPackage(
+      target,
+      (dir) => addRecord(dir, schemas, read),
+      { save: true }
+    );
+    console.log(JSON.stringify(added.data));
+    return warnings;
+  }
+  const reportCommit = (sha) => {
+    registrySha = sha;
+  };
   if (target !== "-" && (await stat(target)).isDirectory())
     return verifyDirectory(target, schemas, {
       ...extensionOptions,
-      reportCommit: (sha) => {
-        registrySha = sha;
-      },
+      reportCommit,
     });
+  if (isZip(target))
+    return withPackage(target, (dir) =>
+      verifyDirectory(dir, schemas, { ...extensionOptions, reportCommit })
+    );
   if (values["include-extensions"]) throw new Error(directoryOnly);
   for (const { data, source } of await records(target, values.format)) {
     if (data?.file_type) schemas.checkFile(data.file_type, data, source);

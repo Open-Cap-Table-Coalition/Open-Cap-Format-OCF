@@ -37,6 +37,37 @@ publishes the directory. Directory validation starts at `Manifest.ocf.json` and 
 referenced file against its manifest category. Validating an individual OCF file checks its schema
 only.
 
+## Build a package one record at a time
+
+```sh
+ocf init ./cap-table --issuer issuer.json --as-of 2024-12-31
+ocf add ./cap-table STAKEHOLDER --in person.json
+ocf add ./cap-table TX_WARRANT_ISSUANCE
+ocf list ./cap-table --type STAKEHOLDER
+ocf validate ./cap-table
+```
+
+`init` writes the smallest valid package: a manifest with the issuer, the as-of date and an empty
+list for each required file. Without `--issuer`, it asks for the issuer's fields. The package is a
+new or empty directory, or a `.zip` file that does not exist yet.
+
+`add` checks the package, then adds one record of the given type. Supply the record with `--in FILE`
+or `--in -` for stdin. Without `--in`, it asks for each field the type's schema requires, then
+offers the optional ones by name; press Enter to finish. Where the schema allows several shapes,
+such as the trigger, right and mechanism of a conversion, it lists them to choose from. An `id` left
+blank gets a new UUID. Answers can be piped, one per line. The record goes at the end of the last
+file the manifest lists for its type, or into a new file named for the type. `add` rewrites that
+file as JSON indented by two spaces, updates its MD5 checksum and the manifest's `generated_at`, and
+changes nothing else. It refuses an invalid record or a package that does not validate, and leaves
+the package as it was. It does not check that the IDs a record names exist.
+
+`list` checks the package, then prints the issuer and each record on its own line: object type, ID
+and the file that holds it, separated by tabs. `--type` lists one object type.
+
+These commands and `validate` also take a package zipped into one file whose name ends in `.zip`,
+with `Manifest.ocf.json` at the root of the archive. `add` and `init` write a new zip in its place.
+An entry with an absolute path, a `..` segment or a backslash in its name is refused.
+
 ## Extensions
 
 Under OCIP-0001, a manifest can declare coalition profiles (`profiles`, `profile_files`) and vendor

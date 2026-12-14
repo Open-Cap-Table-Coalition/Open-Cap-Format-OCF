@@ -24,10 +24,10 @@ import semver from "semver";
 import { records } from "./input.mjs";
 import { fetchJson, resolveCommit } from "./remote.mjs";
 
-const manifestType = "OCF_MANIFEST_FILE";
-const manifestName = "Manifest.ocf.json";
-const md5 = (bytes) => createHash("md5").update(bytes).digest("hex");
-const serialized = (data) => JSON.stringify(data, null, 2) + "\n";
+export const manifestType = "OCF_MANIFEST_FILE";
+export const manifestName = "Manifest.ocf.json";
+export const md5 = (bytes) => createHash("md5").update(bytes).digest("hex");
+export const serialized = (data) => JSON.stringify(data, null, 2) + "\n";
 function parsed(bytes, name) {
   try {
     return JSON.parse(bytes);
@@ -65,7 +65,7 @@ function references(node, found = []) {
   return found;
 }
 
-function categories(schemas) {
+export function categories(schemas) {
   const manifest = schemas.files.get(manifestType);
   const result = new Map();
   for (const field of Object.keys(manifest.properties).filter(
@@ -96,7 +96,7 @@ async function containedFile(root, filepath, scope = "export") {
   return path;
 }
 
-async function checkedFile(root, { filepath, md5: expected }) {
+export async function checkedFile(root, { filepath, md5: expected }) {
   const file = await containedFile(root, filepath);
   const bytes = await readFile(file);
   if (md5(bytes) !== expected.toLowerCase())
@@ -503,6 +503,15 @@ export async function exportRecords(target, options, schemas) {
     throw new Error(
       "export requires --issuer FILE --as-of YYYY-MM-DD --out DIR"
     );
+  await checkDestination(out);
+  const issuer = JSON.parse(await readFile(issuerFile, "utf8"));
+  const rows = [];
+  for (const file of await inputs(target, issuerFile))
+    for (const row of await records(file, options.format)) rows.push(row);
+  return writePackage(out, { issuer, asOf, rows }, schemas);
+}
+
+async function checkDestination(out) {
   const destination = resolve(out);
   // Publishing by rename keeps a failed export from leaving half-written files.
   const existing = await lstat(destination).catch((error) => {
@@ -513,8 +522,13 @@ export async function exportRecords(target, options, schemas) {
     (!existing.isDirectory() || (await readdir(destination)).length)
   )
     throw new Error("Output must be a new or empty directory: " + out);
+  return destination;
+}
 
-  const issuer = JSON.parse(await readFile(issuerFile, "utf8"));
+// Writes a package of the issuer and the records { data, source } to a new or
+// empty directory. It is published by rename only once it validates.
+export async function writePackage(out, { issuer, asOf, rows }, schemas) {
+  const destination = await checkDestination(out);
   const manifestSchema = schemas.files.get(manifestType);
   const manifest = {
     file_type: manifestType,
@@ -525,17 +539,15 @@ export async function exportRecords(target, options, schemas) {
   };
   const groups = new Map();
   const fileCategories = categories(schemas);
-  for (const file of await inputs(target, issuerFile)) {
-    for (const { data, source } of await records(file, options.format)) {
-      schemas.validate(data, source);
-      const type = schemas.routes.get(data.object_type);
-      if (!fileCategories.has(type))
-        throw new Error(
-          source + " cannot place " + data.object_type + " in an items file"
-        );
-      if (!groups.has(type)) groups.set(type, []);
-      groups.get(type).push(data);
-    }
+  for (const { data, source } of rows) {
+    schemas.validate(data, source);
+    const type = schemas.routes.get(data.object_type);
+    if (!fileCategories.has(type))
+      throw new Error(
+        source + " cannot place " + data.object_type + " in an items file"
+      );
+    if (!groups.has(type)) groups.set(type, []);
+    groups.get(type).push(data);
   }
   await mkdir(dirname(destination), { recursive: true });
   const staged = await mkdtemp(join(dirname(destination), ".ocf-export-"));

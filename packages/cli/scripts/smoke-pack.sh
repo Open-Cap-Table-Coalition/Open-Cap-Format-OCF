@@ -17,6 +17,10 @@ echo '{"id":"p1","name":{"legal_name":"A Lee"},"stakeholder_type":"INDIVIDUAL"}'
 echo '{"id":"i1","object_type":"ISSUER","legal_name":"Example","formation_date":"2020-01-01","country_of_formation":"US"}' > issuer.json
 "$ocf" export records.jsonl --issuer issuer.json --as-of 2024-12-31 --out export
 "$ocf" validate export
+"$ocf" init cap.ocf.zip --issuer issuer.json --as-of 2024-12-31
+"$ocf" add cap.ocf.zip STAKEHOLDER --in records.jsonl
+"$ocf" list cap.ocf.zip | grep -q "^STAKEHOLDER	p1	"
+"$ocf" validate cap.ocf.zip
 
 # The bundled 1.2.0 schemas have no extension fields. With the checked-out schemas plus those
 # fields, check a package without an extension, with a registered one, and with an unregistered one.
