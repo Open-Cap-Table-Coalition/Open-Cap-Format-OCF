@@ -39,11 +39,11 @@
       ]
     },
     "converts_to_future_round": {
-      "description": "Is this stock class potentially convertible into a future, as-yet undetermined stock class (e.g. Founder Preferred)",
+      "description": "Is the security or stock class that holds this right potentially convertible into a future, as-yet undetermined stock class (e.g. Founder Preferred)",
       "type": "boolean"
     },
     "converts_to_stock_class_id": {
-      "description": "The identifier of the existing, known stock class this stock class can convert into",
+      "description": "The identifier of the existing, known stock class that the security or stock class holding this right can convert into",
       "type": "string"
     }
   },

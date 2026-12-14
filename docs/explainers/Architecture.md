@@ -87,7 +87,7 @@ OCF objects are grouped and stored in file types defined in our
 _There are currently 10 file types that make up a complete cap table_:
 
 1. [A Manifest File](../schema_markdown/schema/files/OCFManifestFile.md) - The manifest holds basic
-   issuer information and references to the instances of the other 7 file types needed to represent
+   issuer information and references to the instances of the other 9 file types needed to represent
    a company's capitalization history.
 2. [Stakeholders File(s)](../schema_markdown/schema/files/StakeholdersFile.md) - One or more files
    listing all stakeholders of the Company. Stakeholder types are enumerated in our standard, and we
