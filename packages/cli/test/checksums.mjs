@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -66,12 +76,19 @@ test("checksums changes only the md5 values that are wrong", async (t) => {
     `    {"filepath":"./B.json","md5":"${md5("b").toUpperCase()}"} ],\r\n` +
     `  "profile_files": [{"filepath": "./profiles/ocf.x/X.json", "md5": ${x}}]}`;
   const root = await pack(t, manifest(`"${wrong}"`, "null"), files);
+  const path = join(root, "Manifest.ocf.json");
+  await chmod(path, 0o640);
+  const entries = await readdir(root);
 
   const { status, stdout, stderr } = run(["checksums", root]);
   assert.equal(status, 0, stderr);
   assert.equal(stdout, "Updated ./A.json\nUpdated ./profiles/ocf.x/X.json\n");
   const expected = manifest(`"${md5("a")}"`, `"${md5("x")}"`);
   assert.equal((await manifestOf(root)).toString(), expected);
+  // The manifest is replaced by rename, with nothing left beside it.
+  assert.deepEqual(await readdir(root), entries);
+  if (process.platform !== "win32")
+    assert.equal((await stat(path)).mode & 0o777, 0o640);
 
   const again = run(["checksums", root]);
   assert.equal(again.status, 0, again.stderr);
@@ -128,3 +145,27 @@ test("checksums reports a manifest it cannot read at the value that is wrong", a
   assert.equal(file.status, 1);
   assert.match(file.stderr, /^Expected a package directory: /);
 });
+
+test(
+  "checksums leaves the manifest as it was when it cannot write",
+  { skip: process.platform === "win32" || process.getuid?.() === 0 },
+  async (t) => {
+    const manifest = JSON.stringify({
+      stakeholders_files: [{ filepath: "./A.json", md5: wrong }],
+    });
+    const root = await pack(t, manifest, { "A.json": "a" });
+    // No file can be made in the package, so the new manifest cannot be written.
+    await chmod(root, 0o555);
+    let result;
+    try {
+      result = run(["checksums", root]);
+    } finally {
+      await chmod(root, 0o755);
+    }
+    const { status, stderr } = result;
+    assert.equal(status, 1);
+    assert.match(stderr, /EACCES/);
+    assert.equal((await manifestOf(root)).toString(), manifest);
+    assert.deepEqual(await readdir(root), ["A.json", "Manifest.ocf.json"]);
+  }
+);

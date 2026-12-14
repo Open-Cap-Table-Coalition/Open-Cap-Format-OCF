@@ -1,9 +1,16 @@
 // The files of an OCF package and the checksums its manifest lists for them.
 // Node's own modules only, so the repository's scripts can use it without
 // installing or building the CLI.
-import { createHash } from "node:crypto";
-import { readFile, realpath, stat, writeFile } from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 export const manifestName = "Manifest.ocf.json";
 export const md5 = (bytes) => createHash("md5").update(bytes).digest("hex");
@@ -127,6 +134,17 @@ export async function updateChecksums(dir) {
       updated.slice(0, range[0]) +
       JSON.stringify(sum) +
       updated.slice(range[1]);
-  await writeFile(path, updated);
+  // Publishing by rename keeps a failed write from leaving half a manifest.
+  const temporary = join(dirname(path), "." + randomUUID() + ".tmp");
+  try {
+    await writeFile(temporary, updated, {
+      flag: "wx",
+      mode: (await stat(path)).mode,
+    });
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
   return changes.map(({ filepath }) => filepath);
 }

@@ -263,9 +263,10 @@ That's it!
 
 The
 [OCF CLI](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli)
-checks a folder as one OCF package: the manifest, each file it lists against that file's schema, and
-each file against the checksum the manifest lists for it. It does not check that the IDs records
-refer to exist, or other cap table rules;
+checks a folder as one OCF package: the manifest, each file it lists against the checksum the
+manifest lists for it, and each core OCF file against its schema. Extension files are checked
+against their schemas only with `--include-extensions`. It does not check that the IDs records refer
+to exist, or other cap table rules;
 [OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools) checks those.
 
 From the root of this repository, build the CLI once, then validate the examples for this

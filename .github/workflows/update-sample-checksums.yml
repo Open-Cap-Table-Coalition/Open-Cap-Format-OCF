@@ -24,6 +24,8 @@ concurrency:
 jobs:
   update-sample-checksums:
     name: Update sample package checksums
+    # A manual run from another branch would reset the branch to that branch.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       # To reset the branch and commit to it.
