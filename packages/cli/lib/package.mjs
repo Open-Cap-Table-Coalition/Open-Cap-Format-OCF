@@ -13,7 +13,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { unzipSync, zipSync } from "fflate";
 import {
   categories,
@@ -67,13 +67,23 @@ async function unpack(zip, dir) {
   }
 }
 
-// Writes contents to a new file of its own beside path, never one that
-// exists, with the permissions of the file at path if there is one.
+// Creates a file that must not exist yet. If it cannot finish, it removes
+// what it wrote, but never a file that was already there.
+async function createFile(path, contents, mode) {
+  try {
+    await writeFile(path, contents, { flag: "wx", mode: mode ?? 0o666 });
+    if (mode !== undefined) await chmod(path, mode);
+  } catch (error) {
+    if (error.code !== "EEXIST") await rm(path, { force: true });
+    throw error;
+  }
+}
+
+// Writes contents to a new file of its own beside path, with the
+// permissions of the file at path if there is one.
 async function stage(path, contents) {
-  const staged = join(dirname(path), "." + basename(path) + "." + randomUUID());
-  const mode = (await stat(path).catch(() => undefined))?.mode;
-  await writeFile(staged, contents, { flag: "wx", mode: mode ?? 0o666 });
-  if (mode !== undefined) await chmod(staged, mode);
+  const staged = join(dirname(path), ".ocf-" + randomUUID());
+  await createFile(staged, contents, (await stat(path).catch(() => {}))?.mode);
   return staged;
 }
 
@@ -102,7 +112,7 @@ async function pack(dir, zip, create) {
   const sorted = [...entries].sort(([a], [b]) => (a < b ? -1 : 1));
   const bytes = zipSync(Object.fromEntries(sorted), { level: 9 });
   await mkdir(dirname(zip), { recursive: true });
-  if (create) return writeFile(zip, bytes, { flag: "wx" });
+  if (create) return createFile(zip, bytes);
   const staged = await stage(zip, bytes);
   try {
     await rename(staged, zip);
@@ -183,8 +193,9 @@ export async function addRecord(dir, schemas, read) {
   const manifestPath = join(root, manifestName);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   let entry = (manifest[category.field] ?? []).at(-1);
-  let file, data;
+  let file, data, original;
   if (entry) ({ file, data } = await checkedFile(root, entry));
+  if (entry) original = await readFile(file);
   else {
     entry = { filepath: "./" + category.filename };
     file = join(root, category.filename);
@@ -209,17 +220,21 @@ export async function addRecord(dir, schemas, read) {
           other.md5 = entry.md5;
   manifest.generated_at = new Date().toISOString();
   schemas.checkFile(manifestType, manifest, manifestName);
-  // Both files are written before either replaces the one it is for, each in
-  // one rename. If the manifest cannot be replaced, the data file is restored.
-  const original = await readFile(file).catch(() => undefined);
+  // Both files, and a copy of the data file, are written before either file
+  // is replaced, each in one rename. If the manifest cannot be replaced, the
+  // copy is renamed back, or a new data file is removed.
   const staged = [];
+  const staging = async (path, contents) => {
+    staged.push(await stage(path, contents));
+    return staged.at(-1);
+  };
   try {
-    staged.push(await stage(file, bytes));
-    staged.push(await stage(manifestPath, serialized(manifest)));
-    await rename(staged[0], file);
-    await rename(staged[1], manifestPath).catch(async (error) => {
-      if (original) await writeFile(file, original);
-      else await rm(file);
+    const backup = original && (await staging(file, original));
+    const next = await staging(file, bytes);
+    const listing = await staging(manifestPath, serialized(manifest));
+    await rename(next, file);
+    await rename(listing, manifestPath).catch(async (error) => {
+      await (backup ? rename(backup, file) : rm(file));
       throw error;
     });
   } finally {

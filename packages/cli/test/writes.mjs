@@ -80,6 +80,13 @@ test(
   }
 );
 
+test("a zip whose name is near the length limit can still be added to", async (t) => {
+  // A staging name built from this one would pass 255 bytes.
+  const { target } = await initialized(t, "a".repeat(226) + ".ocf.zip");
+  const added = add(target, "p1");
+  assert.equal(added.status, 0, added.stderr);
+});
+
 test("add updates every entry that names its file, in an extension's list too", async (t) => {
   const out = await exported(t, current);
   // The stakeholders file sits in an extension's folder, listed by both.
