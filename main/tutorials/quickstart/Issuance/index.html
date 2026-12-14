@@ -7820,8 +7820,7 @@
 
 <h1 id="ocf-getting-started-with-issuances">OCF - Getting Started with Issuances<a class="headerlink" href="#ocf-getting-started-with-issuances" title="Permanent link">#</a></h1>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">#</a></h2>
-<p>This is a minimalist example of a cap table may be exported, if it contains a single stock plan,
-single stakeholder, and issued some shares to that stakeholder.</p>
+<p>In this example, Aperture Science, Inc. issues 5,000 preferred shares to Jim Jangles.</p>
 <p>While an issuance is an event, it references a few static objects: a stakeholder, a stock class, and
 a stock legend. It's important to remember that Objects and Events have different semantics - all
 events act on one or more objects.</p>
@@ -7851,8 +7850,9 @@ simple, minimal stock class for preferred shares. This object would go into the
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="p">}</span>
 </code></pre></div>
 <p>We're also going to need the
-<a href="../../../schema_markdown/schema/objects/StockLegendTemplate/">StockLegend</a>, which is likely defined
-once and referenced across most shares. This object would go into the <code>StockLegends.ocf.json</code> file.</p>
+<a href="../../../schema_markdown/schema/objects/StockLegendTemplate/">StockLegendTemplate</a>, which is likely
+defined once and referenced across most shares. This object would go into the
+<code>StockLegends.ocf.json</code> file.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="nt">&quot;object_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;STOCK_LEGEND_TEMPLATE&quot;</span><span class="p">,</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;650a3a80-868a-411b-b3c0-03ea6a1773ea&quot;</span><span class="p">,</span>
@@ -7866,9 +7866,9 @@ once and referenced across most shares. This object would go into the <code>Stoc
 This ties together the stock we have defined with the stakeholder Jim Jangles, allowing us to issue
 5000 shares to him. The lack of vesting terms indicates these shares are fully vested upon issuance.
 This <strong>event</strong> would go into the <code>Transactions.ocf.json</code> file.</p>
-<p>Note the stakeholder_id is the UUID we gave Jim initially, the stock_class_id is the UUID we gave
-the stock class, and the stock_legend_ids is the UUID we gave the stock legend. However, the
-security_id is new - it identifies this event.</p>
+<p><code>stakeholder_id</code>, <code>stock_class_id</code> and <code>stock_legend_ids</code> refer to the records above. The issuance
+has its own <code>id</code>. Later transactions, such as a transfer, refer to the shares by their
+<code>security_id</code>. In this example, both the price and the cost basis are $1.00 per share.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="nt">&quot;object_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;TX_STOCK_ISSUANCE&quot;</span><span class="p">,</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;issued-shares-to-jim&quot;</span><span class="p">,</span>
@@ -7879,22 +7879,20 @@ security_id is new - it identifies this event.</p>
 <a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">    </span><span class="nt">&quot;custom_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;PS-1&quot;</span><span class="p">,</span>
 <a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">    </span><span class="nt">&quot;stock_class_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0c21a4fd-f758-4e8a-b0ec-3fab5a5dc452&quot;</span><span class="p">,</span>
 <a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">    </span><span class="nt">&quot;share_price&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">      </span><span class="nt">&quot;amount&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1.00&quot;</span><span class="p">,</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="w">      </span><span class="nt">&quot;currency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;USD&quot;</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">        </span><span class="nt">&quot;amount&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1.00&quot;</span><span class="p">,</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="w">        </span><span class="nt">&quot;currency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;USD&quot;</span>
 <a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="w">    </span><span class="p">},</span>
 <a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">    </span><span class="nt">&quot;quantity&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;5000&quot;</span><span class="p">,</span>
 <a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="w">    </span><span class="nt">&quot;cost_basis&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">      </span><span class="nt">&quot;amount&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1.00&quot;</span><span class="p">,</span>
-<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="w">      </span><span class="nt">&quot;currency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;USD&quot;</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">        </span><span class="nt">&quot;amount&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1.00&quot;</span><span class="p">,</span>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="w">        </span><span class="nt">&quot;currency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;USD&quot;</span>
 <a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="w">    </span><span class="p">},</span>
-<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="w">    </span><span class="nt">&quot;stock_legend_ids&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;650a3a80-868a-411b-b3c0-03ea6a1773ea&quot;</span><span class="w"> </span><span class="p">]</span>
-<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="w">    </span><span class="nt">&quot;stock_legend_ids&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;650a3a80-868a-411b-b3c0-03ea6a1773ea&quot;</span><span class="p">]</span>
+<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a><span class="p">}</span>
 </code></pre></div>
 <h2 id="finishing-with-a-manifest">Finishing with a Manifest<a class="headerlink" href="#finishing-with-a-manifest" title="Permanent link">#</a></h2>
-<p>No OCF export is complete without a manifest describing the issuer (aka, the company). There's only
-a few critically required fields, though the more you fill out, the better.</p>
-<p>It will also need to include md5 hashes and references to the other files mentioned, as it's the
-"starting point" of the format.</p>
+<p>The <a href="../samples/Manifest.ocf.json">manifest</a> declares the OCF version and snapshot date, lists the
+files with their MD5 checksums and embeds the following <code>issuer</code> object.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="nt">&quot;object_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;ISSUER&quot;</span><span class="p">,</span>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;07450528-10c4-4f38-855b-defe92563546&quot;</span><span class="p">,</span>
@@ -7918,8 +7916,9 @@ package against the checked-out schemas.</p>
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>node<span class="w"> </span>packages/cli/cli.mjs<span class="w"> </span>validate<span class="w"> </span>./docs/tutorials/quickstart/samples<span class="w"> </span>--schema-dir<span class="w"> </span>./schema
 </code></pre></div>
 <h2 id="bundle-into-final-format">Bundle into final format<a class="headerlink" href="#bundle-into-final-format" title="Permanent link">#</a></h2>
-<p>From inside <code>docs/tutorials/quickstart/samples/</code>, zip the files at the root of the archive with
-<code>zip ~/aperture_science.ocf.zip *.ocf.json</code>.</p>
+<p>From inside <code>docs/tutorials/quickstart/samples/</code>, run <code>zip ~/aperture_science.ocf.zip *.ocf.json</code>.
+This places <code>Manifest.ocf.json</code> at the archive root, as in the
+<a href="../issuance_aperture_science_inc.ocf.zip">completed package</a>.</p>
 
 
 

@@ -7819,19 +7819,13 @@
 
 
 <h1 id="issuing-options">Issuing Options<a class="headerlink" href="#issuing-options" title="Permanent link">#</a></h1>
-<p>In this walkthrough, we're going to create a new stock option plan for an example company -
-"Aperture Science, Inc." - the same example company we worked with in the "getting started"
-walkthrough. We're going to work from the OCF files we started in that earlier tutorial. Please go
-back to to the getting started tutorial if you need a refresher on OCF basics.</p>
+<p>This walkthrough continues the <a href="../../quickstart/Issuance/">issuance quickstart</a>. We'll create a
+stock plan for Aperture Science, Inc., grant an option to Jim Jangles and record a partial exercise.</p>
 <h2 id="create-a-stock-plan">Create a Stock Plan<a class="headerlink" href="#create-a-stock-plan" title="Permanent link">#</a></h2>
-<p>Our first step is going to be creating a
-<a href="../../../schema_markdown/schema/objects/StockPlan/">Stock Plan</a> for Aperture. You need to know a few
-basic pieces of information to do this. First, you'll need the id of the Stock type you want to put
-into the option pool. Working from our earlier example, we'll want to issue <code>Common Stock</code>, which,
-in our StockClasses file, has an id of <code>e1d930f7-592d-4414-a3ab-a78fe4b932d1</code>. There are 100,000,000
-shares of common authorized, so let's reserve 10,000,000 shares to capture a somewhat realistic 10%
-of the authorized common in the option pool.</p>
-<p>Here's our new Stock Plan object:</p>
+<p>The quickstart defined only preferred shares. Our <a href="../samples/StockClasses.ocf.json">stock classes</a>
+now include Common Stock with 100,000,000 authorized shares. Add its ID to the
+<a href="../../../schema_markdown/schema/objects/StockPlan/">stock plan</a>'s <code>stock_class_ids</code> and reserve 10%
+of those shares for the option pool.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">    </span><span class="nt">&quot;object_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;STOCK_PLAN&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;257e5da9-5268-465c-84be-f6d4d4703a9b&quot;</span><span class="p">,</span>
@@ -7839,20 +7833,17 @@ of the authorized common in the option pool.</p>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">    </span><span class="nt">&quot;board_approval_date&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2022-12-31&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">    </span><span class="nt">&quot;initial_shares_reserved&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;10000000.00&quot;</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">    </span><span class="nt">&quot;default_cancellation_behavior&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;RETURN_TO_POOL&quot;</span><span class="p">,</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">    </span><span class="nt">&quot;stock_class_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;e1d930f7-592d-4414-a3ab-a78fe4b932d1&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">    </span><span class="nt">&quot;stock_class_ids&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;e1d930f7-592d-4414-a3ab-a78fe4b932d1&quot;</span><span class="p">],</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">    </span><span class="nt">&quot;comments&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;Using new form of SOP released by Firm Y&#39;s benefits &amp; comp team on 10/10/2021.&quot;</span><span class="p">]</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">}</span>
 </code></pre></div>
-<p>You'll notice you must also set the default behavior for what happens to shares reserved for a Plan
-Security issued under this Stock Plan if the Plan Security is cancelled. The
-<code>default_cancellation_behavior</code> field of the plan object takes a <code>StockPlanCancellationBehaviorType</code>
-enumeration. The enum gives you four options:</p>
+<p>The optional <code>default_cancellation_behavior</code> describes what happens to reserved shares when a grant
+is cancelled. The plan can specify one of four defaults.</p>
 <ol>
 <li><code>RETURN_TO_POOL</code> - Shares return to the pool.</li>
 <li><code>HOLD_AS_CAPITAL_STOCK</code> - Shares are held by company as capital stock.</li>
 <li><code>RETIRE</code> - Shares are retired entirely.</li>
-<li><code>DEFINED_PER_PLAN_SECURITY</code> - No plan-wide default and this is handled on a
-   Plan-Security-by-Plan-Security basis.</li>
+<li><code>DEFINED_PER_PLAN_SECURITY</code> - Each grant specifies its own behavior.</li>
 </ol>
 <h2 id="create-a-vesting-schedule">Create a Vesting Schedule<a class="headerlink" href="#create-a-vesting-schedule" title="Permanent link">#</a></h2>
 <p>In order to issue an option, we're going to want to have some kind of vesting schedule. Let's create
@@ -7910,7 +7901,7 @@ schedules, but, for the purposes of this tutorial, here's what our vesting objec
 <a id="__codelineno-1-47" name="__codelineno-1-47" href="#__codelineno-1-47"></a><span class="w">                    </span><span class="nt">&quot;occurrences&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">36</span><span class="p">,</span>
 <a id="__codelineno-1-48" name="__codelineno-1-48" href="#__codelineno-1-48"></a><span class="w">                    </span><span class="nt">&quot;day_of_month&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;VESTING_START_DAY_OR_LAST_DAY_OF_MONTH&quot;</span>
 <a id="__codelineno-1-49" name="__codelineno-1-49" href="#__codelineno-1-49"></a><span class="w">                </span><span class="p">},</span>
-<a id="__codelineno-1-50" name="__codelineno-1-50" href="#__codelineno-1-50"></a><span class="w">                </span><span class="nt">&quot;relative_to_condition_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;cliff&quot;</span>
+<a id="__codelineno-1-50" name="__codelineno-1-50" href="#__codelineno-1-50"></a><span class="w">                </span><span class="nt">&quot;relative_to_condition_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;057d08c6-d7a8-4e0c-917c-bdf610651c25&quot;</span>
 <a id="__codelineno-1-51" name="__codelineno-1-51" href="#__codelineno-1-51"></a><span class="w">            </span><span class="p">},</span>
 <a id="__codelineno-1-52" name="__codelineno-1-52" href="#__codelineno-1-52"></a><span class="w">            </span><span class="nt">&quot;next_condition_ids&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
 <a id="__codelineno-1-53" name="__codelineno-1-53" href="#__codelineno-1-53"></a><span class="w">        </span><span class="p">}</span>
@@ -7918,12 +7909,12 @@ schedules, but, for the purposes of this tutorial, here's what our vesting objec
 <a id="__codelineno-1-55" name="__codelineno-1-55" href="#__codelineno-1-55"></a><span class="p">}</span>
 </code></pre></div>
 <h2 id="issue-an-option">Issue an Option<a class="headerlink" href="#issue-an-option" title="Permanent link">#</a></h2>
-<p>In order to issue something from the "2023 Stock Incentive Plan", we'll need a
-<a href="../../../schema_markdown/schema/objects/transactions/issuance/PlanSecurityIssuance/"><code>PlanSecurityIssuance</code></a>
-event. Let's issue an option to "Jim Jangles", our stakeholder with id
-<code>be7d1e2e-0c9c-485b-a27d-a5c982c4e659</code> in the samples:</p>
+<p>Use an
+<a href="../../../schema_markdown/schema/objects/transactions/issuance/EquityCompensationIssuance/"><code>EquityCompensationIssuance</code></a>
+to grant Jim an incentive stock option (<code>OPTION_ISO</code>) for 100,000 shares under the 2023 Stock
+Incentive Plan.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="nt">&quot;object_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;TX_PLAN_SECURITY_ISSUANCE&quot;</span><span class="p">,</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="nt">&quot;object_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;TX_EQUITY_COMPENSATION_ISSUANCE&quot;</span><span class="p">,</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;43786349-f791-488f-8da1-687eb25c9603&quot;</span><span class="p">,</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="nt">&quot;security_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;c0ebbb49-8499-4863-bf27-279bc842bf20&quot;</span><span class="p">,</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="nt">&quot;date&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2022-12-31&quot;</span><span class="p">,</span>
@@ -7936,7 +7927,7 @@ event. Let's issue an option to "Jim Jangles", our stakeholder with id
 <a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">    </span><span class="nt">&quot;stakeholder_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;be7d1e2e-0c9c-485b-a27d-a5c982c4e659&quot;</span><span class="p">,</span>
 <a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">    </span><span class="nt">&quot;custom_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;CA-1&quot;</span><span class="p">,</span>
 <a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">    </span><span class="nt">&quot;stock_plan_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;257e5da9-5268-465c-84be-f6d4d4703a9b&quot;</span><span class="p">,</span>
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">    </span><span class="nt">&quot;compensation_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;OPTION&quot;</span><span class="p">,</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">    </span><span class="nt">&quot;compensation_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;OPTION_ISO&quot;</span><span class="p">,</span>
 <a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">    </span><span class="nt">&quot;quantity&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;100000&quot;</span><span class="p">,</span>
 <a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="w">    </span><span class="nt">&quot;exercise_price&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a><span class="w">        </span><span class="nt">&quot;amount&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0.10&quot;</span><span class="p">,</span>
@@ -7955,14 +7946,9 @@ event. Let's issue an option to "Jim Jangles", our stakeholder with id
 </code></pre></div>
 <p>Note a couple features here:</p>
 <ol>
-<li><strong>Termination Exercise Windows</strong> - OCF lets you enumerate the excercise windows for the option /
-   rsu after any of a number of events. See our
-   <a href="../../../schema_markdown/schema/enums/TerminationWindowType/">Termination Window Types</a> for a
-   full list of supported "termination" causes.</li>
-<li><strong>Securities Exemptions</strong> - You can also enumerate a list of applicable security exemptions
-   applicable to a given issuance, including plan securities like RSUs and Options. While this is a
-   convenient feature, the fields are free text, so try to use consistent and/or logical
-   conventions.</li>
+<li><strong>Termination exercise windows</strong> specify how long Jim may exercise the option after each
+   <a href="../../../schema_markdown/schema/enums/TerminationWindowType/">termination reason</a>.</li>
+<li><strong>Securities exemptions</strong> list the applicable exemptions and their jurisdictions.</li>
 </ol>
 <h2 id="advanced-change-the-option-pool">(Advanced) Change the Option Pool<a class="headerlink" href="#advanced-change-the-option-pool" title="Permanent link">#</a></h2>
 <p>What happens if you need to increase (or sometimes, decrease) your option pool for a stock plan? OCF
@@ -7985,7 +7971,7 @@ existing objects and capture these changes over time.</p>
 need a <code>Stock Plan Pool Adjustment</code> like this:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="nt">&quot;object_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;TX_STOCK_PLAN_POOL_ADJUSTMENT&quot;</span><span class="p">,</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;increase_sop_pool&quot;</span><span class="p">,</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;decrease_sop_pool&quot;</span><span class="p">,</span>
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="nt">&quot;comments&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;Pool is too large. Decrease to 8,000,000 shares.&quot;</span><span class="p">],</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="nt">&quot;date&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2023-01-01&quot;</span><span class="p">,</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="nt">&quot;stock_plan_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;257e5da9-5268-465c-84be-f6d4d4703a9b&quot;</span><span class="p">,</span>
@@ -7995,11 +7981,8 @@ need a <code>Stock Plan Pool Adjustment</code> like this:</p>
 <a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="p">}</span>
 </code></pre></div>
 <h2 id="advanced-exercise-the-option">(Advanced) Exercise the Option<a class="headerlink" href="#advanced-exercise-the-option" title="Permanent link">#</a></h2>
-<p>Now, let's say that Jim's 1-year cliff date has passed and he's vested in 25% of his option. He
-wants to exercise his vested options. How do we model this in OCF? We're going to need a few
-different objects.</p>
-<p>First, don't forget to use a vesting start transaciton to specify the vesting commencement date for
-the vesting schedule we attached to Jim's option:</p>
+<p>Jim's vesting starts on December 31, 2022. The vesting start transaction links his option to the
+first condition in the schedule.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="nt">&quot;object_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;TX_VESTING_START&quot;</span><span class="p">,</span>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;688f67dd-6e89-4dbc-b2e8-a9511a7cffff&quot;</span><span class="p">,</span>
@@ -8008,8 +7991,11 @@ the vesting schedule we attached to Jim's option:</p>
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="nt">&quot;date&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2022-12-31&quot;</span>
 <a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="p">}</span>
 </code></pre></div>
-<p>Now, we need an issuance event for the shares resulting from the exercise <strong>and</strong> an exercise event
-to link the share issuance to the option.</p>
+<p>On January 31, 2024, Jim exercises his option for the 25,000 shares that vested at the one-year
+cliff. Record the stock issuance and the
+<a href="../../../schema_markdown/schema/objects/transactions/exercise/EquityCompensationExercise/"><code>EquityCompensationExercise</code></a>
+that links it to the option. In this example, <code>cost_basis</code> is $0.10 per share and Jim pays $2,500 in
+total.</p>
 <p><strong>Issuance</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="p">{</span>
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">    </span><span class="nt">&quot;object_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;TX_STOCK_ISSUANCE&quot;</span><span class="p">,</span>
@@ -8019,33 +8005,36 @@ to link the share issuance to the option.</p>
 <a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">    </span><span class="nt">&quot;security_law_exemptions&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
 <a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">    </span><span class="nt">&quot;stakeholder_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;be7d1e2e-0c9c-485b-a27d-a5c982c4e659&quot;</span><span class="p">,</span>
 <a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">    </span><span class="nt">&quot;custom_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;C-1&quot;</span><span class="p">,</span>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">    </span><span class="nt">&quot;stock_class_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;e1d930f7-592d-4414-a3ab-a78fe4b932d1&quot;</span><span class="p">,</span>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">    </span><span class="nt">&quot;share_price&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">        </span><span class="nt">&quot;amount&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0.10&quot;</span><span class="p">,</span>
-<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="w">        </span><span class="nt">&quot;currency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;USD&quot;</span>
-<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="w">    </span><span class="p">},</span>
-<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="w">    </span><span class="nt">&quot;quantity&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;25000&quot;</span><span class="p">,</span>
-<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="w">    </span><span class="nt">&quot;cost_basis&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="w">        </span><span class="nt">&quot;amount&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2500&quot;</span><span class="p">,</span>
-<a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a><span class="w">        </span><span class="nt">&quot;currency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;USD&quot;</span>
-<a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="w">    </span><span class="p">},</span>
-<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="w">    </span><span class="nt">&quot;stock_legend_ids&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;common_legend_id&quot;</span><span class="p">]</span>
-<a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a><span class="p">}</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">    </span><span class="nt">&quot;stock_plan_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;257e5da9-5268-465c-84be-f6d4d4703a9b&quot;</span><span class="p">,</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">    </span><span class="nt">&quot;stock_class_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;e1d930f7-592d-4414-a3ab-a78fe4b932d1&quot;</span><span class="p">,</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">    </span><span class="nt">&quot;share_price&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="w">        </span><span class="nt">&quot;amount&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0.10&quot;</span><span class="p">,</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="w">        </span><span class="nt">&quot;currency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;USD&quot;</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="w">    </span><span class="p">},</span>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="w">    </span><span class="nt">&quot;quantity&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;25000&quot;</span><span class="p">,</span>
+<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="w">    </span><span class="nt">&quot;cost_basis&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a><span class="w">        </span><span class="nt">&quot;amount&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0.10&quot;</span><span class="p">,</span>
+<a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="w">        </span><span class="nt">&quot;currency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;USD&quot;</span>
+<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="w">    </span><span class="p">},</span>
+<a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a><span class="w">    </span><span class="nt">&quot;stock_legend_ids&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;650a3a80-868a-411b-b3c0-03ea6a1773ea&quot;</span><span class="p">]</span>
+<a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a><span class="p">}</span>
 </code></pre></div>
 <p><strong>Exercise</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">    </span><span class="nt">&quot;object_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;TX_PLAN_SECURITY_EXERCISE&quot;</span><span class="p">,</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">    </span><span class="nt">&quot;object_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;TX_EQUITY_COMPENSATION_EXERCISE&quot;</span><span class="p">,</span>
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;8efcfd8f-80fc-4f89-ae4f-1fd2c3c5cc2d&quot;</span><span class="p">,</span>
 <a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span><span class="nt">&quot;security_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;c0ebbb49-8499-4863-bf27-279bc842bf20&quot;</span><span class="p">,</span>
 <a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span><span class="nt">&quot;date&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2024-01-31&quot;</span><span class="p">,</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">    </span><span class="nt">&quot;resulting_security_ids&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;resultant-security-id-1&quot;</span><span class="p">],</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">    </span><span class="nt">&quot;resulting_security_ids&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;6cf44121-67b7-4868-807b-b2581efe6b21&quot;</span><span class="p">],</span>
 <a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">    </span><span class="nt">&quot;quantity&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;25000&quot;</span><span class="p">,</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">    </span><span class="nt">&quot;consideration_text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2,500.00 USD, Wire&quot;</span><span class="p">,</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">    </span><span class="nt">&quot;comments&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;&quot;</span><span class="p">]</span>
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="p">}</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">    </span><span class="nt">&quot;consideration_text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2,500.00 USD, Wire&quot;</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="p">}</span>
 </code></pre></div>
-<p>That's it!</p>
+<p>The exercise's <code>security_id</code> identifies Jim's option. Its <code>resulting_security_ids</code> lists the
+<code>security_id</code> of the new shares.</p>
 <h2 id="validation">Validation<a class="headerlink" href="#validation" title="Permanent link">#</a></h2>
+<p>The <a href="../issuance_aperture_science_inc.ocf.zip">completed package</a> includes the exercise, so its
+<a href="../samples/Manifest.ocf.json">manifest</a> sets <code>as_of</code> to January 31, 2024.</p>
 <p>The
 <a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli">OCF CLI</a>
 checks the manifest, verifies each listed file's MD5 checksum and validates each listed core file

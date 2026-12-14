@@ -7830,7 +7830,7 @@ conversion, which have both been designed to support the types of complex, bespo
 conversion conditions commonly found on attorney-drafted options and convertibles yet are (today)
 challenging to model in a structured format</em></p>
 <h2 id="event-driven-architecture">Event-Driven Architecture<a class="headerlink" href="#event-driven-architecture" title="Permanent link">#</a></h2>
-<p>OCF is powered by an <strong>event-driven architecture</strong>. All securities—Stocks, Plan Securities,
+<p>OCF is powered by an <strong>event-driven architecture</strong>. All securities—Stocks, Equity Compensation,
 Warrants, and Convertibles—have object-specific transaction events that are added to an event
 "stack" to represent the complete lifecycle history of that security. Each transaction event
 describes the relevant data needed to capture key events such as issuances, transfers, conversions,
@@ -7891,11 +7891,10 @@ capitalization tables. A valid OCF cap table is made up of JSON objects that mat
 available in our repo in the <code>/schema</code> folder.</p>
 <p>OCF objects are grouped and stored in file types defined in our
 <a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/files">file schemas folder</a>.</p>
-<p><em>There are currently 10 file types that make up a complete cap table</em>:</p>
+<p>OCF defines 10 core file types.</p>
 <ol>
 <li><a href="../../schema_markdown/schema/files/OCFManifestFile/">A Manifest File</a> - The manifest holds basic
-   issuer information and references to the instances of the other 7 file types needed to represent
-   a company's capitalization history.</li>
+   issuer information and references files of up to nine other types.</li>
 <li><a href="../../schema_markdown/schema/files/StakeholdersFile/">Stakeholders File(s)</a> - One or more files
    listing all stakeholders of the Company. Stakeholder types are enumerated in our standard, and we
    welcome comments on how to categorize stakeholders.</li>
@@ -7919,8 +7918,8 @@ available in our repo in the <code>/schema</code> folder.</p>
     resource identifier (URI).</li>
 </ol>
 <h3 id="ocf-container-format">OCF Container Format<a class="headerlink" href="#ocf-container-format" title="Permanent link">#</a></h3>
-<p><strong>We recommend combining all of these files into a single compressed archive with a <code>*.ocf.zip</code>
-extension:</strong></p>
+<p>We recommend combining the files into a single <code>*.ocf.zip</code> archive. Place <code>Manifest.ocf.json</code> at the
+archive root and make each file path in the manifest relative to that root.</p>
 <p><img alt="" src="../../images/OCF%20Container.png" /></p>
 <p>This approach provides:</p>
 <ul>
@@ -7928,7 +7927,9 @@ extension:</strong></p>
 <li><strong>Integrity</strong>: The manifest's MD5 checksums ensure file integrity</li>
 <li><strong>Compression</strong>: Reduces storage and transfer size</li>
 </ul>
-<p>We are working on sample tooling to interact with compressed <code>*.ocf.zip</code> files.</p>
+<p>The
+<a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli">OCF CLI</a>
+can create, read and validate these archives.</p>
 <h3 id="alternative-delivery-methods">Alternative Delivery Methods<a class="headerlink" href="#alternative-delivery-methods" title="Permanent link">#</a></h3>
 <p><strong>You can also make OCF data available via API or other mechanisms.</strong> The key part of OCF is the
 <strong>data structure</strong>, not the container itself. However, to ensure complete cap table integrity and

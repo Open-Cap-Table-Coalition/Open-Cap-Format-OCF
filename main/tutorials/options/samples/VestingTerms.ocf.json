@@ -50,7 +50,7 @@
               "occurrences": 36,
               "day_of_month": "VESTING_START_DAY_OR_LAST_DAY_OF_MONTH"
             },
-            "relative_to_condition_id": "cliff"
+            "relative_to_condition_id": "057d08c6-d7a8-4e0c-917c-bdf610651c25"
           },
           "next_condition_ids": []
         }
