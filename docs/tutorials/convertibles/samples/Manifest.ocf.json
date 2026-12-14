@@ -1,8 +1,8 @@
 {
   "ocf_version": "1.3.0-alpha+main",
   "file_type": "OCF_MANIFEST_FILE",
-  "as_of": "2024-07-01",
-  "generated_at": "2026-12-14T02:09:45.145Z",
+  "as_of": "2025-02-03",
+  "generated_at": "2026-12-14T02:11:02.417Z",
   "issuer": {
     "object_type": "ISSUER",
     "id": "07450528-10c4-4f38-855b-defe92563546",
@@ -20,19 +20,19 @@
   "stock_classes_files": [
     {
       "filepath": "./StockClasses.ocf.json",
-      "md5": "5fcb24bcbd7b80e089a40c88a1fa2d82"
+      "md5": "e8dc3019fb8d0a0a32afd7942d9004ef"
     }
   ],
   "transactions_files": [
     {
       "filepath": "./Transactions.ocf.json",
-      "md5": "5c2a86d8e8681a1907cd821a281f1a47"
+      "md5": "14db2ae84111eb4573e22f12543c8da2"
     }
   ],
   "stakeholders_files": [
     {
       "filepath": "./Stakeholders.ocf.json",
-      "md5": "78a25d4e24cca15e50e9e7291f4f161c"
+      "md5": "e04c3011701045b3ab964dd2bfe7033f"
     }
   ],
   "stock_plans_files": [

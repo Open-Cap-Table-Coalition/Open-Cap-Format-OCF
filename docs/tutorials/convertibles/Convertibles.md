@@ -3,7 +3,7 @@
 A convertible, such as a SAFE or a convertible note, is an investment made now that becomes stock
 later, usually in the company's next priced financing. In this walkthrough Aperture Science, Inc.
 sells a SAFE that can convert into preferred stock or into Common Stock, depending on what happens
-first.
+first. Then a Series A financing closes, and the SAFE converts into Series A Preferred Stock.
 
 We'll build on the cap table from the [warrants tutorial](../warrants/Warrants.md), adding each
 record with the OCF command line tool.
@@ -139,14 +139,143 @@ it into different stock:
 Whichever condition is met first decides which right applies, and the conversion will name that
 trigger by its `trigger_id`.
 
+## Close a Series A
+
+On February 3, 2025, Granite Peak Partners leads Aperture's Series A, buying 2,500,000 shares of a
+new class, Series A Preferred Stock, at $2.00 a share. First the investor and the class:
+
+```sh
+ocf add ./aperture STAKEHOLDER --in - <<'EOF'
+{
+  "id": "granite-peak",
+  "name": { "legal_name": "Granite Peak Partners II, LP" },
+  "stakeholder_type": "INSTITUTION"
+}
+EOF
+ocf add ./aperture STOCK_CLASS --in - <<'EOF'
+{
+  "id": "series-a-preferred",
+  "name": "Series A Preferred Stock",
+  "class_type": "PREFERRED",
+  "default_id_prefix": "PA-",
+  "initial_shares_authorized": "5000000",
+  "board_approval_date": "2025-01-27",
+  "votes_per_share": "1",
+  "seniority": "3",
+  "price_per_share": { "amount": "2.00", "currency": "USD" },
+  "conversion_rights": [
+    {
+      "type": "STOCK_CLASS_CONVERSION_RIGHT",
+      "conversion_mechanism": {
+        "type": "RATIO_CONVERSION",
+        "ratio": { "numerator": "1", "denominator": "1" },
+        "conversion_price": { "amount": "2.00", "currency": "USD" },
+        "rounding_type": "NORMAL"
+      },
+      "converts_to_stock_class_id": "e1d930f7-592d-4414-a3ab-a78fe4b932d1"
+    }
+  ]
+}
+EOF
+```
+
+The class's `conversion_rights` use the same parts as the SAFE's: a
+[`STOCK_CLASS_CONVERSION_RIGHT`](../../schema_markdown/schema/types/conversion_rights/StockClassConversionRight.md)
+into Common Stock, with a
+[`RATIO_CONVERSION`](../../schema_markdown/schema/types/conversion_mechanisms/RatioConversionMechanism.md)
+of one share of common for each share of preferred. A stock class's right has no trigger. A stock
+class's `seniority` counts the other way from a convertible's: a class with a higher number is
+repaid first, so Series A, at 3, ranks above the Preferred Shares (2) and Common Stock (1).
+
+Then the shares Granite Peak buys:
+
+```sh
+ocf add ./aperture TX_STOCK_ISSUANCE --in - <<'EOF'
+{
+  "id": "issue-series-a-pa1",
+  "security_id": "series-a-pa1",
+  "date": "2025-02-03",
+  "custom_id": "PA-1",
+  "stakeholder_id": "granite-peak",
+  "security_law_exemptions": [
+    { "description": "Rule 506(b)", "jurisdiction": "US" }
+  ],
+  "stock_class_id": "series-a-preferred",
+  "share_price": { "amount": "2.00", "currency": "USD" },
+  "quantity": "2500000",
+  "stock_legend_ids": ["650a3a80-868a-411b-b3c0-03ea6a1773ea"]
+}
+EOF
+```
+
+## Convert the SAFE
+
+The Series A is an Equity Financing, so the SAFE's first trigger is met and it converts
+automatically. Under a post-money SAFE, the conversion price is the valuation cap divided by the
+company's capitalization as the SAFE defines it. Say that comes to $1.00 a share. That is below the
+Series A price, so Lakeshore Ventures receives $250,000 ÷ $1.00 = 250,000 shares of Series A
+Preferred Stock.
+
+Converting takes two records, as exercising a warrant does. First the stock, under a new
+`security_id`. It names no `stock_plan_id`: stock from converting a convertible does not come from a
+plan.
+
+```sh
+ocf add ./aperture TX_STOCK_ISSUANCE --in - <<'EOF'
+{
+  "id": "issue-series-a-pa2",
+  "security_id": "series-a-pa2",
+  "date": "2025-02-03",
+  "custom_id": "PA-2",
+  "stakeholder_id": "lakeshore-ventures",
+  "security_law_exemptions": [
+    { "description": "Rule 506(b)", "jurisdiction": "US" }
+  ],
+  "stock_class_id": "series-a-preferred",
+  "share_price": { "amount": "1.00", "currency": "USD" },
+  "quantity": "250000",
+  "stock_legend_ids": ["650a3a80-868a-411b-b3c0-03ea6a1773ea"]
+}
+EOF
+```
+
+Then the
+[`TX_CONVERTIBLE_CONVERSION`](../../schema_markdown/schema/objects/transactions/conversion/ConvertibleConversion.md),
+which links the SAFE to that stock:
+
+```sh
+ocf add ./aperture TX_CONVERTIBLE_CONVERSION --in - <<'EOF'
+{
+  "id": "convert-safe-1",
+  "security_id": "safe-1",
+  "date": "2025-02-03",
+  "trigger_id": "safe-1-equity-financing",
+  "reason_text": "Converted in the Series A Preferred financing",
+  "resulting_security_ids": ["series-a-pa2"]
+}
+EOF
+```
+
+-   `security_id` is the SAFE's: the security being converted.
+-   `trigger_id` is the trigger that was met, so a reader knows which right and mechanism applied.
+-   `reason_text`, which is required, says why it converted.
+-   `resulting_security_ids` lists the `security_id` of the stock issued for it.
+
+A conversion is a [terminal transaction](../../explainers/TraversingTransactions.md): after it,
+`safe-1` is no longer outstanding.
+
+The Series A is also the Qualified Financing that Harbor Street's warrant W-2, from the warrants
+tutorial, was waiting for. Harbor Street may now exercise it, with the two records shown there and
+`series-a-preferred` as the stock class.
+
 ## Validate and bundle
 
 `ocf add` leaves the manifest's `as_of` date alone. Set it to the date of the last transaction,
-`"as_of": "2024-07-01"`, in `./aperture/Manifest.ocf.json`, then check the package:
+`"as_of": "2025-02-03"`, in `./aperture/Manifest.ocf.json`, then check the package:
 
 ```sh
 ocf validate ./aperture
-ocf list ./aperture --type TX_CONVERTIBLE_ISSUANCE
+ocf list ./aperture --type STOCK_CLASS
 ```
 
 `ocf validate` checks each record against its schema and each file against the checksum the manifest
