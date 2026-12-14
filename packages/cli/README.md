@@ -37,6 +37,19 @@ publishes the directory. Directory validation starts at `Manifest.ocf.json` and 
 referenced file against its manifest category. Validating an individual OCF file checks its schema
 only.
 
+## Update checksums
+
+```sh
+ocf checksums ./export
+ocf validate ./export
+```
+
+After editing a listed file, run `ocf checksums` on the directory. It updates only the `md5` values
+in the manifest's `*_files` lists, including `profile_files` and `vendor_extension_files`, and
+prints each changed filepath. It preserves formatting and refuses to write through a manifest
+symlink. If an entry names the manifest itself, a missing file, a directory or a path outside the
+package, nothing is written. Run `ocf validate` afterward to check the schemas.
+
 ## Extensions
 
 Under OCIP-0001, a manifest can declare coalition profiles (`profiles`, `profile_files`) and vendor
