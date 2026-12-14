@@ -14,6 +14,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import semver from "semver";
 import { records } from "./input.mjs";
 import {
+  checkRoot,
   containedFile,
   listedFile,
   manifestName,
@@ -23,8 +24,8 @@ import {
 } from "./manifest.mjs";
 import { fetchJson, resolveCommit } from "./remote.mjs";
 
-const manifestType = "OCF_MANIFEST_FILE";
-const serialized = (data) => JSON.stringify(data, null, 2) + "\n";
+export const manifestType = "OCF_MANIFEST_FILE";
+export const serialized = (data) => JSON.stringify(data, null, 2) + "\n";
 const registryRepository = "Open-Cap-Table-Coalition/OCF-Extensions-DRAFT";
 const registryAt = (ref) =>
   "https://raw.githubusercontent.com/" + registryRepository + "/" + ref + "/";
@@ -55,7 +56,7 @@ function references(node, found = []) {
   return found;
 }
 
-function categories(schemas) {
+export function categories(schemas) {
   const manifest = schemas.files.get(manifestType);
   const result = new Map();
   for (const field of Object.keys(manifest.properties).filter(
@@ -400,7 +401,10 @@ export function checkExtensionOptions({
 
 export async function verifyDirectory(dir, schemas, options = {}) {
   checkExtensionOptions(options);
-  const pkg = await readManifest(dir);
+  return verifyPackage(await readManifest(dir), schemas, options);
+}
+
+export async function verifyPackage(pkg, schemas, options = {}) {
   const { root, path, manifest } = pkg;
   schemas.checkFile(manifestType, manifest, path);
   const groups = options.includeExtensions
@@ -413,6 +417,7 @@ export async function verifyDirectory(dir, schemas, options = {}) {
     for (const entry of manifest[field] ?? []) {
       const { file, data } = await checkedFile(pkg, entry);
       schemas.checkFile(type, data, file);
+      options.onFile?.(entry, file, data);
       if (objects)
         for (const { object_type, id } of data.items) {
           // Two records with one type and ID leave a reference ambiguous.
@@ -440,7 +445,10 @@ export async function verifyDirectory(dir, schemas, options = {}) {
       filesField,
       new Set(listed[index].map(({ path }) => path))
     );
-  for (const { entry } of listed.flat()) await checkedFile(pkg, entry);
+  for (const { entry } of listed.flat()) {
+    const { file } = await checkedFile(pkg, entry);
+    options.onFile?.(entry, file);
+  }
   // A declared extension that was not checked is reported, not passed over.
   return extensions.flatMap(([field]) =>
     (manifest[field] ?? []).map(
@@ -454,6 +462,7 @@ export async function verifyDirectory(dir, schemas, options = {}) {
 }
 
 async function inputs(target, issuer) {
+  if (target === undefined) return [];
   if (target === "-" || !(await stat(target)).isDirectory()) return [target];
   const issuerPath = await realpath(issuer);
   const files = [];
@@ -465,13 +474,14 @@ async function inputs(target, issuer) {
   return files.sort();
 }
 
-export async function exportRecords(target, options, schemas) {
+export async function exportRecords(target, options, schemas, readIssuer) {
   const { issuer: issuerFile, out, "as-of": asOf } = options;
-  if (!issuerFile || !out || !asOf)
+  if ((!issuerFile && !readIssuer) || !out || !asOf)
     throw new Error(
       "export requires --issuer FILE --as-of YYYY-MM-DD --out DIR"
     );
   const destination = resolve(out);
+  await checkRoot(destination);
   // Publishing by rename keeps a failed export from leaving half-written files.
   const existing = await lstat(destination).catch((error) => {
     if (error.code !== "ENOENT") throw error;
@@ -482,7 +492,9 @@ export async function exportRecords(target, options, schemas) {
   )
     throw new Error("Output must be a new or empty directory: " + out);
 
-  const issuer = JSON.parse(await readFile(issuerFile, "utf8"));
+  const issuer = readIssuer
+    ? await readIssuer()
+    : JSON.parse(await readFile(issuerFile, "utf8"));
   const manifestSchema = schemas.files.get(manifestType);
   const manifest = {
     file_type: manifestType,
@@ -522,7 +534,8 @@ export async function exportRecords(target, options, schemas) {
     await writeFile(join(staged, manifestName), serialized(manifest));
     await verifyDirectory(staged, schemas);
     await rename(staged, destination);
-  } finally {
+  } catch (error) {
     await rm(staged, { recursive: true, force: true });
+    throw error;
   }
 }

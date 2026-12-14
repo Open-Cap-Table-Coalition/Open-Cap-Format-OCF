@@ -2,7 +2,7 @@
 import { isUtf8 } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 // Manifest paths and JSON error messages can contain line breaks.
 export const oneLine = (text) =>
@@ -30,11 +30,40 @@ export async function containedFile(root, filepath, scope = "export") {
   return path;
 }
 
+// An unrelated folder may be private, or staging may vanish during a read.
+function skipUnavailable(error) {
+  if (!["ENOENT", "EACCES", "EPERM"].includes(error.code)) throw error;
+}
+async function rejectManifest(dir) {
+  const info = await fs.stat(join(dir, manifestName)).catch(skipUnavailable);
+  if (info?.isFile()) throw new Error("Nested OCF packages are not supported");
+}
+export async function checkRoot(root) {
+  for (let dir = dirname(root); ; dir = dirname(dir)) {
+    dir = (await fs.realpath(dir).catch(skipUnavailable)) ?? dir;
+    await rejectManifest(dir);
+    if (dir === dirname(dir)) return;
+  }
+}
+async function checkChildren(root) {
+  const entries = await fs
+    .readdir(root, { withFileTypes: true })
+    .catch(skipUnavailable);
+  for (const entry of entries ?? []) {
+    if (!entry.isDirectory()) continue;
+    const dir = join(root, entry.name);
+    await rejectManifest(dir);
+    await checkChildren(dir);
+  }
+}
+
 export async function readManifest(dir, scope = "export") {
   const root = await fs.realpath(dir);
   if (!(await fs.stat(root)).isDirectory())
     throw new Error("Expected a package directory: " + dir);
   const path = await containedFile(root, manifestName, scope);
+  await checkRoot(root);
+  await checkChildren(root);
   const bytes = await fs.readFile(path);
   if (!isUtf8(bytes)) throw new Error(manifestName + " is not UTF-8");
   const text = bytes.toString();
