@@ -1,0 +1,51 @@
+{
+  "ocf_version": "1.3.0-alpha+main",
+  "file_type": "OCF_MANIFEST_FILE",
+  "as_of": "2024-06-03",
+  "generated_at": "2026-12-14T02:05:35.008Z",
+  "issuer": {
+    "object_type": "ISSUER",
+    "id": "07450528-10c4-4f38-855b-defe92563546",
+    "legal_name": "Aperture Science, Inc.",
+    "formation_date": "1940-09-25",
+    "country_of_formation": "US",
+    "country_subdivision_of_formation": "MI"
+  },
+  "stock_legend_templates_files": [
+    {
+      "filepath": "./StockLegends.ocf.json",
+      "md5": "fcd39efb789260234edeb7844e2c2105"
+    }
+  ],
+  "stock_classes_files": [
+    {
+      "filepath": "./StockClasses.ocf.json",
+      "md5": "5fcb24bcbd7b80e089a40c88a1fa2d82"
+    }
+  ],
+  "transactions_files": [
+    {
+      "filepath": "./Transactions.ocf.json",
+      "md5": "282ba96d597f20f970bdcdaeeaa45b63"
+    }
+  ],
+  "stakeholders_files": [
+    {
+      "filepath": "./Stakeholders.ocf.json",
+      "md5": "974d5c591b97a3e2555582a7ccf338b3"
+    }
+  ],
+  "stock_plans_files": [
+    {
+      "filepath": "./StockPlans.ocf.json",
+      "md5": "2c88de90f2e6bf21c92ece23507ecae5"
+    }
+  ],
+  "valuations_files": [],
+  "vesting_terms_files": [
+    {
+      "filepath": "./VestingTerms.ocf.json",
+      "md5": "7ab0f8ca9a0302ba94344f56a22286d6"
+    }
+  ]
+}
