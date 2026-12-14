@@ -2,8 +2,8 @@
 
 ## Overview
 
-This is a minimalist example of a cap table may be exported, if it contains a single stock plan,
-single stakeholder, and issued some shares to that stakeholder.
+This is a minimal example of how a cap table may be exported if it has a single stock class and a
+single stakeholder, and has issued some shares to that stakeholder.
 
 While an issuance is an event, it references a few static objects: a stakeholder, a stock class, and
 a stock legend. It's important to remember that Objects and Events have different semantics - all
@@ -63,8 +63,9 @@ This ties together the stock we have defined with the stakeholder Jim Jangles, a
 This **event** would go into the `Transactions.ocf.json` file.
 
 Note the stakeholder_id is the UUID we gave Jim initially, the stock_class_id is the UUID we gave
-the stock class, and the stock_legend_ids is the UUID we gave the stock legend. However, the
-security_id is new - it identifies this event.
+the stock class, and the stock_legend_ids is the UUID we gave the stock legend. The `security_id` is
+new: it names the shares this issuance creates, and later transactions on them, such as a transfer,
+refer to it. The `id` identifies the issuance event itself.
 
 ```json
 {
@@ -77,16 +78,16 @@ security_id is new - it identifies this event.
     "custom_id": "PS-1",
     "stock_class_id": "0c21a4fd-f758-4e8a-b0ec-3fab5a5dc452",
     "share_price": {
-      "amount": "1.00",
-      "currency": "USD"
+        "amount": "1.00",
+        "currency": "USD"
     },
     "quantity": "5000",
     "cost_basis": {
-      "amount": "1.00",
-      "currency": "USD"
+        "amount": "1.00",
+        "currency": "USD"
     },
-    "stock_legend_ids": ["650a3a80-868a-411b-b3c0-03ea6a1773ea" ]
-  },
+    "stock_legend_ids": ["650a3a80-868a-411b-b3c0-03ea6a1773ea"]
+}
 ```
 
 ## Finishing with a Manifest
@@ -110,16 +111,19 @@ It will also need to include md5 hashes and references to the other files mentio
 
 ## Validate Your OCF
 
-Our current validation tools will check that your OCF files have the appropriate data shapes /
-schemas. We are working on additional tooling to check internal id references and cap table
-constraints, but this second-order validation is currently not ready for release.
+The
+[OCF command line tool](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli)
+checks each file against its schema and against the MD5 checksum the manifest lists for it. It does
+not check that the IDs a record names exist, or that the transactions are possible:
+[OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools) checks rules like that.
 
-To check your OCF files, you can point our TypeScript validation tool at your sample directory.
-Assuming you're running your terminal / shell from the root of this repository (and you've first run
-`nvm use` and `npm install`), to validate the examples for this walkthrough, type:
+From the root of this repository, build the tool once with
+`(cd packages/cli && npm ci && npm run build)`, then point it at the folder or the zip.
+`--schema-dir ./schema` checks against this checkout's schemas, which the package's `ocf_version`
+names:
 
 ```commandline
-node --loader ts-node/esm --no-warnings ./utils/validate.mjs validate-ocf-directory -v -p ./docs/tutorials/quickstart/samples -t
+node packages/cli/cli.mjs validate ./docs/tutorials/quickstart/samples --schema-dir ./schema
 ```
 
 ## Bundle into final format
@@ -128,4 +132,5 @@ Once all the files are assembled into a folder (as demonstrated in this
 [Directory](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/docs/tutorials/quickstart/samples)),
 you'll need to generate the md5 hashes of these files to reference them in the manifest file (use
 `md5 *.json` on macos), and finally zip them into a file with the `.ocf.zip` extension, as
-demonstrated with this [ZipFile](./issuance_aperture_science_inc.ocf.zip).
+demonstrated with this [ZipFile](./issuance_aperture_science_inc.ocf.zip). Put the files at the root
+of the archive, not in a folder inside it.

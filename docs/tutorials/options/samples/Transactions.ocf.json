@@ -54,7 +54,7 @@
     },
     {
       "object_type": "TX_STOCK_PLAN_POOL_ADJUSTMENT",
-      "id": "increase_sop_pool",
+      "id": "decrease_sop_pool",
       "comments": ["Pool is too large. Decrease to 8,000,000 shares."],
       "date": "2023-01-01",
       "stock_plan_id": "257e5da9-5268-465c-84be-f6d4d4703a9b",
@@ -87,17 +87,16 @@
         "amount": "2500",
         "currency": "USD"
       },
-      "stock_legend_ids": ["common_legend_id"]
+      "stock_legend_ids": ["650a3a80-868a-411b-b3c0-03ea6a1773ea"]
     },
     {
       "object_type": "TX_PLAN_SECURITY_EXERCISE",
       "id": "8efcfd8f-80fc-4f89-ae4f-1fd2c3c5cc2d",
       "security_id": "c0ebbb49-8499-4863-bf27-279bc842bf20",
       "date": "2024-01-31",
-      "resulting_security_ids": ["resultant-security-id-1"],
+      "resulting_security_ids": ["6cf44121-67b7-4868-807b-b2581efe6b21"],
       "quantity": "25000",
-      "consideration_text": "2,500.00 USD, Wire",
-      "comments": [""]
+      "consideration_text": "2,500.00 USD, Wire"
     }
   ]
 }

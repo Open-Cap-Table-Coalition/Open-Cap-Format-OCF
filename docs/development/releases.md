@@ -17,8 +17,13 @@ snapshot used by both types packages. The authoring CLI has its own version and 
 1. Choose the version using the [schema versioning rules](versioning.md). Prepare a release branch
    from the intended commit. Set the manifest's `ocf_version`, update sample manifests and copyright
    links, and generate the release URLs for schema IDs and references. The version in the URLs omits
-   the tag's leading `v`. Regenerate the docs, run the schema and sample checks, and review the
-   resulting commit. See the [schema release preparation checklist][schema-checklist].
+   the tag's leading `v`. The sample manifests include each tutorial's `samples/Manifest.ocf.json`.
+   No checksum covers a manifest, so edit its `ocf_version`, then replace the tutorial's zip with
+   one of the folder's files, for example
+   `zip -jX -FS options/issuance_aperture_science_inc.ocf.zip options/samples/*` from
+   `docs/tutorials`. `npm test` in `packages/cli` checks that each tutorial package validates and
+   matches its zip. Regenerate the docs, run the schema and sample checks, and review the resulting
+   commit. See the [schema release preparation checklist][schema-checklist].
 2. Tag that **release commit** and push the individual tag. For example, with `tag` set to the new
    tag name and `release_commit` set to the reviewed SHA, run `git tag "$tag" "$release_commit"`
    followed by `git push origin "refs/tags/$tag"`. The two types workflows build from that tag. A

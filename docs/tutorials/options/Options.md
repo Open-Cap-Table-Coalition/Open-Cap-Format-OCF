@@ -3,7 +3,7 @@
 In this walkthrough, we're going to create a new stock option plan for an example company -
 "Aperture Science, Inc." - the same example company we worked with in the "getting started"
 walkthrough. We're going to work from the OCF files we started in that earlier tutorial. Please go
-back to to the getting started tutorial if you need a refresher on OCF basics.
+back to the getting started tutorial if you need a refresher on OCF basics.
 
 ## Create a Stock Plan
 
@@ -101,7 +101,7 @@ schedules, but, for the purposes of this tutorial, here's what our vesting objec
                     "occurrences": 36,
                     "day_of_month": "VESTING_START_DAY_OR_LAST_DAY_OF_MONTH"
                 },
-                "relative_to_condition_id": "cliff"
+                "relative_to_condition_id": "057d08c6-d7a8-4e0c-917c-bdf610651c25"
             },
             "next_condition_ids": []
         }
@@ -185,7 +185,7 @@ need a `Stock Plan Pool Adjustment` like this:
 ```json
 {
     "object_type": "TX_STOCK_PLAN_POOL_ADJUSTMENT",
-    "id": "increase_sop_pool",
+    "id": "decrease_sop_pool",
     "comments": ["Pool is too large. Decrease to 8,000,000 shares."],
     "date": "2023-01-01",
     "stock_plan_id": "257e5da9-5268-465c-84be-f6d4d4703a9b",
@@ -201,7 +201,7 @@ Now, let's say that Jim's 1-year cliff date has passed and he's vested in 25% of
 wants to exercise his vested options. How do we model this in OCF? We're going to need a few
 different objects.
 
-First, don't forget to use a vesting start transaciton to specify the vesting commencement date for
+First, don't forget to use a vesting start transaction to specify the vesting commencement date for
 the vesting schedule we attached to Jim's option:
 
 ```json
@@ -238,7 +238,7 @@ to link the share issuance to the option.
         "amount": "2500",
         "currency": "USD"
     },
-    "stock_legend_ids": ["common_legend_id"]
+    "stock_legend_ids": ["650a3a80-868a-411b-b3c0-03ea6a1773ea"]
 }
 ```
 
@@ -250,26 +250,28 @@ to link the share issuance to the option.
     "id": "8efcfd8f-80fc-4f89-ae4f-1fd2c3c5cc2d",
     "security_id": "c0ebbb49-8499-4863-bf27-279bc842bf20",
     "date": "2024-01-31",
-    "resulting_security_ids": ["resultant-security-id-1"],
+    "resulting_security_ids": ["6cf44121-67b7-4868-807b-b2581efe6b21"],
     "quantity": "25000",
-    "consideration_text": "2,500.00 USD, Wire",
-    "comments": [""]
+    "consideration_text": "2,500.00 USD, Wire"
 }
 ```
 
-That's it!
+The exercise's `security_id` is the option's, and its `resulting_security_ids` lists the
+`security_id` of the stock issued above. That's it!
 
 ## Validation
 
-Our current validation tools will check that your OCF files have the appropriate data shapes /
-schemas. We are working on additional tooling to check internal id references and cap table
-constraints, but this second-order validation is currently not ready for release.
+The
+[OCF command line tool](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli)
+checks each file against its schema and against the MD5 checksum the manifest lists for it. It does
+not check that the IDs a record names exist, or that the transactions are possible:
+[OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools) checks rules like that.
 
-To check your OCF files implement the proper schema, you can point our TypeScript validation tool at
-your sample directory. Assuming you're running your terminal / shell from the root of this
-repository (and you've first run `nvm use` and `npm install`), to validate the examples for this
-walkthrough, type:
+From the root of this repository, build the tool once with
+`(cd packages/cli && npm ci && npm run build)`, then point it at the folder or the zip.
+`--schema-dir ./schema` checks against this checkout's schemas, which the package's `ocf_version`
+names:
 
 ```commandline
-node --loader ts-node/esm --no-warnings ./utils/validate.mjs validate-ocf-directory -v -p ./docs/tutorials/options/samples -t
+node packages/cli/cli.mjs validate ./docs/tutorials/options/samples --schema-dir ./schema
 ```

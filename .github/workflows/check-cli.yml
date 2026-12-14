@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - "packages/cli/**"
+      - "docs/tutorials/**"
       - "schema/**"
       - "utils/schema-utils/**"
       - ".github/workflows/check-cli.yml"
