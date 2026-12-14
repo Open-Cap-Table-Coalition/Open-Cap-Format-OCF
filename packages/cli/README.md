@@ -48,25 +48,21 @@ ocf validate ./cap-table
 ```
 
 `init` writes the smallest valid package: a manifest with the issuer, the as-of date and an empty
-list for each required file. Without `--issuer`, it asks for the issuer's fields. The package is a
-new or empty directory, or a `.zip` file that does not exist yet.
+list for each required file. Without `--issuer`, it asks for the issuer's fields.
 
-`add` checks the package, then adds one record of the given type. Supply the record with `--in FILE`
-or `--in -` for stdin. Without `--in`, it asks for each field the type's schema requires, then
-offers the optional ones by name; press Enter to finish. Where the schema allows several shapes,
-such as the trigger, right and mechanism of a conversion, it lists them to choose from. An `id` left
-blank gets a new UUID. Answers can be piped, one per line. The record goes at the end of the last
-file the manifest lists for its type, or into a new file named for the type. `add` rewrites that
-file as JSON indented by two spaces, updates its MD5 checksum and the manifest's `generated_at`, and
-changes nothing else. It refuses an invalid record or a package that does not validate, and leaves
-the package as it was. It does not check that the IDs a record names exist.
+`add` checks the package, then adds one record from `--in FILE`, `--in -` (stdin), or answers to
+questions: each field the type's schema requires, then any optional field you name. Where the schema
+allows several shapes, such as a conversion trigger, right or mechanism, it lists them to choose
+from. A blank `id` gets a new UUID. The record goes at the end of the last file the manifest lists
+for its type, or into a new file. `add` rewrites that file as JSON indented by two spaces and
+updates its checksum and the manifest's `generated_at`. It refuses an invalid record or package and
+leaves the package as it was. It does not check that the IDs a record names exist.
 
-`list` checks the package, then prints the issuer and each record on its own line: object type, ID
-and the file that holds it, separated by tabs. `--type` lists one object type.
+`list` checks the package, then prints the issuer and each record, one a line: object type, ID and
+file, separated by tabs. `--type` lists one type.
 
-These commands and `validate` also take a package zipped into one file whose name ends in `.zip`,
-with `Manifest.ocf.json` at the root of the archive. `add` and `init` write a new zip in its place.
-An entry with an absolute path, a `..` segment or a backslash in its name is refused.
+These commands and `validate` also take a `.zip` with `Manifest.ocf.json` at the root of the
+archive. An entry with an absolute path, a `..` segment or a backslash in its name is refused.
 
 ## Extensions
 

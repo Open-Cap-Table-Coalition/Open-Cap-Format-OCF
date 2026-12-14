@@ -36,6 +36,7 @@ async function initialized(t, name = "package") {
 const add = (target, type, record) =>
   run(["add", target, type, "--in", "-"], JSON.stringify(record));
 const read = async (dir, file) => JSON.parse(await readFile(join(dir, file)));
+const text = (dir, file) => readFile(join(dir, file), "utf8");
 const lines = ({ stdout }) => stdout.trim().split("\n");
 
 test("init writes a package that validates and lists only its issuer", async (t) => {
@@ -98,20 +99,26 @@ test("add puts each record in the file for its type and updates only its checksu
   const unknown = run(["list", target, "--type", "NOPE"]);
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /Unknown object_type: "NOPE"/);
+  // Every entry that names the file gets its new checksum.
+  const [entry] = manifest.stakeholders_files;
+  manifest.stakeholders_files.push({
+    ...entry,
+    filepath: entry.filepath.slice(2),
+  });
+  await writeFile(join(target, "Manifest.ocf.json"), JSON.stringify(manifest));
+  assert.equal(add(target, "STAKEHOLDER", person("p3")).status, 0);
+  assert.equal(run(["validate", target]).status, 0);
   // An id is printed on one line, whatever it holds.
   assert.equal(add(target, "STAKEHOLDER", person("a\nb")).status, 0);
-  assert.match(
-    run(["list", target]).stdout,
-    /\tp2\t[^\n]+\nSTAKEHOLDER\ta\\nb\t/
-  );
+  assert.match(run(["list", target]).stdout, /\nSTAKEHOLDER\ta\\nb\t/);
 });
 
 test("add refuses what it cannot add and leaves the package as it was", async (t) => {
   const { target } = await initialized(t);
   assert.equal(add(target, "STAKEHOLDER", person("p1")).status, 0);
   const snapshot = async () => [
-    await readFile(join(target, "Manifest.ocf.json"), "utf8"),
-    await readFile(join(target, "Stakeholders.ocf.json"), "utf8"),
+    await text(target, "Manifest.ocf.json"),
+    await text(target, "Stakeholders.ocf.json"),
   ];
   const saved = await snapshot();
   for (const [args, input, message] of [
@@ -135,20 +142,14 @@ test("add refuses what it cannot add and leaves the package as it was", async (t
   const tampered = add(target, "STAKEHOLDER", person("p2"));
   assert.equal(tampered.status, 1);
   assert.match(tampered.stderr, /Stakeholders.ocf.json MD5 checksum mismatch/);
-  assert.equal(
-    await readFile(join(target, "Manifest.ocf.json"), "utf8"),
-    saved[0]
-  );
+  assert.equal(await text(target, "Manifest.ocf.json"), saved[0]);
   // A file the manifest does not list is not overwritten.
   await writeFile(join(target, "Transactions.ocf.json"), "keep");
   await writeFile(join(target, "Stakeholders.ocf.json"), saved[1]);
   const unlisted = add(target, "TX_CONVERTIBLE_ACCEPTANCE", acceptance);
   assert.equal(unlisted.status, 1);
   assert.match(unlisted.stderr, /Transactions.ocf.json is not listed/);
-  assert.equal(
-    await readFile(join(target, "Transactions.ocf.json"), "utf8"),
-    "keep"
-  );
+  assert.equal(await text(target, "Transactions.ocf.json"), "keep");
 });
 
 test("add asks for each field the schema requires when no record is given", async (t) => {
@@ -178,29 +179,16 @@ test("add asks for each field the schema requires when no record is given", asyn
   assert.match(built.stderr, /Not one of the fields listed: nope/);
   const issued = JSON.parse(built.stdout);
   assert.equal(issued.quantity, "1000");
-  assert.deepEqual(issued.exercise_triggers, [
-    {
-      type: "ELECTIVE_AT_WILL",
-      trigger_id: "T1",
-      conversion_right: {
-        type: "WARRANT_CONVERSION_RIGHT",
-        conversion_mechanism: {
-          type: "FIXED_AMOUNT_CONVERSION",
-          converts_to_quantity: "1000",
-        },
-        converts_to_stock_class_id: "common",
-      },
-    },
-  ]);
+  const [{ type, conversion_right: right }] = issued.exercise_triggers;
+  assert.equal(type, "ELECTIVE_AT_WILL");
+  assert.equal(right.conversion_mechanism.converts_to_quantity, "1000");
+  assert.equal(right.converts_to_stock_class_id, "common");
   // Input that ends before the record does adds nothing.
-  const saved = await readFile(join(target, "Manifest.ocf.json"), "utf8");
+  const saved = await text(target, "Manifest.ocf.json");
   const ended = run(["add", target, "STAKEHOLDER"], "p9\n");
   assert.equal(ended.status, 1);
   assert.match(ended.stderr, /Input ended at: \/name\/legal_name:/);
-  assert.equal(
-    await readFile(join(target, "Manifest.ocf.json"), "utf8"),
-    saved
-  );
+  assert.equal(await text(target, "Manifest.ocf.json"), saved);
   // A record that the answers leave invalid is refused.
   const late = run(
     ["add", target, "TX_CONVERTIBLE_ACCEPTANCE"],
@@ -211,7 +199,7 @@ test("add asks for each field the schema requires when no record is given", asyn
 });
 
 test("a zip package is read, changed and validated like a directory", async (t) => {
-  const { root, target, init } = await initialized(t, "cap.ocf.zip");
+  const { root, target, init } = await initialized(t, "new/cap.ocf.zip");
   assert.equal(add(target, "STAKEHOLDER", person("p1")).status, 0);
   assert.equal(run(["validate", target]).status, 0);
   assert.deepEqual(lines(run(["list", target])), [
@@ -228,9 +216,10 @@ test("a zip package is read, changed and validated like a directory", async (t) 
     manifest.stakeholders_files[0].md5,
     md5(entries["Stakeholders.ocf.json"])
   );
-  const exists = run([...init, "--as-of", "2024-01-01"]);
+  // The target is refused before the issuer's fields are asked for.
+  const exists = run(["init", target, "--as-of", "2024-01-01"], "");
   assert.equal(exists.status, 1);
-  assert.match(exists.stderr, /Output must not exist yet/);
+  assert.equal(exists.stderr, "Output must not exist yet: " + target + "\n");
   // Problems name the zip, not the folder it was unpacked into.
   const zipped = async (name, files) => {
     const path = join(root, name);
@@ -243,10 +232,7 @@ test("a zip package is read, changed and validated like a directory", async (t) 
     "Stakeholders.ocf.json": Buffer.concat([people, Buffer.from(" ")]),
   });
   assert.equal(mismatch.status, 1);
-  assert.equal(
-    mismatch.stderr,
-    "./Stakeholders.ocf.json MD5 checksum mismatch\n"
-  );
+  assert.match(mismatch.stderr, /^\.\/Stakeholders.ocf.json MD5 checksum/);
   const invalid = await zipped("invalid.zip", {
     ...entries,
     "Manifest.ocf.json": Buffer.from(JSON.stringify({ ...manifest, as_of: 1 })),

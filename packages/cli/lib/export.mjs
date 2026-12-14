@@ -84,7 +84,7 @@ export function categories(schemas) {
   return result;
 }
 
-async function containedFile(root, filepath, scope = "export") {
+export async function containedFile(root, filepath, scope = "export") {
   if (isAbsolute(filepath))
     throw new Error("Expected relative manifest path: " + filepath);
   const path = await realpath(join(root, filepath));
@@ -511,7 +511,7 @@ export async function exportRecords(target, options, schemas) {
   return writePackage(out, { issuer, asOf, rows }, schemas);
 }
 
-async function checkDestination(out) {
+export async function checkDestination(out) {
   const destination = resolve(out);
   // Publishing by rename keeps a failed export from leaving half-written files.
   const existing = await lstat(destination).catch((error) => {

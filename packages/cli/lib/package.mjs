@@ -14,7 +14,9 @@ import { basename, dirname, join } from "node:path";
 import { unzipSync, zipSync } from "fflate";
 import {
   categories,
+  checkDestination,
   checkedFile,
+  containedFile,
   manifestName,
   manifestType,
   md5,
@@ -84,6 +86,7 @@ async function pack(dir, zip) {
       .map((name) => [name, entries[name]])
   );
   const staged = join(dirname(zip), "." + basename(zip) + "." + process.pid);
+  await mkdir(dirname(zip), { recursive: true });
   try {
     await writeFile(staged, zipSync(sorted, { level: 9 }));
     await rename(staged, zip);
@@ -92,13 +95,20 @@ async function pack(dir, zip) {
   }
 }
 
+// Refuses a target for a new package: a zip that exists, or a directory that
+// is not empty.
+export async function checkNew(target) {
+  if (!isZip(target)) return checkDestination(target);
+  if (await lstat(target).catch(() => undefined))
+    throw new Error("Output must not exist yet: " + target);
+}
+
 // Runs `use` on the package as a directory. A zip is unpacked into a temporary
 // directory, whose path problems name as the zip, and with `save` it is zipped
 // back when `use` succeeds. With `create` the zip must not exist yet.
 export async function withPackage(target, use, { save, create } = {}) {
   if (!isZip(target)) return use(target);
-  if (create && (await lstat(target).catch(() => undefined)))
-    throw new Error("Output must not exist yet: " + target);
+  if (create) await checkNew(target);
   const dir = await realpath(await mkdtemp(join(tmpdir(), "ocf-package-")));
   const named = (text) => text.split(dir).join(target);
   try {
@@ -141,7 +151,7 @@ export async function listRecords(dir, schemas, type) {
 // Adds a valid record to a valid package. The package is checked before
 // `read` is asked for the record { data, source }. The record goes at the end
 // of the last file the manifest lists for its type, or into a new file. The
-// file's checksum and the manifest's generated_at change; nothing else does.
+// file's checksums and the manifest's generated_at change; nothing else does.
 export async function addRecord(dir, schemas, read) {
   const warnings = await verifyDirectory(dir, schemas);
   const { data: record, source } = await read();
@@ -170,6 +180,14 @@ export async function addRecord(dir, schemas, read) {
   const bytes = serialized(data);
   schemas.checkFile(fileType, data, entry.filepath);
   entry.md5 = md5(bytes);
+  // Any other entry that names the same file gets its new checksum too.
+  for (const { field } of categories(schemas).values())
+    for (const other of manifest[field] ?? [])
+      if (
+        other !== entry &&
+        file === (await containedFile(root, other.filepath))
+      )
+        other.md5 = entry.md5;
   manifest.generated_at = new Date().toISOString();
   schemas.checkFile(manifestType, manifest, manifestName);
   // Each file is replaced in one rename: a reader sees the old or the new one.
@@ -180,5 +198,7 @@ export async function addRecord(dir, schemas, read) {
     await writeFile(path + ".ocf-add", contents);
     await rename(path + ".ocf-add", path);
   }
+  // A zip is replaced only if the package it would hold validates.
+  await verifyDirectory(root, schemas);
   return warnings;
 }

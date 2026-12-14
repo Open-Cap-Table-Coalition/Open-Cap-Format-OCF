@@ -9,7 +9,13 @@ import {
 import { parseArgs } from "node:util";
 import { catalog, loadSchemas } from "./lib/schema.mjs";
 import { records } from "./lib/input.mjs";
-import { addRecord, isZip, listRecords, withPackage } from "./lib/package.mjs";
+import {
+  addRecord,
+  checkNew,
+  isZip,
+  listRecords,
+  withPackage,
+} from "./lib/package.mjs";
 import { prompted } from "./lib/prompt.mjs";
 
 const help = `ocf describe TYPE
@@ -108,6 +114,8 @@ async function main() {
   if (command === "init") {
     const asOf = values["as-of"];
     if (!asOf) throw new Error("init requires --as-of YYYY-MM-DD");
+    // Checked before any question is asked, so no answer is lost.
+    await checkNew(target);
     const issuer = values.issuer
       ? (await oneObject(values.issuer, "json", "ISSUER")).data
       : await prompted(schemas.describe("ISSUER"), "/issuer", {
