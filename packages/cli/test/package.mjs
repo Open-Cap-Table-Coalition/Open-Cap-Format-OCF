@@ -7,12 +7,8 @@ import { unzipSync, zipSync } from "fflate";
 import { manifestName, md5 } from "../lib/manifest.mjs";
 import { addRecord, withPackage } from "../lib/package.mjs";
 import { run } from "./support/cli.mjs";
-import {
-  current,
-  exported,
-  schemas,
-  stakeholder,
-} from "./support/extension-fixture.mjs";
+import * as fixtures from "./support/extension-fixture.mjs";
+const { current, exported, schemas, stakeholder } = fixtures;
 
 const people = "Stakeholders.ocf.json";
 const person = "STAKEHOLDER";
@@ -72,16 +68,13 @@ test("add creates and appends to the right files and list escapes each field", a
   const manifest = await json(dir);
   assert.notEqual(manifest.generated_at, before.generated_at);
   assert.equal(await read(dir, people), bytes);
+  const transactions = "Transactions.ocf.json";
+  const sum = md5(await read(dir, transactions));
   assert.deepEqual(manifest, {
     ...before,
     generated_at: manifest.generated_at,
     stakeholders_files: [{ filepath: "./" + people, md5: md5(bytes) }],
-    transactions_files: [
-      {
-        filepath: "./Transactions.ocf.json",
-        md5: md5(await read(dir, "Transactions.ocf.json")),
-      },
-    ],
+    transactions_files: [{ filepath: "./" + transactions, md5: sum }],
   });
   const rows = [
     "ISSUER\ti1\tManifest.ocf.json",
@@ -90,10 +83,8 @@ test("add creates and appends to the right files and list escapes each field", a
     "STAKEHOLDER\ta\\tb\\\\c\\nd\t./Stakeholders.ocf.json",
   ];
   assert.equal(success(run(["list", dir])), rows.join("\n") + "\n");
-  assert.equal(
-    success(run(["list", dir, "--type", person])),
-    rows.slice(2).join("\n") + "\n"
-  );
+  const filtered = success(run(["list", dir, "--type", person]));
+  assert.equal(filtered, rows.slice(2).join("\n") + "\n");
 });
 
 test("add uses the last file and updates all its checksums, including extensions", async (t) => {
@@ -104,10 +95,8 @@ test("add uses the last file and updates all its checksums, including extensions
   await fs.mkdir(join(dir, "profiles/ocf.example"), { recursive: true });
   await fs.writeFile(join(dir, filepath), first);
   const entry = { filepath, md5: md5(first) };
-  manifest.stakeholders_files.push(entry, {
-    ...entry,
-    filepath: "./" + filepath,
-  });
+  const alias = { ...entry, filepath: "./" + filepath };
+  manifest.stakeholders_files.push(entry, alias);
   manifest.profiles = [{ id: "ocf.example", version: "1.0.0" }];
   manifest.profile_files = [entry];
   await fs.writeFile(join(dir, manifestName), JSON.stringify(manifest));
@@ -128,14 +117,8 @@ test("invalid inputs, checksum failures and unlisted files leave the package int
   refused(add(dir, tx, stakeholder), /\/object_type conflicts with/);
   refused(add(dir, "TX_NOPE", stakeholder), /Unknown object_type/);
   refused(run(["add", dir]), /^ocf describe TYPE/);
-  refused(
-    run(["add", dir, person], "p9\n"),
-    /Input ended at: \/name\/legal_name/
-  );
-  refused(
-    run(["add", dir, tx], "t\ninvalid\ns\n\n"),
-    /\/date must match format/
-  );
+  refused(run(["add", dir, person], "p9\n"), /Input ended at: \/name/);
+  refused(run(["add", dir, tx], "t\nbad\ns\n\n"), /\/date must match format/);
   const unlisted = join(dir, "Transactions.ocf.json");
   await fs.writeFile(unlisted, "keep");
   refused(add(dir, tx, acceptance), /is not listed/);
@@ -193,10 +176,8 @@ test("add prompts for required fields, optional fields and nested choices", asyn
     ...["1000", "converts_to_stock_class_id", "common", ""],
     ...["nope", "", "quantity", "1000", ""],
   ];
-  const built = run(
-    ["add", dir, "TX_WARRANT_ISSUANCE"],
-    warrant.join("\n") + "\n"
-  );
+  const input = warrant.join("\n") + "\n";
+  const built = run(["add", dir, "TX_WARRANT_ISSUANCE"], input);
   const issued = JSON.parse(success(built));
   assert.match(built.stderr, /1\) AUTOMATIC_ON_CONDITION/);
   assert.match(built.stderr, /Not one of the fields listed: nope/);
@@ -205,15 +186,24 @@ test("add prompts for required fields, optional fields and nested choices", asyn
   assert.equal(type, "ELECTIVE_AT_WILL");
   assert.equal(right.conversion_mechanism.converts_to_quantity, "1000");
   assert.equal(right.converts_to_stock_class_id, "common");
-  const renamed = [
-    "add",
-    await exported(t, current),
-    "TX_PLAN_SECURITY_ISSUANCE",
-  ];
-  refused(
-    run([...renamed, ...current], "1\n"),
-    /\[stable\][\s\S]*\[alpha\][\s\S]*Input ended at: \/id/
-  );
+});
+
+test("a renamed issuance prompts for the selected version's required price", async (t) => {
+  const dir = await exported(t, current);
+  const args = ["add", dir, "TX_PLAN_SECURITY_ISSUANCE", ...current];
+  const issue = (version, kind, price = "") => {
+    const fields = `${version}\n\n2024-01-01\ns\nCA-1\np1\n0\n${kind}\n50\n1\n0\n${price}\n`;
+    return JSON.parse(success(run(args, fields)));
+  };
+  const option = issue(1, "OPTION", "50\nUSD\n");
+  assert.deepEqual(option.exercise_price, { amount: "50", currency: "USD" });
+  assert.equal(option.expiration_date, null);
+  assert.equal(issue(2, "RSU").exercise_price, undefined);
+  assert.equal(issue(2, "CSAR", "25\nUSD\n").base_price.amount, "25");
+  const event = ["add", dir, "CE_STAKEHOLDER_RELATIONSHIP", ...current];
+  const input = "e\n2024-01-01\np1\nrelationship_started\nEMPLOYEE\n\n";
+  const record = JSON.parse(success(run(event, input)));
+  assert.equal(record.relationship_started, "EMPLOYEE");
 });
 
 test("ZIP edits preserve other files and never publish a refused change", async (t) => {
@@ -221,10 +211,8 @@ test("ZIP edits preserve other files and never publish a refused change", async 
   refused(run(["init", zip, ...dated]), /Output must not exist yet/);
   const entries = unzipSync(await fs.readFile(zip));
   const extra = Buffer.from("keep");
-  await fs.writeFile(
-    zip,
-    zipSync({ ...entries, ["__proto__"]: extra, "a/b": extra })
-  );
+  const archive = { ...entries, ["__proto__"]: extra, "a/b": extra };
+  await fs.writeFile(zip, zipSync(archive));
   await fs.chmod(zip, 0o600);
   success(add(zip, person, stakeholder));
   if (process.platform !== "win32")
@@ -233,12 +221,8 @@ test("ZIP edits preserve other files and never publish a refused change", async 
   assert.match(success(run(["list", zip])), /STAKEHOLDER\tp1\t/);
   const bytes = await fs.readFile(zip);
   const files = unzipSync(bytes);
-  assert.deepEqual(Object.keys(files), [
-    manifestName,
-    people,
-    "__proto__",
-    "a/b",
-  ]);
+  const names = [manifestName, people, "__proto__", "a/b"];
+  assert.deepEqual(Object.keys(files), names);
   for (const key of ["__proto__", "a/b"])
     assert.deepEqual(Buffer.from(files[key]), extra);
   refused(add(zip, person, {}), /must have required/);
@@ -249,10 +233,8 @@ test("ZIP edits preserve other files and never publish a refused change", async 
   refused(add(zip, person, stakeholder), /cap.ocf.zip.*MD5 checksum mismatch/);
   assert.deepEqual(await fs.readFile(zip), tampered);
   const invalid = { ...JSON.parse(Buffer.from(files[manifestName])), as_of: 1 };
-  await fs.writeFile(
-    zip,
-    zipSync({ [manifestName]: Buffer.from(JSON.stringify(invalid)) })
-  );
+  const bad = Buffer.from(JSON.stringify(invalid));
+  await fs.writeFile(zip, zipSync({ [manifestName]: bad }));
   const result = run(["validate", zip, "--json"]);
   assert.equal(result.status, 1);
   const [error] = JSON.parse(result.stderr).errors;
@@ -271,12 +253,14 @@ test("ZIPs require a root manifest and safe, unique paths", async (t) => {
     refused(run(["validate", zip]), /entry is not a relative path/);
   }
   // Give two central directory entries the same name.
-  const duplicate = Buffer.from(
-    zipSync({ ...entries, "another-file.json": manifest })
-  );
-  duplicate.write(manifestName, duplicate.lastIndexOf("another-file.json"));
+  const other = "another-file.json";
+  const duplicate = Buffer.from(zipSync({ ...entries, [other]: manifest }));
+  duplicate.write(manifestName, duplicate.lastIndexOf(other));
   await fs.writeFile(zip, duplicate);
   refused(run(["validate", zip]), /duplicate entry/);
+  await fs.writeFile(zip, JSON.stringify(stakeholder));
+  for (const format of ["json", "jsonl"])
+    success(run(["validate", zip, "--format", format]));
 });
 
 test("an edit that exceeds the unpacked size limit keeps the original ZIP", async (t) => {

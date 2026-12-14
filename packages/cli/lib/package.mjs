@@ -34,7 +34,8 @@ export function checkNew(target) {
 // The exclusive staging directory serializes publication. Refuse stale edits
 // (another add may have finished while we were asking for the record).
 async function publish(path, bytes, expected, change) {
-  const dir = join(dirname(path), ".ocf-" + md5(basename(path)));
+  const key = basename(path).normalize().toLowerCase();
+  const dir = join(dirname(path), ".ocf-" + md5(key));
   await fs.mkdir(dir, { mode: 0o700 });
   let keepBackup = false;
   const stage = async (name, file, contents, sum) => {

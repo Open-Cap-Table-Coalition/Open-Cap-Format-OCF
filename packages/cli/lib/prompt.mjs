@@ -85,14 +85,36 @@ async function fill(schema, ask, at = "", given = {}) {
   }
   if (schema.type !== "object") return scalar(ask, at, schema);
   const properties = schema.properties ?? {};
-  const required = new Set(schema.required ?? []);
   const record = Object.assign(Object.create(null), given);
+  async function take(name) {
+    if (name in record) return;
+    record[name] = await fill(properties[name], ask, at + "/" + name);
+    const dependencies = schema.dependencies?.[name];
+    if (Array.isArray(dependencies))
+      for (const key of dependencies) await take(key);
+  }
   for (const [name, property] of Object.entries(properties))
-    if (!(name in record) && (required.has(name) || "const" in property))
-      record[name] = await fill(property, ask, at + "/" + name);
+    if (schema.required?.includes(name) || "const" in property)
+      await take(name);
+  // A discriminator can select a rule (OPTION needs exercise_price).
+  // Where several remain, let the user choose which fields to supply.
+  const rules = (choices ?? []).filter(({ properties = {} }) =>
+    Object.entries(properties).every(
+      ([key, rule]) => !("const" in rule) || record[key] === rule.const
+    )
+  );
+  const missing = rules.map(({ required = [] }) =>
+    required.filter((key) => !(key in record))
+  );
+  if (missing.length && missing.every((keys) => keys.length)) {
+    const names = missing.map((keys) => keys.join(" + "));
+    const index = names.length > 1 ? await choose(ask, at || "/", names) : 0;
+    for (const key of missing[index]) await take(key);
+  }
+  const exclusive = new Set(schema.oneOf ? missing.flat() : []);
   for (;;) {
     const optional = Object.keys(properties).filter(
-      (name) => !(name in record)
+      (name) => !(name in record) && !exclusive.has(name)
     );
     if (!optional.length) return record;
     const fields = optional.join(", ");
@@ -100,8 +122,7 @@ async function fill(schema, ask, at = "", given = {}) {
       `${at || "/"} add an optional field (${fields}), or Enter to finish: `
     );
     if (!name) return record;
-    if (optional.includes(name))
-      record[name] = await fill(properties[name], ask, at + "/" + name);
+    if (optional.includes(name)) await take(name);
     else ask.say("Not one of the fields listed: " + name);
   }
 }

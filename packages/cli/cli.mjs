@@ -10,13 +10,7 @@ import { parseArgs } from "node:util";
 import { catalog, loadSchemas } from "./lib/schema.mjs";
 import { records } from "./lib/input.mjs";
 import { oneLine, updateChecksums } from "./lib/manifest.mjs";
-import {
-  addRecord,
-  checkNew,
-  isZip,
-  listRecords,
-  withPackage,
-} from "./lib/package.mjs";
+import * as packages from "./lib/package.mjs";
 import { prompted } from "./lib/prompt.mjs";
 
 const help = `ocf describe TYPE
@@ -74,6 +68,9 @@ async function main() {
     acceptedOnly: values["accepted-only"],
     registryDir: values["registry-dir"],
     registryRef: values["registry-ref"],
+    reportCommit: (sha) => {
+      registrySha = sha;
+    },
   };
   if (values["registry-dir"] === "")
     throw new Error("--registry-dir needs a directory");
@@ -122,36 +119,31 @@ async function main() {
     return;
   }
   if (command === "export") return exportRecords(target, values, schemas);
-  const usePackage = (use) => withPackage(target, command, schemas, use);
+  const usePackage = (use) =>
+    packages.withPackage(target, command, schemas, use);
   if (command === "init") {
     const asOf = values["as-of"];
     if (!asOf) throw new Error("init requires --as-of YYYY-MM-DD");
-    await checkNew(target);
+    await packages.checkNew(target);
     const { data: issuer } = await readObject("ISSUER", values.issuer, "json");
     return usePackage((dir) => writePackage(dir, { issuer, asOf }, schemas));
   }
   if (command === "list") {
     if (values.type !== undefined) schemas.describe(values.type);
-    return usePackage((dir) => listRecords(dir, schemas, values.type));
+    return usePackage((dir) => packages.listRecords(dir, schemas, values.type));
   }
   if (command === "add") {
     const [type] = extra;
     const read = () => readObject(type, values.in);
     const { data, warnings } = await usePackage((dir) =>
-      addRecord(dir, schemas, type, read)
+      packages.addRecord(dir, schemas, type, read)
     );
     console.log(JSON.stringify(data));
     return warnings;
   }
-  if (target !== "-" && (isZip(target) || (await stat(target)).isDirectory()))
-    return usePackage((dir) =>
-      verifyDirectory(dir, schemas, {
-        ...extensionOptions,
-        reportCommit: (sha) => {
-          registrySha = sha;
-        },
-      })
-    );
+  const archive = packages.isZip(target) && values.format === undefined;
+  if (target !== "-" && (archive || (await stat(target)).isDirectory()))
+    return usePackage((dir) => verifyDirectory(dir, schemas, extensionOptions));
   if (values["include-extensions"]) throw new Error(directoryOnly);
   for (const { data, source } of await records(target, values.format)) {
     if (data?.file_type) schemas.checkFile(data.file_type, data, source);
