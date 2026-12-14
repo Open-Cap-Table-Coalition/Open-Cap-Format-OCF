@@ -49,14 +49,18 @@ ocf list ./cap-table --type STAKEHOLDER
 `--in -` (stdin). Omit `--issuer` or `--in` for prompts. Leave a prompted `id` blank for a UUID.
 
 `add` appends to the last file for the type or creates one, updates checksums and `generated_at`,
-and prints the saved JSON record even on cleanup warnings. Use one writer in a trusted directory.
-After interruption, inspect the package and keep any `.ocf-…/original` backup. `list` prints the
-issuer and core records as tab-separated type, ID and file with JSON string escaping and no quotes.
+and prints the saved JSON record even on cleanup warnings. `list` prints tab-separated type, ID and
+file with JSON string escaping for the issuer and core records.
 
-Package commands require one `Manifest.ocf.json` at the root. Data subfolders are fine. Nested OCF
-packages are unsupported. ZIP paths must be unique and relative, without backslashes or empty, `.`
-or `..` segments. The archive and unpacked data each have a 512 MiB limit. For JSON or JSONL named
-`*.zip`, use `validate --format json` or `validate --format jsonl`.
+Use one writer in a trusted directory. If `add` stops mid-write, back up the directory. If the old
+manifest is still live, restore the changed file from `.ocf-…/original` or move any newly created,
+unlisted file aside. Validation alone misses unlisted files. Move abandoned staging aside, run
+`validate` and check `list` before retrying a missing record.
+
+The CLI reserves the filename `Manifest.ocf.json` for one package root. Data subfolders are allowed.
+Nested packages are unsupported. ZIP paths must be unique and relative, without backslashes or
+empty, `.` or `..` segments. The archive and unpacked data each have a 512 MiB limit. For JSON or
+JSONL named `*.zip`, use `validate --format json` or `validate --format jsonl`.
 
 ## Update checksums
 

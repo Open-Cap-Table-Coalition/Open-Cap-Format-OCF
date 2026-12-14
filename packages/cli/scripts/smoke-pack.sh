@@ -28,13 +28,9 @@ fi
 
 # Once published, cleanup errors must never invite a retry of init or add.
 cat > cleanup.mjs <<'JS'
-import fs from "node:fs/promises";
+import { promises as fs, rmSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-const remove = fs.rm;
-fs.rm = async (...args) => {
-  await remove(...args);
-  throw new Error("cleanup failed");
-};
+fs.rm = async (...args) => { rmSync(...args); throw new Error("cleanup failed"); };
 syncBuiltinESMExports();
 JS
 for target in cap cap.ocf.zip; do

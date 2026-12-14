@@ -40,6 +40,8 @@ async function init(t, name = "package", ...options) {
 
 test("init, add and list a package with multiple types and escaped IDs", async (t) => {
   const dir = await init(t);
+  await fs.mkdir(join(dir, "data", manifestName), { recursive: true });
+  await fs.mkdir(join(dirname(dir), manifestName));
   const manifest = await json(dir);
   assert.equal(manifest.issuer.legal_name, "Example");
   assert.equal(manifest.as_of, dated[1]);
@@ -88,10 +90,9 @@ test("add uses the last file and updates all its checksums, including extensions
   const listed = success(run(["list", dir, "--type", person, ...current]));
   assert.equal(listed.trim().split(/\r?\n/).length, 3);
   const parent = join(dir, "profiles");
-  const moved = parent + "-old";
   const pending = addRecord(dir, schemas, person, async () => {
-    await fs.rename(parent, moved);
-    await fs.cp(moved, parent, { recursive: true });
+    await fs.rename(parent, parent + "-old");
+    await fs.cp(parent + "-old", parent, { recursive: true });
     return stakeholder;
   });
   await assert.rejects(pending, /changed during add/);
@@ -235,9 +236,19 @@ test("ZIP edits preserve other files and never publish a refused change", async 
   assert.equal(error.source, join(zip, manifestName));
 });
 
-test("ZIPs require a root manifest and safe, unique paths", async (t) => {
-  const zip = await init(t, "test.zip");
-  const entries = unzipSync(await fs.readFile(zip));
+test("ZIPs enforce size limits, a root manifest and safe, unique paths", async (t) => {
+  const zip = await init(t, "test.zip", ...current);
+  const original = await fs.readFile(zip);
+  const edit = withPackage(zip, "add", schemas, async (dir) => {
+    const path = join(dir, "large");
+    await fs.writeFile(path, "");
+    await fs.truncate(path, 512 * 1024 * 1024);
+  });
+  await assert.rejects(edit, /would unpack to over 512 MiB/);
+  assert.deepEqual(await fs.readFile(zip), original);
+  await fs.truncate(zip, 512 * 1024 * 1024 + 1);
+  refused(run(["validate", zip]), /ZIP exceeds 512 MiB/);
+  const entries = unzipSync(original);
   const manifest = entries[manifestName];
   const nested = { ["dir/" + manifestName]: manifest };
   await fs.writeFile(zip, zipSync(nested));
@@ -257,18 +268,4 @@ test("ZIPs require a root manifest and safe, unique paths", async (t) => {
   await fs.writeFile(zip, JSON.stringify(stakeholder));
   for (const format of ["json", "jsonl"])
     success(run(["validate", zip, "--format", format]));
-});
-
-test("ZIP limits apply before reading and before publishing", async (t) => {
-  const zip = await init(t, "size.zip", ...current);
-  const original = await fs.readFile(zip);
-  const edit = withPackage(zip, "add", schemas, async (dir) => {
-    const path = join(dir, "large");
-    await fs.writeFile(path, "");
-    await fs.truncate(path, 512 * 1024 * 1024);
-  });
-  await assert.rejects(edit, /would unpack to over 512 MiB/);
-  assert.deepEqual(await fs.readFile(zip), original);
-  await fs.truncate(zip, 512 * 1024 * 1024 + 1);
-  refused(run(["validate", zip]), /ZIP exceeds 512 MiB/);
 });
