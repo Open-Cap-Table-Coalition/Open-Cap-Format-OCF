@@ -129,14 +129,24 @@ export function skeleton(schema, name) {
     return Array.from({ length: schema.minItems ?? 0 }, () =>
       skeleton(schema.items ?? {})
     );
-  if (schema.type === "object")
+  if (schema.type === "object") {
+    // The first branch of a rule adds the fields it requires and the values
+    // it fixes, so the skeleton meets the rule once it is filled in.
+    const rule = choices?.[0] ?? {};
+    const fixed = (key) => rule.properties?.[key] ?? {};
+    const required = (schema.required ?? []).concat(rule.required ?? []);
     return Object.fromEntries(
       Object.entries(schema.properties ?? {})
         .filter(
-          ([key, value]) => schema.required?.includes(key) || "const" in value
+          ([key, value]) =>
+            required.includes(key) || "const" in value || "const" in fixed(key)
         )
-        .map(([key, value]) => [key, skeleton(value, key)])
+        .map(([key, value]) => [
+          key,
+          skeleton({ ...value, ...fixed(key) }, key),
+        ])
     );
+  }
   if (name === "id" && schema.type === "string") return randomUUID();
   const kind = [schema.format ?? schema.type, schema.pattern];
   return "<" + kind.filter(Boolean).join(" matching ") + ">";

@@ -61,13 +61,27 @@ test("template takes the first shape a union allows and the fewest items", () =>
   });
 });
 
+test("template meets the first branch of a record's rule", () => {
+  // One of relationship_started and relationship_ended is required.
+  const type = "CE_STAKEHOLDER_RELATIONSHIP";
+  const record = template(type, ...checkout);
+  assert.match(record.relationship_started, /^<ADVISOR\|/);
+  assert.equal("relationship_ended" in record, false);
+  const filled = { ...record, date: "2024-01-01", stakeholder_id: "p1" };
+  filled.relationship_started = "EMPLOYEE";
+  const valid = run(["object", type, ...checkout], JSON.stringify(filled));
+  assert.equal(valid.status, 0, valid.stderr);
+});
+
 test("a renamed, versioned record is built from one of its versions", async (t) => {
   // TX_PLAN_SECURITY_ISSUANCE is the old name of a record with versions.
   const type = "TX_PLAN_SECURITY_ISSUANCE";
   const record = template(type, ...checkout);
   assert.equal(record.object_type, type);
   assert.equal(record.expiration_date, null);
-  assert.match(record.compensation_type, /^<OPTION_NSO\|/);
+  // The first branch of its rule is an option, which needs an exercise price.
+  assert.equal(record.compensation_type, "OPTION");
+  assert.deepEqual(Object.keys(record.exercise_price), ["amount", "currency"]);
   const root = await mkdtemp(join(tmpdir(), "ocf-cli-template-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const issuer = join(root, "issuer.json");
