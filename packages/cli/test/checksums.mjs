@@ -78,7 +78,8 @@ test("checksums changes only the md5 values that are wrong", async (t) => {
   const root = await pack(t, manifest(`"${wrong}"`, "null"), files);
   const path = join(root, "Manifest.ocf.json");
   await chmod(path, 0o640);
-  const entries = await readdir(root);
+  // readdir promises no order.
+  const entries = (await readdir(root)).sort();
 
   const { status, stdout, stderr } = run(["checksums", root]);
   assert.equal(status, 0, stderr);
@@ -86,7 +87,7 @@ test("checksums changes only the md5 values that are wrong", async (t) => {
   const expected = manifest(`"${md5("a")}"`, `"${md5("x")}"`);
   assert.equal((await manifestOf(root)).toString(), expected);
   // The manifest is replaced by rename, with nothing left beside it.
-  assert.deepEqual(await readdir(root), entries);
+  assert.deepEqual((await readdir(root)).sort(), entries);
   if (process.platform !== "win32")
     assert.equal((await stat(path)).mode & 0o777, 0o640);
 
@@ -166,6 +167,9 @@ test(
     assert.equal(status, 1);
     assert.match(stderr, /EACCES/);
     assert.equal((await manifestOf(root)).toString(), manifest);
-    assert.deepEqual(await readdir(root), ["A.json", "Manifest.ocf.json"]);
+    assert.deepEqual((await readdir(root)).sort(), [
+      "A.json",
+      "Manifest.ocf.json",
+    ]);
   }
 );
