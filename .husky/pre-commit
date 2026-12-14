@@ -4,3 +4,10 @@
 npm run schema:enforce-copyright-notices && git add schema
 npm run docs:generate && git add docs/schema_markdown
 npx lint-staged
+# A sample package's manifest lists the MD5 checksum of each of its files. Once
+# lint-staged has formatted the staged files, set the checksums of any sample
+# package this commit changes and stage the manifests that change.
+if ! git diff --cached --quiet -- samples docs; then
+  npm run samples:update-checksums
+  git add --update -- '*Manifest.ocf.json'
+fi

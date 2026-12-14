@@ -8,11 +8,13 @@ import {
 import { parseArgs } from "node:util";
 import { catalog, loadSchemas } from "./lib/schema.mjs";
 import { records } from "./lib/input.mjs";
+import { updateChecksums } from "./lib/manifest.mjs";
 
 const help = `ocf describe TYPE
 ocf object TYPE [--in FILE|-]
 ocf export FILE|DIR|- --issuer FILE --as-of YYYY-MM-DD --out DIR
 ocf validate FILE|DIR|- [--format json|jsonl]
+ocf checksums DIR (sets the MD5 checksums its manifest lists)
 Schema source: --schema-dir DIR | --ocf-version VERSION | --schema-ref BRANCH|TAG|SHA
 Extension checks, for validate DIR only: --include-extensions [--accepted-only]
 Extension registry: --registry-ref BRANCH|TAG|SHA (default: main) | --registry-dir DIR
@@ -51,7 +53,7 @@ async function main() {
   if (
     !target ||
     extra.length ||
-    !["describe", "object", "validate", "export"].includes(command)
+    !["describe", "object", "validate", "export", "checksums"].includes(command)
   )
     throw new Error(help);
   const extensionOptions = {
@@ -67,6 +69,14 @@ async function main() {
   checkExtensionOptions(extensionOptions);
   if (values["include-extensions"] && command !== "validate")
     throw new Error(directoryOnly);
+  // Reads no schemas: a checksum is of a file's bytes.
+  if (command === "checksums") {
+    for (const filepath of await updateChecksums(target))
+      console.log(
+        "Updated " + filepath.replace(/\r/g, "\\r").replace(/\n/g, "\\n")
+      );
+    return;
+  }
   const schemas = catalog(
     await loadSchemas(values, (sha) => {
       resolvedSha = sha;

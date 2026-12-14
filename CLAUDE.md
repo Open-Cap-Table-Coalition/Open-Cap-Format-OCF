@@ -54,6 +54,7 @@ Run these before pushing:
 -   `npm run schema:validate-ocf-file-schemas`
 -   `npm run schema:validate-example-ocf-files`
 -   `npm run schema:validate-all-objects-have-samples`
+-   `npm run samples:update-checksums`, committing any manifest it changes
 -   `npm run docs:generate`, committing whatever changes under `docs/schema_markdown`
 -   `npm run schema:gen-types -- --out build/ocf.d.ts --fail-on-warnings`
 -   `npm run build:ocf-types-python -- --fail-on-warnings`

@@ -52,6 +52,10 @@ Validate that schemas and examples conform to OCF standards:
     Validates all example OCF files in the `/samples` folder against their respective schemas
 -   **Validate all objects have samples**: `npm run schema:validate-all-objects-have-samples`  
     Ensures every OCF Object type has at least one example in the samples folder
+-   **Update sample checksums**: `npm run samples:update-checksums`  
+    Sets the MD5 checksums in the manifest of each sample package, in `/samples` and the tutorials,
+    with the CLI's `ocf checksums`. The pre-commit hook runs it when a commit changes a sample, and
+    a workflow on `main` opens a pull request if a merge leaves one wrong
 
 ### Documentation Scripts
 

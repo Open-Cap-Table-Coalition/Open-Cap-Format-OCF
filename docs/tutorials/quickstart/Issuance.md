@@ -110,22 +110,31 @@ It will also need to include md5 hashes and references to the other files mentio
 
 ## Validate Your OCF
 
-Our current validation tools will check that your OCF files have the appropriate data shapes /
-schemas. We are working on additional tooling to check internal id references and cap table
-constraints, but this second-order validation is currently not ready for release.
+The
+[OCF CLI](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli)
+checks a folder as one OCF package: the manifest, each file it lists against that file's schema, and
+each file against the checksum the manifest lists for it. It does not check that the IDs records
+refer to exist, or other cap table rules;
+[OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools) checks those.
 
-To check your OCF files, you can point our TypeScript validation tool at your sample directory.
-Assuming you're running your terminal / shell from the root of this repository (and you've first run
-`nvm use` and `npm install`), to validate the examples for this walkthrough, type:
+From the root of this repository, build the CLI once, then validate the examples for this
+walkthrough against the repository's schemas:
 
 ```commandline
-node --loader ts-node/esm --no-warnings ./utils/validate.mjs validate-ocf-directory -v -p ./docs/tutorials/quickstart/samples -t
+cd packages/cli && npm ci && npm run build && cd ../..
+node packages/cli/cli.mjs validate ./docs/tutorials/quickstart/samples --schema-dir ./schema
 ```
 
 ## Bundle into final format
 
 Once all the files are assembled into a folder (as demonstrated in this
 [Directory](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/docs/tutorials/quickstart/samples)),
-you'll need to generate the md5 hashes of these files to reference them in the manifest file (use
-`md5 *.json` on macos), and finally zip them into a file with the `.ocf.zip` extension, as
-demonstrated with this [ZipFile](./issuance_aperture_science_inc.ocf.zip).
+the manifest needs the md5 checksum of each file it lists. The CLI sets them, and validation then
+checks them:
+
+```commandline
+node packages/cli/cli.mjs checksums ./docs/tutorials/quickstart/samples
+```
+
+Finally, zip the folder's files into one file with the `.ocf.zip` extension. For example, from
+inside the folder, `zip ~/aperture_science.ocf.zip *.ocf.json`.

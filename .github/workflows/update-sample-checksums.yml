@@ -1,0 +1,93 @@
+name: Update Sample Checksums
+
+# A sample package's manifest lists the MD5 checksum of each of its files.
+# After each merge to main, this sets them with the CLI's `ocf checksums`
+# (npm run samples:update-checksums). main takes changes only through an
+# approved pull request of signed commits, so a change goes on the
+# automation/sample-checksums branch, as one commit that GitHub signs, in a
+# pull request for a maintainer to approve. Each run resets that branch to main
+# first, and a run that finds the checksums right closes the pull request.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A run for a later push waits for the one before it to finish with the branch.
+concurrency:
+  group: update-sample-checksums
+  cancel-in-progress: false
+
+jobs:
+  update-sample-checksums:
+    name: Update sample package checksums
+    runs-on: ubuntu-latest
+    permissions:
+      # To reset the branch and commit to it.
+      contents: write
+      # To open or close the pull request.
+      pull-requests: write
+    env:
+      BRANCH: automation/sample-checksums
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: ".nvmrc"
+
+      # Uses only Node's own modules, so nothing is installed.
+      - name: Set the checksums
+        run: npm run samples:update-checksums
+
+      - name: Propose the new checksums
+        run: |
+          mapfile -t changed < <(git diff --name-only -- samples docs)
+          open=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ "${#changed[@]}" -eq 0 ]; then
+            echo "The sample checksums on main are right."
+            if [ -n "$open" ]; then
+              gh pr close "$open" --comment "The sample checksums are right on main as of $GITHUB_SHA."
+            fi
+            exit 0
+          fi
+
+          # Start the branch at the commit this run checked.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --silent 2>/dev/null; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" -f sha="$GITHUB_SHA" -F force=true --silent
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$GITHUB_SHA" --silent
+          fi
+
+          # GitHub signs a commit made with createCommitOnBranch, as main's
+          # rules require of the commits a pull request brings.
+          for path in "${changed[@]}"; do
+            jq -n --arg path "$path" --arg contents "$(base64 -w0 "$path")" '{path: $path, contents: $contents}'
+          done | jq -s '{
+            query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { url } } }",
+            variables: {input: {
+              branch: {repositoryNameWithOwner: env.GITHUB_REPOSITORY, branchName: env.BRANCH},
+              expectedHeadOid: env.GITHUB_SHA,
+              message: {
+                headline: "Update sample package checksums",
+                body: ("Set by npm run samples:update-checksums for " + env.GITHUB_SHA + ".")
+              },
+              fileChanges: {additions: .}
+            }}
+          }' > "$RUNNER_TEMP/commit.json"
+          gh api graphql --input "$RUNNER_TEMP/commit.json" --jq .data.createCommitOnBranch.commit.url
+
+          if [ -z "$open" ]; then
+            body="On main at $GITHUB_SHA, a sample package's manifest lists checksums that do not match its files. This sets them with \`npm run samples:update-checksums\`, which runs the CLI's \`ocf checksums\`.
+
+          The Update Sample Checksums workflow opened this pull request. It resets the branch on each push to main and closes the pull request once main is right. Workflows do not run on a pull request that a workflow opens."
+            gh pr create --base main --head "$BRANCH" --title "Update sample package checksums" --body "$body"
+          fi

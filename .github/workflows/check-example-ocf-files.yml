@@ -16,6 +16,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v2.4.0
+        with:
+          # The CLI's build reads the schemas of the v1.2.0 tag.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -31,3 +34,34 @@ jobs:
 
       - name: Run Validation Script
         run: npm run schema:validate-example-ocf-files
+
+      # A sample package's manifest lists the MD5 checksum of each of its files.
+      - name: Check the sample package checksums
+        run: |
+          npm run samples:update-checksums
+          if ! git diff --exit-code -- samples docs; then
+            echo "::error::A sample package's checksums are out of date. Run npm run samples:update-checksums and commit the manifests it changes."
+            exit 1
+          fi
+
+      - name: Build the CLI
+        working-directory: packages/cli
+        run: |
+          npm ci
+          npm run build
+
+      # The CLI checks a package as a whole: its manifest, each file it lists
+      # and their checksums. Every package is checked, then the step fails if
+      # any is invalid.
+      - name: Validate the sample packages with the CLI
+        run: |
+          status=0
+          for manifest in $(git ls-files -- 'samples/*Manifest.ocf.json' 'docs/*Manifest.ocf.json'); do
+            package=$(dirname "$manifest")
+            if node packages/cli/cli.mjs validate "$package" --schema-dir schema; then
+              echo "$package is a valid OCF package"
+            else
+              status=1
+            fi
+          done
+          exit "$status"

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   lstat,
   mkdir,
@@ -11,30 +10,14 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-} from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import semver from "semver";
 import { records } from "./input.mjs";
+import { containedFile, manifestName, md5, parsed } from "./manifest.mjs";
 import { fetchJson, resolveCommit } from "./remote.mjs";
 
 const manifestType = "OCF_MANIFEST_FILE";
-const manifestName = "Manifest.ocf.json";
-const md5 = (bytes) => createHash("md5").update(bytes).digest("hex");
 const serialized = (data) => JSON.stringify(data, null, 2) + "\n";
-function parsed(bytes, name) {
-  try {
-    return JSON.parse(bytes);
-  } catch (error) {
-    throw new Error(name + " is not valid JSON: " + error.message);
-  }
-}
 const registryRepository = "Open-Cap-Table-Coalition/OCF-Extensions-DRAFT";
 const registryAt = (ref) =>
   "https://raw.githubusercontent.com/" + registryRepository + "/" + ref + "/";
@@ -82,18 +65,6 @@ function categories(schemas) {
     result.set(type, { field, filename });
   }
   return result;
-}
-
-async function containedFile(root, filepath, scope = "export") {
-  if (isAbsolute(filepath))
-    throw new Error("Expected relative manifest path: " + filepath);
-  const path = await realpath(join(root, filepath));
-  const rel = relative(root, path);
-  if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel))
-    throw new Error("Path outside " + scope + ": " + filepath);
-  if (!(await stat(path)).isFile())
-    throw new Error("Expected file: " + filepath);
-  return path;
 }
 
 async function checkedFile(root, { filepath, md5: expected }) {
