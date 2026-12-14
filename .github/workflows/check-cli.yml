@@ -3,7 +3,8 @@ on:
   pull_request:
     paths:
       - "packages/cli/**"
-      - "docs/tutorials/**"
+      - "docs/tutorials/*/samples/**"
+      - "docs/tutorials/*/*.ocf.zip"
       - "samples/**"
       - "schema/**"
       - "utils/schema-utils/**"
