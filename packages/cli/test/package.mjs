@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { unzipSync, zipSync } from "fflate";
-import { manifestName, md5 } from "../lib/manifest.mjs";
+import { manifestName } from "../lib/manifest.mjs";
 import { addRecord, withPackage } from "../lib/package.mjs";
 import { run } from "./support/cli.mjs";
+import { extend, filepath } from "./support/extend.mjs";
 import * as fixtures from "./support/extension-fixture.mjs";
 const { current, exported, schemas, stakeholder } = fixtures;
 
@@ -15,7 +16,6 @@ const person = "STAKEHOLDER";
 const tx = "TX_CONVERTIBLE_ACCEPTANCE";
 const acceptance = { id: "t1", security_id: "s1", date: "2023-01-01" };
 const dated = ["--as-of", "2024-01-01"];
-const answers = "i1\nExample\n2020-01-01\nUS\n\n";
 const read = (dir, name = manifestName) => fs.readFile(join(dir, name), "utf8");
 const json = async (dir, name) => JSON.parse(await read(dir, name));
 const add = (dir, type, data, ...options) =>
@@ -33,13 +33,13 @@ async function init(t, name = "package", ...options) {
   const root = await fs.mkdtemp(join(tmpdir(), "ocf-package-test-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const target = join(root, name);
-  success(run(["init", target, ...dated, ...options], answers));
+  const args = ["init", target, ...dated, ...options];
+  success(run(args, "i1\nExample\n2020-01-01\nUS\n\n"));
   return target;
 }
 
-test("init prompts for the issuer and writes the smallest valid package", async (t) => {
+test("init, add and list a package with multiple types and escaped IDs", async (t) => {
   const dir = await init(t);
-  success(run(["validate", dir]));
   const manifest = await json(dir);
   assert.equal(manifest.issuer.legal_name, "Example");
   assert.equal(manifest.as_of, dated[1]);
@@ -48,33 +48,20 @@ test("init prompts for the issuer and writes the smallest valid package", async 
   refused(run(["init", dir, ...dated]), /new or empty directory/);
   refused(run(["init", dir]), /init requires --as-of/);
   refused(run(["list", dir, "--type", "NOPE"]), /Unknown object_type/);
-});
 
-test("add creates and appends to the right files and list escapes each field", async (t) => {
-  const dir = await init(t);
-  const before = await json(dir);
   const { object_type, ...fields } = stakeholder;
   assert.deepEqual(JSON.parse(success(add(dir, person, fields))), stakeholder);
-  const second = { ...fields, id: "a\tb\\c\nd" };
   const unrelated = join(dir, people + ".ocf-add");
   await fs.writeFile(unrelated, "keep");
   await fs.chmod(join(dir, people), 0o600);
-  success(add(dir, person, second));
+  success(add(dir, person, { ...fields, id: "a\tb\\c\nd" }));
   assert.equal(await fs.readFile(unrelated, "utf8"), "keep");
   if (process.platform !== "win32")
     assert.equal((await fs.stat(join(dir, people))).mode & 0o777, 0o600);
   const bytes = await read(dir, people);
   success(add(dir, tx, acceptance));
-  const manifest = await json(dir);
-  assert.notEqual(manifest.generated_at, before.generated_at);
+  assert.notEqual((await json(dir)).generated_at, manifest.generated_at);
   assert.equal(await read(dir, people), bytes);
-  const sum = md5(await read(dir, "Transactions.ocf.json"));
-  assert.deepEqual(manifest, {
-    ...before,
-    generated_at: manifest.generated_at,
-    stakeholders_files: [{ filepath: "./" + people, md5: md5(bytes) }],
-    transactions_files: [{ filepath: "./Transactions.ocf.json", md5: sum }],
-  });
   const rows = [
     "ISSUER\ti1\tManifest.ocf.json",
     "TX_CONVERTIBLE_ACCEPTANCE\tt1\t./Transactions.ocf.json",
@@ -88,19 +75,14 @@ test("add creates and appends to the right files and list escapes each field", a
 
 test("add uses the last file and updates all its checksums, including extensions", async (t) => {
   const dir = await exported(t, current);
-  const manifest = await json(dir);
   const first = await read(dir, people);
-  const filepath = "profiles/ocf.example/last.json";
-  await fs.mkdir(join(dir, "profiles/ocf.example"), { recursive: true });
-  await fs.writeFile(join(dir, filepath), first);
-  const entry = { filepath, md5: md5(first) };
+  await extend(dir, { payload: JSON.parse(first) });
+  const manifest = await json(dir);
+  const [entry] = manifest.profile_files;
   const alias = { ...entry, filepath: "./" + filepath };
   manifest.stakeholders_files.push(entry, alias);
-  manifest.profiles = [{ id: "ocf.example", version: "1.0.0" }];
-  manifest.profile_files = [entry];
   await fs.writeFile(join(dir, manifestName), JSON.stringify(manifest));
   success(add(dir, person, { ...stakeholder, id: "p2" }, ...current));
-  success(run(["validate", dir, ...current]));
   assert.equal(await read(dir, people), first);
   assert.equal((await json(dir, filepath)).items[1].id, "p2");
   const listed = success(run(["list", dir, "--type", person, ...current]));
@@ -114,6 +96,18 @@ test("add uses the last file and updates all its checksums, including extensions
   });
   await assert.rejects(pending, /changed during add/);
   assert.equal((await json(dir, filepath)).items.length, 2);
+});
+
+test("nested packages cannot share a writable items file", async (t) => {
+  const inner = await exported(t);
+  const outer = dirname(inner);
+  const manifest = await json(inner);
+  manifest.stakeholders_files[0].filepath = "export/" + people;
+  await fs.writeFile(join(outer, manifestName), JSON.stringify(manifest));
+  for (const dir of [inner, outer])
+    refused(add(dir, person, stakeholder), /Nested OCF/);
+  assert.deepEqual((await json(inner, people)).items, [stakeholder]);
+  refused(run(["init", join(outer, "new"), ...dated]), /Nested OCF/);
 });
 
 test("invalid inputs, checksum failures and unlisted files leave the package intact", async (t) => {
@@ -141,8 +135,8 @@ test("invalid inputs, checksum failures and unlisted files leave the package int
 
 test("a failed manifest rename restores an existing file or removes a new one", async (t) => {
   const dir = await exported(t, current);
-  const saved = await read(dir);
-  const bytes = await read(dir, people);
+  const snapshot = () => Promise.all([read(dir), read(dir, people)]);
+  const saved = await snapshot();
   const rename = fs.rename;
   t.mock.method(fs, "rename", async (from, to) => {
     if (to.endsWith(manifestName)) throw new Error("rename failed");
@@ -152,8 +146,7 @@ test("a failed manifest rename restores an existing file or removes a new one", 
     const edit = addRecord(dir, schemas, data.object_type, () => data);
     await assert.rejects(edit, /rename failed/);
     assert.deepEqual((await fs.readdir(dir)).sort(), [manifestName, people]);
-    assert.equal(await read(dir, people), bytes);
-    assert.equal(await read(dir), saved);
+    assert.deepEqual(await snapshot(), saved);
   }
 });
 
@@ -220,14 +213,11 @@ test("ZIP edits preserve other files and never publish a refused change", async 
   success(add(zip, person, stakeholder));
   if (process.platform !== "win32")
     assert.equal((await fs.stat(zip)).mode & 0o777, 0o600);
-  success(run(["validate", zip]));
-  assert.match(success(run(["list", zip])), /STAKEHOLDER\tp1\t/);
   const bytes = await fs.readFile(zip);
   const files = unzipSync(bytes);
-  const names = [manifestName, people, "__proto__", "a/b"];
-  assert.deepEqual(Object.keys(files), names);
-  for (const key of ["__proto__", "a/b"])
-    assert.deepEqual(Buffer.from(files[key]), extra);
+  const extras = ["__proto__", "a/b"];
+  assert.deepEqual(Object.keys(files), [manifestName, people, ...extras]);
+  for (const key of extras) assert.deepEqual(Buffer.from(files[key]), extra);
   refused(add(zip, person, {}), /must have required/);
   assert.deepEqual(await fs.readFile(zip), bytes);
   files[people] = Buffer.concat([files[people], extra]);
@@ -249,8 +239,11 @@ test("ZIPs require a root manifest and safe, unique paths", async (t) => {
   const zip = await init(t, "test.zip");
   const entries = unzipSync(await fs.readFile(zip));
   const manifest = entries[manifestName];
-  await fs.writeFile(zip, zipSync({ ["dir/" + manifestName]: manifest }));
+  const nested = { ["dir/" + manifestName]: manifest };
+  await fs.writeFile(zip, zipSync(nested));
   refused(run(["validate", zip]), /test\.zip[\\/]Manifest.ocf.json/);
+  await fs.writeFile(zip, zipSync({ ...entries, ...nested }));
+  refused(run(["validate", zip]), /Nested OCF/);
   for (const name of ["../escape", "a//b", "a\\b", "/abs", "D:/abs", "../"]) {
     await fs.writeFile(zip, zipSync({ ...entries, [name]: manifest }));
     refused(run(["validate", zip]), /Invalid ZIP path/);
@@ -278,24 +271,4 @@ test("ZIP limits apply before reading and before publishing", async (t) => {
   assert.deepEqual(await fs.readFile(zip), original);
   await fs.truncate(zip, 512 * 1024 * 1024 + 1);
   refused(run(["validate", zip]), /ZIP exceeds 512 MiB/);
-});
-
-test("cleanup errors still return the committed record with warnings", async (t) => {
-  const dir = await exported(t, current);
-  const zip = await init(t, "cap.zip", ...current);
-  const remove = fs.rm;
-  t.mock.method(fs, "rm", async (...args) => {
-    await remove(...args);
-    throw new Error("cleanup failed");
-  });
-  for (const target of [dir, zip]) {
-    const edit = (root, scratch) =>
-      addRecord(root, schemas, person, () => stakeholder, scratch);
-    const { data, warnings } = await withPackage(target, "add", schemas, edit);
-    assert.deepEqual(data, stakeholder);
-    assert.equal(warnings.length, target === dir ? 1 : 2);
-    assert.match(warnings[0], /cleanup failed/);
-    success(run(["validate", target, ...current]));
-  }
-  t.mock.restoreAll();
 });

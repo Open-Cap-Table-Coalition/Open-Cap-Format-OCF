@@ -1,8 +1,9 @@
 // Use only Node built-ins so sample checksums need no CLI install or build.
 import { isUtf8 } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 // Manifest paths and JSON error messages can contain line breaks.
 export const oneLine = (text) =>
@@ -30,11 +31,21 @@ export async function containedFile(root, filepath, scope = "export") {
   return path;
 }
 
+const nested = "Nested OCF packages are not supported";
+export function checkRoot(root) {
+  for (let base = root; base !== dirname(base); base = dirname(base))
+    if (existsSync(join(dirname(base), manifestName))) throw new Error(nested);
+}
+
 export async function readManifest(dir, scope = "export") {
   const root = await fs.realpath(dir);
   if (!(await fs.stat(root)).isDirectory())
     throw new Error("Expected a package directory: " + dir);
   const path = await containedFile(root, manifestName, scope);
+  checkRoot(root);
+  for await (const entry of await fs.opendir(root, { recursive: true }))
+    if (entry.name === manifestName && entry.parentPath !== root)
+      throw new Error(nested);
   const bytes = await fs.readFile(path);
   if (!isUtf8(bytes)) throw new Error(manifestName + " is not UTF-8");
   const text = bytes.toString();

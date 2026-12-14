@@ -14,6 +14,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import semver from "semver";
 import { records } from "./input.mjs";
 import {
+  checkRoot,
   containedFile,
   listedFile,
   manifestName,
@@ -480,6 +481,7 @@ export async function exportRecords(target, options, schemas, readIssuer) {
       "export requires --issuer FILE --as-of YYYY-MM-DD --out DIR"
     );
   const destination = resolve(out);
+  checkRoot(destination);
   // Publishing by rename keeps a failed export from leaving half-written files.
   const existing = await lstat(destination).catch((error) => {
     if (error.code !== "ENOENT") throw error;
@@ -532,7 +534,8 @@ export async function exportRecords(target, options, schemas, readIssuer) {
     await writeFile(join(staged, manifestName), serialized(manifest));
     await verifyDirectory(staged, schemas);
     await rename(staged, destination);
-  } finally {
+  } catch (error) {
     await rm(staged, { recursive: true, force: true });
+    throw error;
   }
 }

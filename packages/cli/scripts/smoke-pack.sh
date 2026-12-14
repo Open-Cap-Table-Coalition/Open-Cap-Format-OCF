@@ -26,10 +26,25 @@ fi
 [ "$("$ocf" checksums export)" = "Updated ./Stakeholders.ocf.json" ]
 "$ocf" validate export
 
-"$ocf" init cap.ocf.zip --issuer issuer.json --as-of 2024-12-31
-"$ocf" add cap.ocf.zip STAKEHOLDER --in records.jsonl
-[ "$("$ocf" list cap.ocf.zip --type STAKEHOLDER)" = "STAKEHOLDER	p1	./Stakeholders.ocf.json" ]
-"$ocf" validate cap.ocf.zip
+# Once published, cleanup errors must never invite a retry of init or add.
+cat > cleanup.mjs <<'JS'
+import fs from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+const remove = fs.rm;
+fs.rm = async (...args) => {
+  await remove(...args);
+  throw new Error("cleanup failed");
+};
+syncBuiltinESMExports();
+JS
+for target in cap cap.ocf.zip; do
+  node --import=./cleanup.mjs "$ocf" init "$target" --issuer issuer.json --as-of 2024-12-31
+  node --import=./cleanup.mjs "$ocf" add "$target" STAKEHOLDER --in records.jsonl > saved.json 2> warnings
+  cmp records.jsonl saved.json
+  grep -q "Warning: .*cleanup failed" warnings
+  [ "$("$ocf" list "$target" --type STAKEHOLDER)" = "STAKEHOLDER	p1	./Stakeholders.ocf.json" ]
+  "$ocf" validate "$target"
+done
 
 # The bundled 1.2.0 schemas have no extension fields. With the checked-out schemas plus those
 # fields, check a package without an extension, with a registered one, and with an unregistered one.

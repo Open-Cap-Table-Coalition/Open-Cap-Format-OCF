@@ -42,27 +42,21 @@ only.
 ```sh
 ocf init ./cap-table --issuer issuer.json --as-of 2024-12-31
 ocf add ./cap-table STAKEHOLDER --in person.json
-ocf add ./cap-table TX_WARRANT_ISSUANCE
 ocf list ./cap-table --type STAKEHOLDER
-ocf validate ./cap-table
 ```
 
-`init` accepts a new or empty directory or a new ZIP. Omit `--issuer` to enter the issuer
-interactively. `add` reads one record from `--in FILE` or `--in -` (stdin). Without `--in`, choose
-schema versions and enter required and optional fields at the prompts. Leave `id` blank for a UUID.
+`init` accepts a new or empty directory or a new ZIP. `add` takes one record from `--in FILE` or
+`--in -` (stdin). Omit `--issuer` or `--in` for prompts. Leave a prompted `id` blank for a UUID.
 
-`add` appends to the last file for that type or creates one, updates checksums and `generated_at`,
-then prints the saved record as JSON. A cleanup warning means the change succeeded. Use one writer
-in a trusted directory where others cannot replace paths during edits. After an interruption, check
-the package and retain any `.ocf-…/original` backup before moving the staging directory aside.
+`add` appends to the last file for the type or creates one, updates checksums and `generated_at`,
+and prints the saved JSON record even on cleanup warnings. Use one writer in a trusted directory.
+After interruption, inspect the package and keep any `.ocf-…/original` backup. `list` prints the
+issuer and core records as tab-separated type, ID and file with JSON string escaping and no quotes.
 
-`list` prints the issuer and core records, optionally filtered by `--type`. Each line gives the
-object type, ID and file separated by tabs, with JSON string escaping and no quotes.
-
-These commands and `validate` accept a directory or a `.zip` with `Manifest.ocf.json` at the root.
-ZIP paths must be unique and relative, without backslashes or empty, `.` or `..` segments. Both the
-archive and its unpacked contents must fit within 512 MiB. For JSON or JSONL with a `.zip` name,
-pass `validate --format json` or `validate --format jsonl`.
+Package commands require one `Manifest.ocf.json` at the root. Data subfolders are fine. Nested OCF
+packages are unsupported. ZIP paths must be unique and relative, without backslashes or empty, `.`
+or `..` segments. The archive and unpacked data each have a 512 MiB limit. For JSON or JSONL named
+`*.zip`, use `validate --format json` or `validate --format jsonl`.
 
 ## Update checksums
 
