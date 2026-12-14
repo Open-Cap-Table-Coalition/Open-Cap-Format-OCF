@@ -23,7 +23,7 @@ if "$ocf" validate export 2> /dev/null; then
   echo "A changed file passed its old checksum" >&2
   exit 1
 fi
-"$ocf" checksums export | grep -qx "Updated ./Stakeholders.ocf.json"
+[ "$("$ocf" checksums export)" = "Updated ./Stakeholders.ocf.json" ]
 "$ocf" validate export
 
 # The bundled 1.2.0 schemas have no extension fields. With the checked-out schemas plus those
