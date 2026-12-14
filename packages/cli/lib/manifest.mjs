@@ -1,6 +1,4 @@
-// The files of an OCF package and the checksums its manifest lists for them.
-// Node's own modules only, so the repository's scripts can use it without
-// installing or building the CLI.
+// Use only Node built-ins so sample checksums need no CLI install or build.
 import { isUtf8 } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -85,9 +83,6 @@ function checksumRanges(text) {
 export async function updateChecksums(dir, read) {
   const pkg = await readManifest(dir, "package");
   const { path, text, manifest } = pkg;
-  const info = await fs.lstat(join(pkg.root, manifestName));
-  if (info.isSymbolicLink())
-    throw new Error(manifestName + " must not be a symbolic link");
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest))
     throw new Error(manifestName + " must be an object");
   let ranges;
@@ -113,6 +108,9 @@ export async function updateChecksums(dir, read) {
     }
   }
   if (!changes.length) return [];
+  const info = await fs.lstat(join(pkg.root, manifestName));
+  if (info.isSymbolicLink())
+    throw new Error(manifestName + " must not be a symbolic link");
   const parts = [];
   let offset = 0;
   for (const {

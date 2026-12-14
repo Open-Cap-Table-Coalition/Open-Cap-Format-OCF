@@ -145,14 +145,16 @@ test("checksums reports a manifest it cannot read at the value that is wrong", a
 });
 
 test(
-  "checksums will not overwrite a symlink target",
+  "checksums can read a symlinked manifest but will not overwrite its target",
   { skip: process.platform === "win32" },
   async (t) => {
-    const data = '{"a_files":[{"filepath":"A","md5":""}]}';
+    const data = `{"a_files":[{"filepath":"A","md5":"${md5("a")}"}]}`;
     const root = await pack(t, data, { A: "a" });
     const target = join(root, "original");
     await fs.rename(join(root, "Manifest.ocf.json"), target);
     await fs.symlink(target, join(root, "Manifest.ocf.json"));
+    assert.equal(run(["checksums", root]).status, 0);
+    await fs.writeFile(join(root, "A"), "b");
     const { status, stderr } = run(["checksums", root]);
     assert.equal(status, 1);
     assert.match(stderr, /symbolic link/);
