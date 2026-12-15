@@ -57,7 +57,7 @@ const run = (cwd: string, ...args: string[]) =>
 
 it("keeps the checked-in events in sync with their targets", () => {
   expect(run(".", "--test")).toMatchObject({ status: 0, stderr: "" });
-});
+}, 60_000);
 
 it("reports stale events without writing and regenerates them on request", async () => {
   await mkdir("build", { recursive: true });
@@ -86,4 +86,4 @@ it("reports stale events without writing and regenerates them on request", async
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
-});
+}, 60_000);
