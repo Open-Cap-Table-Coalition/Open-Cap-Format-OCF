@@ -336,9 +336,9 @@ An exporter can number distinct vesting schedules by `VestingTerms.id` and lette
 Unicode code point order before assigning keys. Reuse the same key wherever the value occurs in that
 export. Leave the acceleration key blank when the description is absent.
 
-For stock legends, look up each `stock_legend_ids` entry by template ID. Use the template's `code`
-if unique. For missing or duplicate codes, assign L1, L2, … in template ID order, skipping codes
-already in use. Keep the mapping with the export so the ledger and legend table agree.
+For stock legends, first reserve every `code` that appears on exactly one template. Assign L1, L2, …
+to templates with missing or duplicate codes in template ID order, skipping reserved codes. Look up
+each `stock_legend_ids` entry by template ID and use the same code in the ledger and legend table.
 
 [condition]: ../schema_markdown/schema/types/vesting/VestingCondition.md
 [start-trigger]: ../schema_markdown/schema/types/vesting/VestingStartTrigger.md
