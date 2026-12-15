@@ -74,6 +74,10 @@
       "description": "Optional field to flag certain special types of issuances (like RSAs)",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StockIssuanceType.schema.json"
     },
+    "certificate_type": {
+      "description": "Use PHYSICAL or DIGITAL for a certificate, UNCERTIFICATED when no certificate was issued, and UNKNOWN when the status is unknown.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StockCertificateType.schema.json"
+    },
     "id": {},
     "comments": {},
     "security_id": {},

@@ -286,6 +286,26 @@ describe("the validator over /samples", () => {
     ]);
   });
 
+  it("accepts stock issuances with or without a certificate type", () => {
+    const file = sample("Transactions");
+    const stock = file.items.find(
+      (item) => item.object_type === "TX_STOCK_ISSUANCE"
+    )!;
+    file.items = [stock];
+    delete stock.certificate_type;
+    expect(check(file)).toEqual([]);
+    for (const type of ["PHYSICAL", "DIGITAL", "UNCERTIFICATED", "UNKNOWN"]) {
+      stock.certificate_type = type;
+      expect(check(file)).toEqual([]);
+    }
+    stock.certificate_type = "PAPER";
+    expect(check(file)).toEqual([
+      expect.stringContaining(
+        "/items/0/certificate_type: must be equal to one of the allowed values"
+      ),
+    ]);
+  });
+
   it("reports a valid record in a file that does not hold its type", () => {
     const file = sample("Stakeholders", (file) => {
       file.items = [samples.StockClasses.items[0]];
