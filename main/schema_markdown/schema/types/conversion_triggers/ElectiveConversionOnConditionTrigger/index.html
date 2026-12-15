@@ -7862,7 +7862,7 @@
 <tr>
 <td>trigger_id</td>
 <td><code>STRING</code></td>
-<td>Id for this conversion trigger, unique within list of ConversionTriggers in parent convertible issuance's <code>conversion_triggers</code> field.</td>
+<td>Id for this conversion trigger, unique within the issuance's list of triggers: a convertible's <code>conversion_triggers</code> or a warrant's <code>exercise_triggers</code>.</td>
 <td><code>REQUIRED</code></td>
 </tr>
 <tr>
@@ -7880,7 +7880,7 @@
 <tr>
 <td>conversion_right</td>
 <td><strong>ONE OF the Following Types/Objs:</strong></br>&bull; <a href="../../conversion_rights/ConvertibleConversionRight/">schema/types/conversion_rights/ConvertibleConversionRight</a></br>&bull; <a href="../../conversion_rights/WarrantConversionRight/">schema/types/conversion_rights/WarrantConversionRight</a></br>&bull; <a href="../../conversion_rights/StockClassConversionRight/">schema/types/conversion_rights/StockClassConversionRight</a></td>
-<td>When the conditions of the trigger are met, how does the convertible convert?</td>
+<td>What terms govern conversion or warrant exercise when this trigger is met?</td>
 <td><code>REQUIRED</code></td>
 </tr>
 <tr>

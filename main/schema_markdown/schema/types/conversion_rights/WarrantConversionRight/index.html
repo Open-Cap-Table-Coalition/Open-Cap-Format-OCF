@@ -7840,7 +7840,7 @@
 
 <h3 id="type-warrant-conversion-rights">Type - Warrant Conversion Rights<a class="headerlink" href="#type-warrant-conversion-rights" title="Permanent link">#</a></h3>
 <p><code>https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/conversion_rights/WarrantConversionRight.schema.json</code></p>
-<p><em>Type representation of a conversion right from a convertible into another non-plan security</em></p>
+<p><em>Type representation of a conversion right from a warrant into another non-plan security</em></p>
 <p><strong>Data Type:</strong> <code>OCF TYPE</code></p>
 <p><strong>Properties:</strong></p>
 <table>
@@ -7868,13 +7868,13 @@
 <tr>
 <td>converts_to_future_round</td>
 <td><code>BOOLEAN</code></td>
-<td>Is this stock class potentially convertible into a future, as-yet undetermined stock class (e.g. Founder Preferred)</td>
+<td>Is the security or stock class that holds this right potentially convertible into a future, as-yet undetermined stock class (e.g. Founder Preferred)</td>
 <td>-</td>
 </tr>
 <tr>
 <td>converts_to_stock_class_id</td>
 <td><code>STRING</code></td>
-<td>The identifier of the existing, known stock class this stock class can convert into</td>
+<td>The identifier of the existing, known stock class that the security or stock class holding this right can convert into</td>
 <td>-</td>
 </tr>
 </tbody>
