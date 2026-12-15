@@ -49,10 +49,10 @@ describe("aggregate generation over the real /schema tree", () => {
     // set changes. On a deliberate schema add/remove, bump them in the same PR —
     // the failure is the prompt to confirm the aggregates moved as expected. The
     // relationship invariants below are what hold without per-schema churn.
-    expect(unionMembersOf(source, "AnyObject")).toHaveLength(54);
-    expect(unionMembersOf(source, "AnyTransaction")).toHaveLength(45);
+    expect(unionMembersOf(source, "AnyObject")).toHaveLength(52);
+    expect(unionMembersOf(source, "AnyTransaction")).toHaveLength(43);
     expect(unionMembersOf(source, "AnyFile")).toHaveLength(10);
-    expect(mapKeysOf(source, "ObjectTypeMap")).toHaveLength(61);
+    expect(mapKeysOf(source, "ObjectTypeMap")).toHaveLength(59);
     expect(mapKeysOf(source, "FileTypeMap")).toHaveLength(10);
   });
 

@@ -1135,8 +1135,6 @@ const UNUSED = [
   "an integer value: deprecated",
   // A string value takes the constraints a string type takes.
   "a string value: maxLength",
-  // A rule nested in a branch takes the keywords of a rule at the root.
-  "a rule branch: anyOf",
   // Any schema with versions or a successor can be flagged.
   "a string type: x-ocf-stability",
 ];

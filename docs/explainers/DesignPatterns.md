@@ -94,6 +94,23 @@ the record is checked against. Every name is listed in
 This creates a **composition chain**: `StockIssuance` ← `Issuance` ← `SecurityTransaction` ←
 `Transaction` ← `Object`
 
+### Generating attribute events
+
+Wrap an object with `modification` in
+[generate-change-events.mjs](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/utils/generate-change-events.mjs)
+and choose the fields its history can track.
+
+```js
+modification(schemas, "StockClass", ["name", "votes_per_share"]);
+```
+
+Run `npm run schema:gen-change-events` and commit the generated schema. For a new event, register it
+in `ObjectType` and `TransactionsFile` and add a sample as for any transaction.
+
+The wrapper takes the selected fields from the composed object, including inherited constraints and
+references. The event has its own required fields so it can update one value at a time. Rules
+involving other fields on the complete object still apply to the snapshot.
+
 ## Approved Patterns
 
 OCF schemas are written from a fixed list of patterns. The list is closed: a schema may use the

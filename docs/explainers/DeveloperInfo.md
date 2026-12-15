@@ -41,6 +41,12 @@ and then set up the repo on WSL.
 
 ## Available NPM Scripts
 
+### Attribute events
+
+Run `npm run schema:gen-change-events` after changing a tracked field or its
+[modification wrapper](DesignPatterns.md#generating-attribute-events). Add `-- --test` to check that
+the generated schemas are current without writing files.
+
 ### Validation Scripts
 
 Validate that schemas and examples conform to OCF standards:
