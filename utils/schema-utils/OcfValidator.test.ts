@@ -191,52 +191,94 @@ describe("the validator over /samples", () => {
       expect([name, validator.check(file)]).toEqual([name, []]);
   });
 
-  it("records the old and new name or votes per share, or both", () => {
+  it.each<[string, string, string[]]>([
+    ["STOCK_CLASS", "StockClasses", ["name", "votes_per_share"]],
+    ["STOCK_PLAN", "StockPlans", ["plan_name"]],
+  ])(
+    "requires the original %s values and accepts updates to individual fields",
+    (kind, sampleName, fields) => {
+      const file = sample("Transactions");
+      const initial = file.items.find(
+        (item) => item.object_type === `CE_${kind}_INITIALIZATION`
+      )!;
+      const change = file.items.find(
+        (item) => item.object_type === `CE_${kind}_ATTRIBUTE`
+      )!;
+      const snapshot = sample(sampleName).items[0];
+      for (const field of fields) {
+        for (const record of [initial, snapshot]) {
+          const incomplete = { ...record };
+          delete incomplete[field];
+          expect(validator.checkObject(incomplete)).toContainEqual(
+            expect.objectContaining({ at: `/${field}`, keyword: "required" })
+          );
+        }
+
+        // Preserve free-text names. Votes use the same decimal strings as StockClass.
+        const values =
+          field === "votes_per_share"
+            ? ["0.5", "0.1234567890"]
+            : ["", " ", "Preferred"];
+        for (const value of values) {
+          file.items = [
+            { ...initial, [field]: value },
+            { ...change, changes: { [field]: value } },
+          ];
+          expect(check(file)).toEqual([]);
+        }
+        const invalid =
+          field === "votes_per_share"
+            ? ["abc", "0.12345678901", 2, null]
+            : [2, null];
+        for (const value of invalid) {
+          const [error] = validator.checkObject({
+            ...snapshot,
+            [field]: value,
+          });
+          file.items = [
+            { ...initial, [field]: value },
+            { ...change, changes: { [field]: value } },
+          ];
+          expect(check(file)).toEqual([
+            `/items/0/${field}: ${error.message}`,
+            `/items/1/changes/${field}: ${error.message}`,
+          ]);
+        }
+      }
+      file.items = [{ ...change, changes: {} }];
+      expect(check(file)).toContain(
+        kind === "STOCK_CLASS"
+          ? "/items/0/changes: must match a schema in anyOf"
+          : "/items/0/changes/plan_name: must have required property 'plan_name'"
+      );
+      for (const field of [
+        "id",
+        "object_type",
+        "initial_shares_authorized",
+        "initial_shares_reserved",
+      ]) {
+        file.items = [
+          { ...change, changes: { ...change.changes, [field]: "1" } },
+        ];
+        expect(check(file)).toEqual([
+          `/items/0/changes/${field}: must NOT have additional properties`,
+        ]);
+      }
+      file.items = [change];
+      delete change.changes;
+      expect(check(file)).toEqual([
+        "/items/0/changes: must have required property 'changes'",
+      ]);
+    }
+  );
+
+  it("allows a stock class rename and a vote change in one event", () => {
     const file = sample("Transactions");
     const change = file.items.find(
       (item) => item.object_type === "CE_STOCK_CLASS_ATTRIBUTE"
     )!;
-    file.items = [change];
+    change.changes = { name: "Series A", votes_per_share: "0.5" };
     expect(check(file)).toEqual([]);
-    for (const field of ["name", "votes_per_share"]) {
-      const single = { ...change };
-      file.items = [single];
-      for (const prefix of ["new", "previous"]) {
-        const key = `${prefix}_${field}`;
-        delete single[key];
-        expect(validator.check(file)).toContainEqual(
-          expect.objectContaining({
-            at: `/items/0/${key}`,
-            keyword: "dependencies",
-          })
-        );
-        single[key] = change[key];
-      }
-      delete single[`new_${field}`];
-      delete single[`previous_${field}`];
-      expect(check(file)).toEqual([]);
-    }
-
-    file.items = [change];
-    // Preserve any name that StockClass accepts.
-    change.previous_name = "";
-    change.new_name = " ";
-    expect(check(file)).toEqual([]);
-    for (const key of ["previous_votes_per_share", "new_votes_per_share"]) {
-      change[key] = "abc";
-      expect(check(file)).toEqual([
-        expect.stringContaining(`/items/0/${key}: must match pattern`),
-      ]);
-      change[key] = "0.5";
-      expect(check(file)).toEqual([]);
-    }
-    change.new_votes_per_share = 2;
-    expect(check(file)).toEqual([
-      "/items/0/new_votes_per_share: must be string",
-    ]);
-    const { id, date, stock_class_id, object_type } = change;
-    file.items = [{ id, date, stock_class_id, object_type }];
-    expect(check(file)).toContain("/items/0: must match a schema in anyOf");
   });
 
   it("reports a file type no schema declares, where no file was checked before", () => {

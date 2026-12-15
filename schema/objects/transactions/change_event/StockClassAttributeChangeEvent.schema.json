@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/change_event/StockClassAttributeChangeEvent.schema.json",
   "title": "Object - Stock Class Attribute Change Event",
-  "description": "Records the previous and new values for each attribute that changed on this date. The StockClass keeps the same `id` and shows the values as of the package’s `as_of` date.",
+  "description": "Records new values for a stock class after `CE_STOCK_CLASS_INITIALIZATION`. Omitted properties retain their previous values.",
   "type": "object",
   "allOf": [
     {
@@ -23,38 +23,12 @@
     "comments": {},
     "date": {},
     "stock_class_id": {},
-    "previous_name": {
-      "description": "Name immediately before the change.",
-      "type": "string"
-    },
-    "new_name": {
-      "description": "Name effective on the change date.",
-      "type": "string"
-    },
-    "previous_votes_per_share": {
-      "description": "Votes per share immediately before the change.",
-      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Numeric.schema.json"
-    },
-    "new_votes_per_share": {
-      "description": "Votes per share effective on the change date.",
-      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Numeric.schema.json"
+    "changes": {
+      "description": "Include only properties that changed on this date.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/StockClassValues.schema.json"
     }
   },
   "additionalProperties": false,
-  "required": [],
-  "anyOf": [
-    {
-      "required": ["new_name"]
-    },
-    {
-      "required": ["new_votes_per_share"]
-    }
-  ],
-  "dependencies": {
-    "previous_name": ["new_name"],
-    "new_name": ["previous_name"],
-    "previous_votes_per_share": ["new_votes_per_share"],
-    "new_votes_per_share": ["previous_votes_per_share"]
-  },
+  "required": ["changes"],
   "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/objects/transactions/change_event/StockClassAttributeChangeEvent.schema.json"
 }
