@@ -9,6 +9,7 @@
 **Composed From:**
 
 - [schema/primitives/objects/Object](../primitives/objects/Object.md)
+- [schema/primitives/objects/StockPlanAttributes](../primitives/objects/StockPlanAttributes.md)
 
 **Properties:**
 
