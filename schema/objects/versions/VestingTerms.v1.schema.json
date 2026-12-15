@@ -22,6 +22,11 @@
       "description": "Detailed description of the vesting schedule",
       "type": "string"
     },
+    "acceleration_description": {
+      "description": "Summary of the acceleration provision for display. The vesting conditions or statements determine when shares vest.",
+      "type": "string",
+      "pattern": "\\S"
+    },
     "allocation_type": {
       "description": "Allocation/rounding type for the vesting schedule",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/AllocationType.schema.json"

@@ -329,6 +329,17 @@ other month has a day 30, the rest of the occurrences would occur on the 30th of
 If legal documents specify vesting using 365-day years, relative triggers should be expressed in
 days instead of months.
 
+## Short keys in an OCX export
+
+An exporter can number distinct vesting schedules by `VestingTerms.id` and letter distinct
+`acceleration_description` values (A, B, …, Z, AA, …). Sort each list by the exact string value in
+Unicode code point order before assigning keys. Reuse the same key wherever the value occurs in that
+export. Leave the acceleration key blank when the description is absent.
+
+For stock legends, look up each `stock_legend_ids` entry by template ID. Use the template's `code`
+if unique. For missing or duplicate codes, assign L1, L2, … in template ID order, skipping codes
+already in use. Keep the mapping with the export so the ledger and legend table agree.
+
 [condition]: ../schema_markdown/schema/types/vesting/VestingCondition.md
 [start-trigger]: ../schema_markdown/schema/types/vesting/VestingStartTrigger.md
 [relative-trigger]: ../schema_markdown/schema/types/vesting/VestingScheduleRelativeTrigger.md

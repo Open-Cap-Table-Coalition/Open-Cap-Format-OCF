@@ -20,6 +20,11 @@
     "object_type": {
       "const": "VESTING_TERMS"
     },
+    "acceleration_description": {
+      "description": "Summary of the acceleration provision for display. The vesting conditions or statements determine when shares vest.",
+      "type": "string",
+      "pattern": "\\S"
+    },
     "statements": {
       "description": "Ordered list of vesting statements. They chain implicitly by their `order` field rather than via explicit graph edges.",
       "type": "array",

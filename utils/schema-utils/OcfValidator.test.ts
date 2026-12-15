@@ -244,6 +244,40 @@ describe("the validator over /samples", () => {
     ]);
   });
 
+  it("accepts optional display labels on legends and both forms of vesting terms", () => {
+    const legends = sample("StockLegends");
+    delete legends.items[0].code;
+    expect(check(legends)).toEqual([]);
+    legends.items[0].code = " ";
+    expect(check(legends)).toEqual([
+      expect.stringContaining("/items/0/code: must match pattern"),
+    ]);
+
+    const terms = sample("VestingTerms");
+    terms.items = [
+      terms.items[0],
+      {
+        object_type: "VESTING_TERMS",
+        id: "sale",
+        statements: [
+          { order: 1, event_condition: { event_id: "sale" }, percentage: "1" },
+        ],
+      },
+    ];
+    for (const item of terms.items)
+      item.acceleration_description = "Single trigger";
+    expect(check(terms)).toEqual([]);
+    for (const item of terms.items) {
+      item.acceleration_description = "";
+      expect(validator.checkObject(item)).toContainEqual(
+        expect.objectContaining({
+          at: "/acceleration_description",
+          keyword: "pattern",
+        })
+      );
+    }
+  });
+
   it("reports what is wrong with the file around its items", () => {
     expect(
       check(
