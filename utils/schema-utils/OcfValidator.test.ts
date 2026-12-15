@@ -237,6 +237,38 @@ describe("the validator over /samples", () => {
   });
 
   // A value that is not a string can be any size or depth, so it is not shown.
+  it("requires distinct replacement grants on an equity compensation reissuance", () => {
+    const file = sample("Transactions");
+    const change = file.items.find(
+      (item) => item.object_type === "TX_EQUITY_COMPENSATION_REISSUANCE"
+    )!;
+    file.items = [change];
+    change.resulting_security_ids = ["first", "second"];
+    expect(check(file)).toEqual([]);
+    for (const ids of [[], ["first", "first"], [1]]) {
+      change.resulting_security_ids = ids;
+      expect(check(file)[0]).toMatch(/^\/items\/0\/resulting_security_ids/);
+    }
+    delete change.resulting_security_ids;
+    expect(check(file)).toEqual([
+      "/items/0/resulting_security_ids: must have required property 'resulting_security_ids'",
+    ]);
+  });
+
+  it("keeps the stock split reference on stock reissuances", () => {
+    const file = sample("Transactions");
+    const stock = file.items.find(
+      (item) => item.object_type === "TX_STOCK_REISSUANCE"
+    )!;
+    file.items = [stock];
+    stock.split_transaction_id = "split";
+    expect(check(file)).toEqual([]);
+    stock.object_type = "TX_EQUITY_COMPENSATION_REISSUANCE";
+    expect(check(file)).toEqual([
+      "/items/0/split_transaction_id: must NOT have additional properties",
+    ]);
+  });
+
   it("reports a type that is not a string without printing it", () => {
     let deep: unknown = [];
     for (let i = 0; i < 10_000; i++) deep = [deep];
