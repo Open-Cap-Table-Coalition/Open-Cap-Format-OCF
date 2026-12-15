@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/change_event/StockPlanAttributeChangeEvent.schema.json",
   "title": "Object - Stock Plan Attribute Change Event",
-  "description": "Records new values for a stock plan after `CE_STOCK_PLAN_INITIALIZATION`. Omitted properties retain their previous values.",
+  "description": "Records the initial StockPlan attributes or just the values that changed on this date.",
   "type": "object",
   "allOf": [
     {
@@ -23,12 +23,17 @@
     "comments": {},
     "date": {},
     "stock_plan_id": {},
-    "changes": {
-      "description": "Include only properties that changed on this date.",
-      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/StockPlanValues.schema.json"
+    "is_initial": {
+      "description": "Set to true on the first event to supply all original values.",
+      "type": "boolean",
+      "default": false
+    },
+    "plan_name": {
+      "description": "Name for the stock plan",
+      "type": "string"
     }
   },
   "additionalProperties": false,
-  "required": ["changes"],
+  "required": ["plan_name"],
   "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/objects/transactions/change_event/StockPlanAttributeChangeEvent.schema.json"
 }

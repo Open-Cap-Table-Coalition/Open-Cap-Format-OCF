@@ -1508,18 +1508,20 @@
       "new_status": "TERMINATION_VOLUNTARY_GOOD_CAUSE"
     },
     {
-      "object_type": "CE_STOCK_CLASS_INITIALIZATION",
+      "object_type": "CE_STOCK_CLASS_ATTRIBUTE",
       "id": "initialize-preferred",
       "stock_class_id": "cc775778-7d6e-4f8a-93cf-4df2242d7d6d",
       "date": "2021-01-28",
+      "is_initial": true,
       "name": "Preferred",
       "votes_per_share": "2"
     },
     {
-      "object_type": "CE_STOCK_PLAN_INITIALIZATION",
+      "object_type": "CE_STOCK_PLAN_ATTRIBUTE",
       "id": "initialize-incentive-plan",
       "stock_plan_id": "257e5da9-5268-465c-84be-f6d4d4703a9b",
       "date": "2021-02-01",
+      "is_initial": true,
       "plan_name": "Stock Incentive Plan"
     },
     {
@@ -1527,27 +1529,21 @@
       "id": "rename-incentive-plan",
       "stock_plan_id": "257e5da9-5268-465c-84be-f6d4d4703a9b",
       "date": "2021-03-01",
-      "changes": {
-        "plan_name": "2021 Stock Incentive Plan"
-      }
+      "plan_name": "2021 Stock Incentive Plan"
     },
     {
       "object_type": "CE_STOCK_CLASS_ATTRIBUTE",
       "id": "rename-preferred",
       "stock_class_id": "cc775778-7d6e-4f8a-93cf-4df2242d7d6d",
       "date": "2022-01-28",
-      "changes": {
-        "name": "Series Seed Preferred"
-      }
+      "name": "Series Seed Preferred"
     },
     {
       "object_type": "CE_STOCK_CLASS_ATTRIBUTE",
       "id": "change-preferred-votes",
       "stock_class_id": "cc775778-7d6e-4f8a-93cf-4df2242d7d6d",
       "date": "2022-02-15",
-      "changes": {
-        "votes_per_share": "1"
-      }
+      "votes_per_share": "1"
     }
   ]
 }

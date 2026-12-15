@@ -61,38 +61,31 @@ Free-text identifiers that come from outside OCF, such as `custom_id`, `issuer_a
 
 ## Stock class and stock plan history
 
-`StockClass` and `StockPlan` show the values in effect on the manifest's `as_of` date. History is
-optional for each object. To include it, write one initialization event with the original values and
-one event for each subsequent change. Keep the object's ID across events. Each event has its own
-`id`.
+`StockClass` and `StockPlan` show the values at the manifest’s `as_of` date. History is optional. A
+`CE_<object type>_ATTRIBUTE` event carries the properties it sets, using the same names and
+validation rules as the object. The event’s own `id`, `date` and `comments` describe the event.
 
-| Group by         | Initialization event            | Change event               | Tracked properties        |
-| ---------------- | ------------------------------- | -------------------------- | ------------------------- |
-| `stock_class_id` | `CE_STOCK_CLASS_INITIALIZATION` | `CE_STOCK_CLASS_ATTRIBUTE` | `name`, `votes_per_share` |
-| `stock_plan_id`  | `CE_STOCK_PLAN_INITIALIZATION`  | `CE_STOCK_PLAN_ATTRIBUTE`  | `plan_name`               |
+| Event                      | Group by         | Tracked properties        |
+| -------------------------- | ---------------- | ------------------------- |
+| `CE_STOCK_CLASS_ATTRIBUTE` | `stock_class_id` | `name`, `votes_per_share` |
+| `CE_STOCK_PLAN_ATTRIBUTE`  | `stock_plan_id`  | `plan_name`               |
 
-To reconstruct earlier values, replay the events through the date of interest.
+Start each history with one event setting `is_initial` to `true` and supplying every tracked
+property. Later events omit `is_initial` or set it to `false` and supply only the values that
+changed. Use the existing transactions for authorized shares and plan pools.
 
-1. Select the events for that class or plan. Start with the tracked properties on its initialization
-   event.
-2. Apply changes in ascending `date` order through the requested date, inclusive. For events on the
-   same date, preserve their order in the manifest's `transactions_files` list and then in each
-   file's `items` array. Exporters must write same-day events in the order they took effect.
-3. For each property in `changes`, replace its value. A missing property keeps its prior value. A
-   single event can change both the name and votes per share.
+To reconstruct values on a date, select events for the same object through that date, inclusive.
+Apply them in ascending `date` order. For same-day events, preserve the order in which they took
+effect. Read files in the manifest’s `transactions_files` order and events in each file’s `items`
+order. Keep the prior value of each omitted property. Without an initialization by the requested
+date, the history cannot establish the starting values. A complete history through `as_of` must
+agree with the snapshot.
 
-For example, the
-[sample transactions](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/samples/Transactions.ocf.json)
-initialize Preferred with two votes per share on January 28, 2021. On January 28, 2022,
-`"changes": { "name": "Series Seed Preferred" }` leaves the voting rights intact. On February 15,
-2022, `"changes": { "votes_per_share": "1" }` reduces the vote count and preserves the new name.
-
-With a complete history, replay through `as_of` must match the tracked properties on the snapshot.
-If the starting values or intervening changes are missing, earlier values can be unknown. The
-schemas validate individual records. Checking the order, completeness and agreement with the
-snapshot requires comparing records.
-
-Continue to use the existing transactions for changes to authorized shares and plan pools.
+In the
+[sample transactions](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/samples/Transactions.ocf.json),
+Preferred starts with two votes per share. The rename to Series Seed Preferred on January 28, 2022
+leaves those votes unchanged. The February 15 event sets `votes_per_share` to `"1"` and leaves the
+name unchanged.
 
 ## Terminal Transactions
 
