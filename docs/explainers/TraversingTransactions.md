@@ -39,6 +39,19 @@ purpose:
    shares 300-500 is legally significant and different from issuing shares 700-900, you'd need to
    use this field to track the specific share numbers that are part of a given issuance.
 
+### Identifying the holder
+
+Match an issuance's `stakeholder_id` to the Stakeholder's `id`. When exporting to OCX, include that
+ID in the stakeholder table and in each ledger that refers to the holder. For example, these two
+issuances belong to different people even though the names match.
+
+| Stakeholder name | Stakeholder ID | Security ID |
+| ---------------- | -------------- | ----------- |
+| John Smith       | sh-1           | CS-1        |
+| John Smith       | sh-2           | CS-2        |
+
+For a later transaction, follow its `security_id` back to the issuance to find the holder.
+
 ### What an identifier must contain
 
 An identifier is any `id`, and any field that names an object or a security, such as
