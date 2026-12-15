@@ -22,7 +22,7 @@
       "type": "string"
     },
     "conversion_right": {
-      "description": "When the conditions of the trigger are met, how does the convertible convert?",
+      "description": "What terms govern conversion or warrant exercise when this trigger is met?",
       "oneOf": [
         {
           "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/conversion_rights/ConvertibleConversionRight.schema.json"

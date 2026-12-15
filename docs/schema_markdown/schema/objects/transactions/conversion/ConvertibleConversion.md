@@ -2,7 +2,7 @@
 
 `https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/conversion/ConvertibleConversion.schema.json`
 
-**Description:** _Records the conversion of an existing convertible security into one or more new securities, specifying the quantity converted and resulting security identifiers._
+**Description:** _Records the conversion of a convertible security into one or more new securities and lists their identifiers. The `quantity_converted` field is optional._
 
 **Data Type:** `OCF Object - TX_CONVERTIBLE_CONVERSION`
 
