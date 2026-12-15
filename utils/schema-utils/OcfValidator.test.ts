@@ -191,6 +191,42 @@ describe("the validator over /samples", () => {
       expect([name, validator.check(file)]).toEqual([name, []]);
   });
 
+  it("records the old and new name or votes per share, or both", () => {
+    const file = sample("Transactions");
+    const change = file.items.find(
+      (item) => item.object_type === "CE_STOCK_CLASS_ATTRIBUTE"
+    )!;
+    file.items = [change];
+    expect(check(file)).toEqual([]);
+    for (const field of ["name", "votes_per_share"]) {
+      const single = { ...change };
+      file.items = [single];
+      for (const prefix of ["new", "previous"]) {
+        const key = `${prefix}_${field}`;
+        delete single[key];
+        expect(validator.check(file)).toContainEqual(
+          expect.objectContaining({
+            at: `/items/0/${key}`,
+            keyword: "dependencies",
+          })
+        );
+        single[key] = change[key];
+      }
+      delete single[`new_${field}`];
+      delete single[`previous_${field}`];
+      expect(check(file)).toEqual([]);
+    }
+
+    change.new_votes_per_share = 2;
+    file.items = [change];
+    expect(check(file)).toEqual([
+      "/items/0/new_votes_per_share: must be string",
+    ]);
+    const { id, date, stock_class_id, object_type } = change;
+    file.items = [{ id, date, stock_class_id, object_type }];
+    expect(check(file)).toContain("/items/0: must match a schema in anyOf");
+  });
+
   it("reports a file type no schema declares, where no file was checked before", () => {
     expect(check({ file_type: "OCF_BOGUS_FILE", stuff: [] })).toEqual([
       expect.stringMatching(

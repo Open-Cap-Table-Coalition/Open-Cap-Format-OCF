@@ -1434,6 +1434,16 @@
       "stakeholder_id": "91c51259-87a0-42bc-b8c7-cf99d295cc8a",
       "date": "2024-08-08",
       "new_status": "TERMINATION_VOLUNTARY_GOOD_CAUSE"
+    },
+    {
+      "object_type": "CE_STOCK_CLASS_ATTRIBUTE",
+      "id": "rename-preferred",
+      "stock_class_id": "cc775778-7d6e-4f8a-93cf-4df2242d7d6d",
+      "date": "2022-01-28",
+      "previous_name": "Preferred",
+      "new_name": "Series Seed Preferred",
+      "previous_votes_per_share": "2",
+      "new_votes_per_share": "1"
     }
   ]
 }
