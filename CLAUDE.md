@@ -54,11 +54,15 @@ Run these before pushing:
 -   `npm run schema:validate-ocf-file-schemas`
 -   `npm run schema:validate-example-ocf-files`
 -   `npm run schema:validate-all-objects-have-samples`
+-   `npm run samples:update-checksums`, committing any manifest it changes
 -   `npm run docs:generate`, committing whatever changes under `docs/schema_markdown`
 -   `npm run schema:gen-types -- --out build/ocf.d.ts --fail-on-warnings`
 -   `npm run build:ocf-types-python -- --fail-on-warnings`
 
 ## Reuse the shared helpers
+
+When fixing a bug, check the shared utility first. If the same behavior applies to its callers, fix
+it there and add a regression test. Keep caller-specific behavior in the caller.
 
 Code and tests that read `/schema` or validate against it use the helpers in `utils/schema-utils`,
 so the validator, the generators, the CLI and their tests read schemas and report problems the same

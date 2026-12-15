@@ -5,6 +5,7 @@ on:
     branches:
       - main
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,7 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v2.4.0
+        uses: actions/checkout@v6
+        with:
+          # The CLI's build reads the schemas of the v1.2.0 tag.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -31,3 +35,24 @@ jobs:
 
       - name: Run Validation Script
         run: npm run schema:validate-example-ocf-files
+
+      # A sample package's manifest lists the MD5 checksum of each of its files.
+      - name: Check the sample package checksums
+        run: |
+          npm run samples:update-checksums
+          if ! git diff --exit-code -- samples docs; then
+            echo "::error::A sample package's checksums are out of date. Run npm run samples:update-checksums and commit the manifests it changes."
+            exit 1
+          fi
+
+      - name: Build the CLI
+        working-directory: packages/cli
+        run: |
+          npm ci
+          npm run build
+
+      - name: Validate each sample package with the CLI
+        shell: bash
+        run: |
+          find samples docs -name Manifest.ocf.json -printf '%h\0' |
+            xargs -0 -n1 node packages/cli/cli.mjs validate --schema-dir schema

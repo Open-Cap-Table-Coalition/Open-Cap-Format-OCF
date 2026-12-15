@@ -1,0 +1,29 @@
+{
+  "file_type": "OCF_STAKEHOLDERS_FILE",
+  "items": [
+    {
+      "object_type": "STAKEHOLDER",
+      "id": "be7d1e2e-0c9c-485b-a27d-a5c982c4e659",
+      "name": {
+        "legal_name": "Jim Jangles"
+      },
+      "stakeholder_type": "INDIVIDUAL"
+    },
+    {
+      "id": "ridgeline-capital",
+      "name": {
+        "legal_name": "Ridgeline Capital, LLC"
+      },
+      "stakeholder_type": "INSTITUTION",
+      "object_type": "STAKEHOLDER"
+    },
+    {
+      "id": "harbor-street",
+      "name": {
+        "legal_name": "Harbor Street Partners LP"
+      },
+      "stakeholder_type": "INSTITUTION",
+      "object_type": "STAKEHOLDER"
+    }
+  ]
+}

@@ -1,21 +1,14 @@
 # Issuing Options
 
-In this walkthrough, we're going to create a new stock option plan for an example company -
-"Aperture Science, Inc." - the same example company we worked with in the "getting started"
-walkthrough. We're going to work from the OCF files we started in that earlier tutorial. Please go
-back to to the getting started tutorial if you need a refresher on OCF basics.
+This walkthrough continues the [issuance quickstart](../quickstart/Issuance.md). We'll create a
+stock plan for Aperture Science, Inc., grant an option to Jim Jangles and record a partial exercise.
 
 ## Create a Stock Plan
 
-Our first step is going to be creating a
-[Stock Plan](../../schema_markdown/schema/objects/StockPlan.md) for Aperture. You need to know a few
-basic pieces of information to do this. First, you'll need the id of the Stock type you want to put
-into the option pool. Working from our earlier example, we'll want to issue `Common Stock`, which,
-in our StockClasses file, has an id of `e1d930f7-592d-4414-a3ab-a78fe4b932d1`. There are 100,000,000
-shares of common authorized, so let's reserve 10,000,000 shares to capture a somewhat realistic 10%
-of the authorized common in the option pool.
-
-Here's our new Stock Plan object:
+The quickstart defined only preferred shares. Our [stock classes](./samples/StockClasses.ocf.json)
+now include Common Stock with 100,000,000 authorized shares. Add its ID to the
+[stock plan](../../schema_markdown/schema/objects/StockPlan.md)'s `stock_class_ids` and reserve 10%
+of those shares for the option pool.
 
 ```json
 {
@@ -25,21 +18,18 @@ Here's our new Stock Plan object:
     "board_approval_date": "2022-12-31",
     "initial_shares_reserved": "10000000.00",
     "default_cancellation_behavior": "RETURN_TO_POOL",
-    "stock_class_id": "e1d930f7-592d-4414-a3ab-a78fe4b932d1",
+    "stock_class_ids": ["e1d930f7-592d-4414-a3ab-a78fe4b932d1"],
     "comments": ["Using new form of SOP released by Firm Y's benefits & comp team on 10/10/2021."]
 }
 ```
 
-You'll notice you must also set the default behavior for what happens to shares reserved for a Plan
-Security issued under this Stock Plan if the Plan Security is cancelled. The
-`default_cancellation_behavior` field of the plan object takes a `StockPlanCancellationBehaviorType`
-enumeration. The enum gives you four options:
+The optional `default_cancellation_behavior` describes what happens to reserved shares when a grant
+is cancelled. The plan can specify one of four defaults.
 
 1. `RETURN_TO_POOL` - Shares return to the pool.
 2. `HOLD_AS_CAPITAL_STOCK` - Shares are held by company as capital stock.
 3. `RETIRE` - Shares are retired entirely.
-4. `DEFINED_PER_PLAN_SECURITY` - No plan-wide default and this is handled on a
-   Plan-Security-by-Plan-Security basis.
+4. `DEFINED_PER_PLAN_SECURITY` - Each grant specifies its own behavior.
 
 ## Create a Vesting Schedule
 
@@ -101,7 +91,7 @@ schedules, but, for the purposes of this tutorial, here's what our vesting objec
                     "occurrences": 36,
                     "day_of_month": "VESTING_START_DAY_OR_LAST_DAY_OF_MONTH"
                 },
-                "relative_to_condition_id": "cliff"
+                "relative_to_condition_id": "057d08c6-d7a8-4e0c-917c-bdf610651c25"
             },
             "next_condition_ids": []
         }
@@ -111,14 +101,14 @@ schedules, but, for the purposes of this tutorial, here's what our vesting objec
 
 ## Issue an Option
 
-In order to issue something from the "2023 Stock Incentive Plan", we'll need a
-[`PlanSecurityIssuance`](../../schema_markdown/schema/objects/transactions/issuance/PlanSecurityIssuance.md)
-event. Let's issue an option to "Jim Jangles", our stakeholder with id
-`be7d1e2e-0c9c-485b-a27d-a5c982c4e659` in the samples:
+Use an
+[`EquityCompensationIssuance`](../../schema_markdown/schema/objects/transactions/issuance/EquityCompensationIssuance.md)
+to grant Jim an incentive stock option (`OPTION_ISO`) for 100,000 shares under the 2023 Stock
+Incentive Plan.
 
 ```json
 {
-    "object_type": "TX_PLAN_SECURITY_ISSUANCE",
+    "object_type": "TX_EQUITY_COMPENSATION_ISSUANCE",
     "id": "43786349-f791-488f-8da1-687eb25c9603",
     "security_id": "c0ebbb49-8499-4863-bf27-279bc842bf20",
     "date": "2022-12-31",
@@ -131,7 +121,7 @@ event. Let's issue an option to "Jim Jangles", our stakeholder with id
     "stakeholder_id": "be7d1e2e-0c9c-485b-a27d-a5c982c4e659",
     "custom_id": "CA-1",
     "stock_plan_id": "257e5da9-5268-465c-84be-f6d4d4703a9b",
-    "compensation_type": "OPTION",
+    "compensation_type": "OPTION_ISO",
     "quantity": "100000",
     "exercise_price": {
         "amount": "0.10",
@@ -151,14 +141,9 @@ event. Let's issue an option to "Jim Jangles", our stakeholder with id
 
 Note a couple features here:
 
-1. **Termination Exercise Windows** - OCF lets you enumerate the excercise windows for the option /
-   rsu after any of a number of events. See our
-   [Termination Window Types](../../schema_markdown/schema/enums/TerminationWindowType.md) for a
-   full list of supported "termination" causes.
-2. **Securities Exemptions** - You can also enumerate a list of applicable security exemptions
-   applicable to a given issuance, including plan securities like RSUs and Options. While this is a
-   convenient feature, the fields are free text, so try to use consistent and/or logical
-   conventions.
+1. **Termination exercise windows** specify how long Jim may exercise the option after each
+   [termination reason](../../schema_markdown/schema/enums/TerminationWindowType.md).
+2. **Securities exemptions** list the applicable exemptions and their jurisdictions.
 
 ## (Advanced) Change the Option Pool
 
@@ -185,7 +170,7 @@ need a `Stock Plan Pool Adjustment` like this:
 ```json
 {
     "object_type": "TX_STOCK_PLAN_POOL_ADJUSTMENT",
-    "id": "increase_sop_pool",
+    "id": "decrease_sop_pool",
     "comments": ["Pool is too large. Decrease to 8,000,000 shares."],
     "date": "2023-01-01",
     "stock_plan_id": "257e5da9-5268-465c-84be-f6d4d4703a9b",
@@ -197,12 +182,8 @@ need a `Stock Plan Pool Adjustment` like this:
 
 ## (Advanced) Exercise the Option
 
-Now, let's say that Jim's 1-year cliff date has passed and he's vested in 25% of his option. He
-wants to exercise his vested options. How do we model this in OCF? We're going to need a few
-different objects.
-
-First, don't forget to use a vesting start transaciton to specify the vesting commencement date for
-the vesting schedule we attached to Jim's option:
+Jim's vesting starts on December 31, 2022. The vesting start transaction links his option to the
+first condition in the schedule.
 
 ```json
 {
@@ -214,8 +195,11 @@ the vesting schedule we attached to Jim's option:
 }
 ```
 
-Now, we need an issuance event for the shares resulting from the exercise **and** an exercise event
-to link the share issuance to the option.
+On January 31, 2024, Jim exercises his option for the 25,000 shares that vested at the one-year
+cliff. Record the stock issuance and the
+[`EquityCompensationExercise`](../../schema_markdown/schema/objects/transactions/exercise/EquityCompensationExercise.md)
+that links it to the option. In this example, `cost_basis` is $0.10 per share and Jim pays $2,500 in
+total.
 
 **Issuance**
 
@@ -228,6 +212,7 @@ to link the share issuance to the option.
     "security_law_exemptions": [],
     "stakeholder_id": "be7d1e2e-0c9c-485b-a27d-a5c982c4e659",
     "custom_id": "C-1",
+    "stock_plan_id": "257e5da9-5268-465c-84be-f6d4d4703a9b",
     "stock_class_id": "e1d930f7-592d-4414-a3ab-a78fe4b932d1",
     "share_price": {
         "amount": "0.10",
@@ -235,10 +220,10 @@ to link the share issuance to the option.
     },
     "quantity": "25000",
     "cost_basis": {
-        "amount": "2500",
+        "amount": "0.10",
         "currency": "USD"
     },
-    "stock_legend_ids": ["common_legend_id"]
+    "stock_legend_ids": ["650a3a80-868a-411b-b3c0-03ea6a1773ea"]
 }
 ```
 
@@ -246,30 +231,36 @@ to link the share issuance to the option.
 
 ```json
 {
-    "object_type": "TX_PLAN_SECURITY_EXERCISE",
+    "object_type": "TX_EQUITY_COMPENSATION_EXERCISE",
     "id": "8efcfd8f-80fc-4f89-ae4f-1fd2c3c5cc2d",
     "security_id": "c0ebbb49-8499-4863-bf27-279bc842bf20",
     "date": "2024-01-31",
-    "resulting_security_ids": ["resultant-security-id-1"],
+    "resulting_security_ids": ["6cf44121-67b7-4868-807b-b2581efe6b21"],
     "quantity": "25000",
-    "consideration_text": "2,500.00 USD, Wire",
-    "comments": [""]
+    "consideration_text": "2,500.00 USD, Wire"
 }
 ```
 
-That's it!
+The exercise's `security_id` identifies Jim's option. Its `resulting_security_ids` lists the
+`security_id` of the new shares.
 
 ## Validation
 
-Our current validation tools will check that your OCF files have the appropriate data shapes /
-schemas. We are working on additional tooling to check internal id references and cap table
-constraints, but this second-order validation is currently not ready for release.
+The [completed package](./issuance_aperture_science_inc.ocf.zip) includes the exercise, so its
+[manifest](./samples/Manifest.ocf.json) sets `as_of` to January 31, 2024.
 
-To check your OCF files implement the proper schema, you can point our TypeScript validation tool at
-your sample directory. Assuming you're running your terminal / shell from the root of this
-repository (and you've first run `nvm use` and `npm install`), to validate the examples for this
-walkthrough, type:
+The
+[OCF CLI](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/packages/cli)
+checks the manifest, verifies each listed file's MD5 checksum and validates each listed core file
+against its schema. Add `--include-extensions` to check extension schemas and resolve
+`ObjectReference` values in extension files. For ID references in core files and other cap table
+rules, see [OCF-Tools](https://github.com/Open-Cap-Table-Coalition/OCF-Tools).
 
-```commandline
-node --loader ts-node/esm --no-warnings ./utils/validate.mjs validate-ocf-directory -v -p ./docs/tutorials/options/samples -t
+From the repository root, build the CLI, update the checksums after any edits, then validate the
+package against the checked-out schemas.
+
+```sh
+cd packages/cli && npm ci && npm run build && cd ../..
+node packages/cli/cli.mjs checksums ./docs/tutorials/options/samples
+node packages/cli/cli.mjs validate ./docs/tutorials/options/samples --schema-dir ./schema
 ```
