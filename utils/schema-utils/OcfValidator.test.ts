@@ -191,53 +191,39 @@ describe("the validator over /samples", () => {
       expect([name, validator.check(file)]).toEqual([name, []]);
   });
 
-  it("initializes a class with both fields and lets later events replace either or both", () => {
-    const file = sample("Transactions");
-    const event = file.items.find(
-      (item) =>
-        item.object_type === "CE_STOCK_CLASS_ATTRIBUTE" && item.is_initial
-    )!;
-    const { id, object_type, date, stock_class_id } = event;
-    const base = { id, object_type, date, stock_class_id };
-    for (const update of [{ name: " " }, { votes_per_share: "0.5" }]) {
-      file.items = [{ ...base, ...update }];
-      expect(check(file)).toEqual([]);
-      file.items[0].is_initial = true;
-      expect(check(file)).toContain("/items/0: must match a schema in anyOf");
-    }
-    file.items = [
-      { ...event, is_initial: false, name: "", votes_per_share: "1.5" },
-    ];
-    expect(check(file)).toEqual([]);
-    file.items = [base];
-    expect(check(file)).toContain("/items/0: must match a schema in anyOf");
-    for (const value of ["abc", "0.12345678901", 2]) {
-      file.items = [{ ...base, votes_per_share: value }];
-      expect(validator.check(file)).toContainEqual(
-        expect.objectContaining({
-          at: "/items/0/votes_per_share",
-          keyword: typeof value === "string" ? "pattern" : "type",
-        })
+  it.each([
+    ["CE_STOCK_CLASS", "stock_class_id", "name", "votes_per_share"],
+    ["CE_STOCK_PLAN", "stock_plan_id", "plan_name", "initial_shares_reserved"],
+  ])(
+    "checks required fields and numeric values on %s",
+    (type, target, name, field) => {
+      const event = sample("Transactions").items.find(
+        (item) => item.object_type === type
+      )!;
+      const checkEvent = (changes: Record<string, unknown>) =>
+        validator.checkObject({ ...event, ...changes });
+      for (const key of ["id", "date", target, name, field])
+        expect(checkEvent({ [key]: undefined })).toContainEqual(
+          expect.objectContaining({ at: "/" + key, keyword: "required" })
+        );
+      expect(checkEvent({ [name]: "", [field]: "0.5" })).toEqual([]);
+      expect(checkEvent({ [field]: "abc" })).toContainEqual(
+        expect.objectContaining({ at: "/" + field, keyword: "pattern" })
       );
     }
-    file.items = [{ ...event, initial_shares_authorized: "1" }];
-    expect(check(file)).toEqual([
-      "/items/0/initial_shares_authorized: must NOT have additional properties",
-    ]);
-  });
+  );
 
-  it("requires the plan name on each plan attribute event", () => {
-    const file = sample("Transactions");
-    const event = file.items.find(
-      (item) => item.object_type === "CE_STOCK_PLAN_ATTRIBUTE"
+  it("requires exactly one stock class reference format on plan changes", () => {
+    const event = sample("Transactions").items.find(
+      (item) => item.object_type === "CE_STOCK_PLAN"
     )!;
-    file.items = [event];
-    event.plan_name = 1;
-    expect(check(file)).toEqual(["/items/0/plan_name: must be string"]);
-    delete event.plan_name;
-    expect(check(file)).toEqual([
-      "/items/0/plan_name: must have required property 'plan_name'",
-    ]);
+    const { stock_class_ids, ...rest } = event;
+    const stock_class_id = stock_class_ids[0];
+    expect(validator.checkObject({ ...rest, stock_class_id })).toEqual([]);
+    for (const invalid of [rest, { ...event, stock_class_id }])
+      expect(validator.checkObject(invalid)).toContainEqual(
+        expect.objectContaining({ keyword: "oneOf" })
+      );
   });
 
   it("reports a file type no schema declares, where no file was checked before", () => {

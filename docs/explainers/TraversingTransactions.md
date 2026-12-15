@@ -61,31 +61,26 @@ Free-text identifiers that come from outside OCF, such as `custom_id`, `issuer_a
 
 ## Stock class and stock plan history
 
-`StockClass` and `StockPlan` show the values at the manifest’s `as_of` date. History is optional. A
-`CE_<object type>_ATTRIBUTE` event carries the properties it sets, using the same names and
-validation rules as the object. The event’s own `id`, `date` and `comments` describe the event.
+Stock class and plan files show the values at the manifest’s `as_of` date. History is optional. For
+prerelease exports, share the schema revision with readers so they can validate the events.
 
-| Event                      | Group by         | Tracked properties        |
-| -------------------------- | ---------------- | ------------------------- |
-| `CE_STOCK_CLASS_ATTRIBUTE` | `stock_class_id` | `name`, `votes_per_share` |
-| `CE_STOCK_PLAN_ATTRIBUTE`  | `stock_plan_id`  | `plan_name`               |
+Start with a dated snapshot and record another whenever an attribute changes. Each event has its own
+`id`, `date` and optional `comments`. Use the original object’s ID as `stock_class_id` on
+`CE_STOCK_CLASS` or `stock_plan_id` on `CE_STOCK_PLAN`.
 
-Start each history with one event setting `is_initial` to `true` and supplying every tracked
-property. Later events omit `is_initial` or set it to `false` and supply only the values that
-changed. Use the existing transactions for authorized shares and plan pools.
+Include all attributes in effect on that date, even unchanged ones. An omitted optional field clears
+any previous value. Keep `initial_shares_authorized` and `initial_shares_reserved` at their original
+values. Use the existing transactions for adjustments to authorized shares, conversion ratios and
+plan pools.
 
-To reconstruct values on a date, select events for the same object through that date, inclusive.
-Apply them in ascending `date` order. For same-day events, preserve the order in which they took
-effect. Read files in the manifest’s `transactions_files` order and events in each file’s `items`
-order. Keep the prior value of each omitted property. Without an initialization by the requested
-date, the history cannot establish the starting values. A complete history through `as_of` must
-agree with the snapshot.
+For a given object, read the latest snapshot on or before the requested date. For same-day changes,
+record events in effective order and take the last one in manifest `transactions_files` order, then
+file `items` order. The history is unknown before the first snapshot. The latest snapshot through
+`as_of` must match the object’s attributes.
 
-In the
+Compare consecutive snapshots to see what changed. In the
 [sample transactions](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/samples/Transactions.ocf.json),
-Preferred starts with two votes per share. The rename to Series Seed Preferred on January 28, 2022
-leaves those votes unchanged. The February 15 event sets `votes_per_share` to `"1"` and leaves the
-name unchanged.
+Class A Common became Common Stock on February 15, 2022 and went from two votes per share to one.
 
 ## Terminal Transactions
 
