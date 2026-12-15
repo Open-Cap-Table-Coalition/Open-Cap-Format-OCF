@@ -2,14 +2,13 @@
 
 `https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/StockPlan.schema.json`
 
-**Description:** _A plan under which stock options are issued. The plan name reflects the manifest's `as_of` date._
+**Description:** _Object describing a plan which stock options are issued from_
 
 **Data Type:** `OCF Object - STOCK_PLAN`
 
 **Composed From:**
 
 - [schema/primitives/objects/Object](../primitives/objects/Object.md)
-- [schema/primitives/objects/StockPlanAttributes](../primitives/objects/StockPlanAttributes.md)
 
 **Properties:**
 

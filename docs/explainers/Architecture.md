@@ -23,10 +23,9 @@ preferred stock:
 
 ![](../images/Transaction%20Stack%20Animation.gif)
 
-Stock classes and stock plans keep their current values in the object files. An export can also
-include an initialization event and subsequent changes in the transaction log. This lets readers
-[reconstruct earlier names and votes per share](TraversingTransactions.md#stock-class-and-stock-plan-history)
-while readers that only need the snapshot can use the object files directly.
+Stock classes and stock plans keep their current values in the object files. Optional
+[attribute events](TraversingTransactions.md#stock-class-and-stock-plan-history) track the history
+of their names and, for stock classes, votes per share.
 
 ## Conversions
 

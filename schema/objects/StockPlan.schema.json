@@ -2,21 +2,21 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/StockPlan.schema.json",
   "title": "Object - Stock Plan",
-  "description": "A plan under which stock options are issued. The plan name reflects the manifest's `as_of` date.",
+  "description": "Object describing a plan which stock options are issued from",
   "type": "object",
   "allOf": [
     {
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/primitives/objects/Object.schema.json"
-    },
-    {
-      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/primitives/objects/StockPlanAttributes.schema.json"
     }
   ],
   "properties": {
     "object_type": {
       "const": "STOCK_PLAN"
     },
-    "plan_name": {},
+    "plan_name": {
+      "description": "Name for the stock plan",
+      "type": "string"
+    },
     "board_approval_date": {
       "description": "Date on which board approved the plan",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Date.schema.json"

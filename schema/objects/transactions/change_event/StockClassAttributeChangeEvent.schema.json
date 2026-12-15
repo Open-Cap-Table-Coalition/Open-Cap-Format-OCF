@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/change_event/StockClassAttributeChangeEvent.schema.json",
   "title": "Object - Stock Class Attribute Change Event",
-  "description": "Records new values for a stock class after `CE_STOCK_CLASS_INITIALIZATION`. Omitted properties retain their previous values.",
+  "description": "Records the initial StockClass attributes or just the values that changed on this date.",
   "type": "object",
   "allOf": [
     {
@@ -23,12 +23,40 @@
     "comments": {},
     "date": {},
     "stock_class_id": {},
-    "changes": {
-      "description": "Include only properties that changed on this date.",
-      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/StockClassValues.schema.json"
+    "is_initial": {
+      "description": "Set to true on the first event to supply all original values.",
+      "type": "boolean",
+      "default": false
+    },
+    "name": {
+      "description": "Name for the stock type (e.g. Series A Preferred or Class A Common)",
+      "type": "string"
+    },
+    "votes_per_share": {
+      "description": "The number of votes each share of this stock class gets",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Numeric.schema.json"
     }
   },
   "additionalProperties": false,
-  "required": ["changes"],
+  "anyOf": [
+    {
+      "required": ["name", "votes_per_share"]
+    },
+    {
+      "properties": {
+        "is_initial": {
+          "const": false
+        }
+      },
+      "anyOf": [
+        {
+          "required": ["name"]
+        },
+        {
+          "required": ["votes_per_share"]
+        }
+      ]
+    }
+  ],
   "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/objects/transactions/change_event/StockClassAttributeChangeEvent.schema.json"
 }
