@@ -8,18 +8,25 @@ import {
 import { parseArgs } from "node:util";
 import { catalog, loadSchemas } from "./lib/schema.mjs";
 import { records } from "./lib/input.mjs";
+import { oneLine, updateChecksums } from "./lib/manifest.mjs";
+import * as packages from "./lib/package.mjs";
+import { prompted } from "./lib/prompt.mjs";
 
 const help = `ocf describe TYPE
 ocf object TYPE [--in FILE|-]
 ocf export FILE|DIR|- --issuer FILE --as-of YYYY-MM-DD --out DIR
-ocf validate FILE|DIR|- [--format json|jsonl]
+ocf validate FILE|DIR|ZIP|- [--format json|jsonl]
+ocf init DIR|ZIP --as-of YYYY-MM-DD [--issuer FILE]
+ocf list DIR|ZIP [--type TYPE]
+ocf add DIR|ZIP TYPE [--in FILE|-]
+ocf checksums DIR (sets the MD5 checksums its manifest lists)
 Schema source: --schema-dir DIR | --ocf-version VERSION | --schema-ref BRANCH|TAG|SHA
-Extension checks, for validate DIR only: --include-extensions [--accepted-only]
+Extension checks, for validate DIR|ZIP only: --include-extensions [--accepted-only]
 Extension registry: --registry-ref BRANCH|TAG|SHA (default: main) | --registry-dir DIR
 Options: --json (structured errors), --help`;
 
 const directoryOnly =
-  "--include-extensions applies only to validating a directory";
+  "--include-extensions applies only to validating a directory or ZIP";
 let resolvedSha, registrySha;
 async function main() {
   const {
@@ -32,6 +39,7 @@ async function main() {
       "as-of": { type: "string" },
       out: { type: "string" },
       in: { type: "string" },
+      type: { type: "string" },
       format: { type: "string" },
       "ocf-version": { type: "string" },
       "schema-ref": { type: "string" },
@@ -50,8 +58,8 @@ async function main() {
   }
   if (
     !target ||
-    extra.length ||
-    !["describe", "object", "validate", "export"].includes(command)
+    extra.length !== (command === "add" ? 1 : 0) ||
+    !/^(describe|object|export|validate|init|list|add|checksums)$/.test(command)
   )
     throw new Error(help);
   const extensionOptions = {
@@ -67,6 +75,15 @@ async function main() {
   checkExtensionOptions(extensionOptions);
   if (values["include-extensions"] && command !== "validate")
     throw new Error(directoryOnly);
+  // Reads no schemas: a checksum is of a file's bytes.
+  if (command === "checksums") {
+    const changed = await updateChecksums(target).catch((error) => {
+      if (values.json) throw error;
+      throw new Error(oneLine(error.message));
+    });
+    for (const filepath of changed) console.log("Updated " + oneLine(filepath));
+    return;
+  }
   const schemas = catalog(
     await loadSchemas(values, (sha) => {
       resolvedSha = sha;
@@ -76,8 +93,9 @@ async function main() {
     console.log(JSON.stringify(schemas.describe(target), null, 2));
     return;
   }
-  if (command === "object") {
-    const rows = await records(values.in ?? "-", values.format);
+  async function readObject(target, file, format = values.format) {
+    if (file === undefined) return prompted(schemas, target);
+    const rows = await records(file, format);
     if (rows.length !== 1) throw new Error("Expected one object");
     const [{ data, source }] = rows;
     if (!data || typeof data !== "object" || Array.isArray(data))
@@ -86,17 +104,47 @@ async function main() {
       throw new Error(source + " /object_type conflicts with " + target);
     const object = { ...data, object_type: target };
     schemas.validate(object, source);
+    return object;
+  }
+  if (command === "object") {
+    const object = await readObject(target, values.in ?? "-");
     console.log(JSON.stringify(object));
     return;
   }
   if (command === "export") return exportRecords(target, values, schemas);
-  if (target !== "-" && (await stat(target)).isDirectory())
+  const usePackage = (use) =>
+    packages.withPackage(target, command, schemas, use);
+  if (command === "init") {
+    if (!values["as-of"]) throw new Error("init requires --as-of YYYY-MM-DD");
+    const issuer = () => readObject("ISSUER", values.issuer, "json");
+    return usePackage((out) =>
+      exportRecords(undefined, { ...values, out }, schemas, issuer)
+    );
+  }
+  if (command === "list") {
+    if (values.type !== undefined) schemas.describe(values.type);
+    return usePackage((dir) => packages.listRecords(dir, schemas, values.type));
+  }
+  if (command === "add") {
+    const [type] = extra;
+    const read = () => readObject(type, values.in);
+    const { data, warnings } = await usePackage((dir, scratch) =>
+      packages.addRecord(dir, schemas, type, read, scratch)
+    );
+    console.log(JSON.stringify(data));
+    return warnings;
+  }
+  const archive = packages.isZip(target) && values.format === undefined;
+  if (target !== "-" && (archive || (await stat(target)).isDirectory()))
+    return usePackage(validate);
+  function validate(target) {
     return verifyDirectory(target, schemas, {
       ...extensionOptions,
       reportCommit: (sha) => {
         registrySha = sha;
       },
     });
+  }
   if (values["include-extensions"]) throw new Error(directoryOnly);
   for (const { data, source } of await records(target, values.format)) {
     if (data?.file_type) schemas.checkFile(data.file_type, data, source);

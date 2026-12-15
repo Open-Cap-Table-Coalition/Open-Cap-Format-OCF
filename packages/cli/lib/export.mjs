@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   lstat,
   mkdir,
@@ -11,30 +10,22 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-} from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import semver from "semver";
 import { records } from "./input.mjs";
+import {
+  checkRoot,
+  containedFile,
+  listedFile,
+  manifestName,
+  md5,
+  parsed,
+  readManifest,
+} from "./manifest.mjs";
 import { fetchJson, resolveCommit } from "./remote.mjs";
 
-const manifestType = "OCF_MANIFEST_FILE";
-const manifestName = "Manifest.ocf.json";
-const md5 = (bytes) => createHash("md5").update(bytes).digest("hex");
-const serialized = (data) => JSON.stringify(data, null, 2) + "\n";
-function parsed(bytes, name) {
-  try {
-    return JSON.parse(bytes);
-  } catch (error) {
-    throw new Error(name + " is not valid JSON: " + error.message);
-  }
-}
+export const manifestType = "OCF_MANIFEST_FILE";
+export const serialized = (data) => JSON.stringify(data, null, 2) + "\n";
 const registryRepository = "Open-Cap-Table-Coalition/OCF-Extensions-DRAFT";
 const registryAt = (ref) =>
   "https://raw.githubusercontent.com/" + registryRepository + "/" + ref + "/";
@@ -65,7 +56,7 @@ function references(node, found = []) {
   return found;
 }
 
-function categories(schemas) {
+export function categories(schemas) {
   const manifest = schemas.files.get(manifestType);
   const result = new Map();
   for (const field of Object.keys(manifest.properties).filter(
@@ -84,24 +75,10 @@ function categories(schemas) {
   return result;
 }
 
-async function containedFile(root, filepath, scope = "export") {
-  if (isAbsolute(filepath))
-    throw new Error("Expected relative manifest path: " + filepath);
-  const path = await realpath(join(root, filepath));
-  const rel = relative(root, path);
-  if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel))
-    throw new Error("Path outside " + scope + ": " + filepath);
-  if (!(await stat(path)).isFile())
-    throw new Error("Expected file: " + filepath);
-  return path;
-}
-
-async function checkedFile(root, { filepath, md5: expected }) {
-  const file = await containedFile(root, filepath);
-  const bytes = await readFile(file);
-  if (md5(bytes) !== expected.toLowerCase())
-    throw new Error(filepath + " MD5 checksum mismatch");
-  return { file, data: parsed(bytes, filepath) };
+async function checkedFile(pkg, entry) {
+  const { file, bytes, matches } = await listedFile(pkg, entry);
+  if (!matches) throw new Error(entry.filepath + " MD5 checksum mismatch");
+  return { file, data: parsed(bytes, entry.filepath) };
 }
 
 // Check every payload under the reserved directory, including nested files.
@@ -178,14 +155,8 @@ async function extensionFiles(root, manifest, schemas) {
 
 // An extension is valid when the registry lists its exact id and version and
 // has not rejected it. Returns warnings for entries that are not yet accepted.
-async function verifyExtensions(
-  root,
-  manifest,
-  schemas,
-  groups,
-  objects,
-  options
-) {
+async function verifyExtensions(pkg, schemas, groups, objects, options) {
+  const { manifest } = pkg;
   const { get = fetchJson, registryDir, registryRef = "main" } = options;
   const registryRoot =
     registryDir === undefined ? undefined : await realpath(registryDir);
@@ -385,7 +356,7 @@ async function verifyExtensions(
       records
     );
     for (const entry of files) {
-      const { file, data } = await checkedFile(root, entry);
+      const { file, data } = await checkedFile(pkg, entry);
       validate(data, file, (type, id) => {
         const key = referenceKey(type, id);
         if (objects.has(key))
@@ -430,9 +401,11 @@ export function checkExtensionOptions({
 
 export async function verifyDirectory(dir, schemas, options = {}) {
   checkExtensionOptions(options);
-  const root = await realpath(dir);
-  const path = await containedFile(root, manifestName);
-  const manifest = parsed(await readFile(path, "utf8"), manifestName);
+  return verifyPackage(await readManifest(dir), schemas, options);
+}
+
+export async function verifyPackage(pkg, schemas, options = {}) {
+  const { root, path, manifest } = pkg;
   schemas.checkFile(manifestType, manifest, path);
   const groups = options.includeExtensions
     ? await extensionFiles(root, manifest, schemas)
@@ -442,8 +415,9 @@ export async function verifyDirectory(dir, schemas, options = {}) {
     : undefined;
   for (const [type, { field }] of categories(schemas)) {
     for (const entry of manifest[field] ?? []) {
-      const { file, data } = await checkedFile(root, entry);
+      const { file, data } = await checkedFile(pkg, entry);
       schemas.checkFile(type, data, file);
+      options.onFile?.(entry, file, data);
       if (objects)
         for (const { object_type, id } of data.items) {
           // Two records with one type and ID leave a reference ambiguous.
@@ -456,8 +430,7 @@ export async function verifyDirectory(dir, schemas, options = {}) {
         }
     }
   }
-  if (objects)
-    return verifyExtensions(root, manifest, schemas, groups, objects, options);
+  if (objects) return verifyExtensions(pkg, schemas, groups, objects, options);
   // The checks that need no registry still apply: each listed file belongs to
   // a declared extension, nothing unlisted sits in the extension directories,
   // and the listed files pass the containment, checksum, and JSON checks.
@@ -472,7 +445,10 @@ export async function verifyDirectory(dir, schemas, options = {}) {
       filesField,
       new Set(listed[index].map(({ path }) => path))
     );
-  for (const { entry } of listed.flat()) await checkedFile(root, entry);
+  for (const { entry } of listed.flat()) {
+    const { file } = await checkedFile(pkg, entry);
+    options.onFile?.(entry, file);
+  }
   // A declared extension that was not checked is reported, not passed over.
   return extensions.flatMap(([field]) =>
     (manifest[field] ?? []).map(
@@ -486,6 +462,7 @@ export async function verifyDirectory(dir, schemas, options = {}) {
 }
 
 async function inputs(target, issuer) {
+  if (target === undefined) return [];
   if (target === "-" || !(await stat(target)).isDirectory()) return [target];
   const issuerPath = await realpath(issuer);
   const files = [];
@@ -497,13 +474,14 @@ async function inputs(target, issuer) {
   return files.sort();
 }
 
-export async function exportRecords(target, options, schemas) {
+export async function exportRecords(target, options, schemas, readIssuer) {
   const { issuer: issuerFile, out, "as-of": asOf } = options;
-  if (!issuerFile || !out || !asOf)
+  if ((!issuerFile && !readIssuer) || !out || !asOf)
     throw new Error(
       "export requires --issuer FILE --as-of YYYY-MM-DD --out DIR"
     );
   const destination = resolve(out);
+  await checkRoot(destination);
   // Publishing by rename keeps a failed export from leaving half-written files.
   const existing = await lstat(destination).catch((error) => {
     if (error.code !== "ENOENT") throw error;
@@ -514,7 +492,9 @@ export async function exportRecords(target, options, schemas) {
   )
     throw new Error("Output must be a new or empty directory: " + out);
 
-  const issuer = JSON.parse(await readFile(issuerFile, "utf8"));
+  const issuer = readIssuer
+    ? await readIssuer()
+    : JSON.parse(await readFile(issuerFile, "utf8"));
   const manifestSchema = schemas.files.get(manifestType);
   const manifest = {
     file_type: manifestType,
@@ -554,7 +534,8 @@ export async function exportRecords(target, options, schemas) {
     await writeFile(join(staged, manifestName), serialized(manifest));
     await verifyDirectory(staged, schemas);
     await rename(staged, destination);
-  } finally {
+  } catch (error) {
     await rm(staged, { recursive: true, force: true });
+    throw error;
   }
 }
