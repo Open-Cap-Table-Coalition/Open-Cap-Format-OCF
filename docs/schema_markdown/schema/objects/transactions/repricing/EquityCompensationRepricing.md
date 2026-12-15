@@ -41,6 +41,16 @@
     "comments": [
       "The CEO said 'The troops are getting restless after that down-round. Incetivize those employees!'"
     ]
+  },
+  {
+    "object_type": "TX_EQUITY_COMPENSATION_REPRICING",
+    "id": "reprice-option-2",
+    "security_id": "option-2",
+    "date": "2022-03-01",
+    "new_exercise_price": {
+      "amount": "6.00",
+      "currency": "USD"
+    }
   }
 ]
 ```

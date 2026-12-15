@@ -445,6 +445,34 @@
       "termination_exercise_windows": []
     },
     {
+      "object_type": "TX_EQUITY_COMPENSATION_ISO_NSO_SPLIT",
+      "id": "option-2-at-grant",
+      "security_id": "option-2",
+      "date": "2022-02-01",
+      "first_exercisable_year": 2022,
+      "iso_quantity": "4000",
+      "nso_quantity": "2000"
+    },
+    {
+      "object_type": "TX_EQUITY_COMPENSATION_REPRICING",
+      "id": "reprice-option-2",
+      "security_id": "option-2",
+      "date": "2022-03-01",
+      "new_exercise_price": {
+        "amount": "6.00",
+        "currency": "USD"
+      }
+    },
+    {
+      "object_type": "TX_EQUITY_COMPENSATION_ISO_NSO_SPLIT",
+      "id": "option-2-after-repricing",
+      "security_id": "option-2",
+      "date": "2022-03-01",
+      "first_exercisable_year": 2022,
+      "iso_quantity": "5000",
+      "nso_quantity": "1000"
+    },
+    {
       "object_type": "TX_EQUITY_COMPENSATION_ISSUANCE",
       "id": "test-plan-security-issuance-minimal",
       "security_id": "test-plan-security-id",

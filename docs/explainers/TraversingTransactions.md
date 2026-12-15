@@ -153,6 +153,26 @@ to model this in OCF, there are three transaction events:
 After recording the transfer event, the original `security_id` "BOB-001" from the original issuance
 is no longer active—it has been terminated by the transfer transaction.
 
+## ISO and NSO portions of an option
+
+The issuance's `compensation_type` describes the grant. Neither it nor the legacy
+`option_grant_type` gives the calculated share counts. Record those in an
+[ISO/NSO split](../schema_markdown/schema/objects/transactions/split/EquityCompensationIsoNsoSplit.md)
+for each year in which shares first become exercisable. Early exercise can make that year differ
+from the vesting year.
+
+For each `security_id` and `first_exercisable_year`, use the latest split effective on or before the
+reporting date. If the split changes more than once on a date, report the final figures for that
+day. The two quantities cover all the shares in that year. Use zero for an empty portion. An absent
+split means the calculation was not supplied.
+
+-   After a repricing, record any revised split against the same security. In the sample, `option-2`
+    changes from 4,000 ISO and 2,000 NSO shares to 5,000 and 1,000. The grant still covers 6,000
+    shares.
+-   If acceleration moves shares between years, update each affected year, including a pair of zeros
+    if no shares remain in a year.
+-   For a reissuance, report the split on each replacement grant under its new `security_id`.
+
 ## Settlement of Releases and Exercises
 
 On an equity compensation release or exercise, `quantity` is the number of units that leave the

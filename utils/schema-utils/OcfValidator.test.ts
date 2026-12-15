@@ -286,6 +286,38 @@ describe("the validator over /samples", () => {
     ]);
   });
 
+  it("records both portions of an option for its first exercisable year", () => {
+    const file = sample("Transactions");
+    const split = file.items.find(
+      (item) => item.object_type === "TX_EQUITY_COMPENSATION_ISO_NSO_SPLIT"
+    )!;
+    file.items = [split];
+    for (const key of ["iso_quantity", "nso_quantity"]) {
+      const quantity = split[key];
+      split[key] = "0";
+      expect(check(file)).toEqual([]);
+      split[key] = "many";
+      expect(check(file)).toEqual([
+        expect.stringContaining(`/items/0/${key}: must match pattern`),
+      ]);
+      split[key] = 100;
+      expect(check(file)).toEqual([`/items/0/${key}: must be string`]);
+      delete split[key];
+      expect(check(file)).toEqual([
+        `/items/0/${key}: must have required property '${key}'`,
+      ]);
+      split[key] = quantity;
+    }
+    split.first_exercisable_year = 2022.5;
+    expect(check(file)).toEqual([
+      "/items/0/first_exercisable_year: must be integer",
+    ]);
+    delete split.first_exercisable_year;
+    expect(check(file)).toEqual([
+      "/items/0/first_exercisable_year: must have required property 'first_exercisable_year'",
+    ]);
+  });
+
   it("reports an object type no schema declares", () => {
     expect(
       check(
