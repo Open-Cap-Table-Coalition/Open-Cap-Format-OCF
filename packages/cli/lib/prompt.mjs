@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
+import { ocfAjv } from "../build/OcfValidator.js";
+import { stabilityOf } from "../build/SchemaComposer.js";
 
 function hint(schema) {
   const text = schema.description?.replace(/\s+/g, " ").trim();
@@ -119,6 +121,93 @@ async function fill(schema, ask, at = "", given = {}) {
     if (optional.includes(name)) await take(name);
     else ask.say("Not one of the fields listed: " + name);
   }
+}
+
+// The 1.2.0 schemas wrote the stock plan's deprecated flag as a string.
+function deprecated(schema) {
+  return (
+    schema?.deprecated === true ||
+    schema?.deprecated === "true" ||
+    stabilityOf(schema) === "deprecated"
+  );
+}
+
+// OCF rules require fields and narrow them with const. Collect a branch's
+// fields before choosing it, including nested rules and dependencies.
+function templateFields(schema, rule = schema) {
+  const fields = new Map();
+  function requireField(key, value = schema.properties[key]) {
+    if (!fields.has(key) || "const" in value) fields.set(key, value);
+  }
+  for (const key of rule.required ?? []) requireField(key);
+  for (const [key, value] of Object.entries(rule.properties ?? {}))
+    if ("const" in value) requireField(key, value);
+
+  // Both rules can apply to the same object (e.g. issuance in OCF 1.1.0).
+  for (const choices of [rule.oneOf, rule.anyOf]) {
+    if (!choices) continue;
+    let selected;
+    for (const branch of choices) {
+      const candidate = templateFields(schema, branch);
+      selected ??= candidate;
+      if (
+        ![...candidate.keys()].some((key) => deprecated(schema.properties[key]))
+      ) {
+        selected = candidate;
+        break;
+      }
+    }
+    for (const [key, value] of selected) requireField(key, value);
+  }
+
+  // Map iteration visits newly added dependencies once, even in cycles.
+  for (const key of fields.keys()) {
+    const dependencies = schema.dependencies?.[key];
+    if (Array.isArray(dependencies))
+      for (const dependency of dependencies) requireField(dependency);
+  }
+  return fields;
+}
+
+export function skeleton(schema) {
+  let strings;
+  function build(schema, name) {
+    if ("const" in schema) return schema.const;
+    if (schema.type === "null") return null;
+    if (schema.type === "object") {
+      const fields = templateFields(schema);
+      return Object.fromEntries(
+        Object.keys(schema.properties ?? {})
+          .filter((key) => fields.has(key))
+          .map((key) => [key, build(fields.get(key), key)])
+      );
+    }
+    const choices = schema.oneOf ?? schema.anyOf;
+    if (choices)
+      return build(
+        choices.find((choice) => !deprecated(choice)) ?? choices[0],
+        name
+      );
+    if (schema.enum) return "<" + schema.enum.join("|") + ">";
+    if (schema.type === "array")
+      return Array.from({ length: schema.minItems ?? 0 }, () =>
+        build(schema.items ?? {})
+      );
+    if (name === "id" && schema.type === "string") return randomUUID();
+    const kind = [schema.format ?? schema.type, schema.pattern]
+      .filter(Boolean)
+      .join(" matching ");
+    const hint = "<" + kind + ">";
+    // An ordinary string can pass validation unchanged. Use a different
+    // JSON type unless the schema already rejects the hint.
+    if (schema.type === "string") {
+      if (!schema.format && !schema.pattern) return { $fill: kind };
+      strings ??= ocfAjv([]);
+      if (strings.validate(schema, hint)) return { $fill: kind };
+    }
+    return hint;
+  }
+  return build(schema);
 }
 
 // Use one iterator for both piped and terminal input. Keep stdout for JSON.

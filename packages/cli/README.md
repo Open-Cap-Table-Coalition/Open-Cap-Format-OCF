@@ -43,10 +43,31 @@ only.
 ocf init ./cap-table --issuer issuer.json --as-of 2024-12-31
 ocf add ./cap-table STAKEHOLDER --in person.json
 ocf list ./cap-table --type STAKEHOLDER
+ocf template TX_STOCK_ISSUANCE > issuance.json
 ```
 
 `init` accepts a new or empty directory or a new ZIP. `add` takes one record from `--in FILE` or
 `--in -` (stdin). Omit `--issuer` or `--in` for prompts. Leave a prompted `id` blank for a UUID.
+
+`template` prints a JSON skeleton with a new UUID for `id`, required fields, constants, and the
+minimum number of items in each list. It follows nested rules and includes fields required by other
+fields. For each `oneOf` and `anyOf` rule, it prefers the first branch that avoids deprecated
+fields. For a choice of schemas, it prefers the first schema that isn't deprecated. If every choice
+is deprecated, it keeps the first. For example, a stock plan uses `stock_class_ids` when available
+and `stock_class_id` in older releases.
+
+Replace each placeholder with the value you want to save.
+
+-   Replace an entire `$fill` object with a quoted string. For example, change
+    `"custom_id": {"$fill": "string"}` to `"custom_id": "CS-1"`. The object makes an unfinished
+    field fail validation even when any string would be valid.
+-   For a hint like `"<date>"` or `"<INDIVIDUAL|INSTITUTION>"`, supply a date or one of the listed
+    values as a JSON string. Keep decimal strings such as `quantity` quoted.
+-   Replace `"<integer>"` and `"<boolean>"` with unquoted JSON values. A literal `null` is already a
+    value the schema allows.
+
+For the example above, add the completed record with
+`ocf add ./cap-table TX_STOCK_ISSUANCE --in issuance.json`.
 
 In a directory, each `add` writes one record to a uniquely named file and appends its path and MD5
 to the category's file list. It leaves previous files untouched. An atomic rename of

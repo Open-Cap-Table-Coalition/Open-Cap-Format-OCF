@@ -10,7 +10,7 @@ import { catalog, loadSchemas } from "./lib/schema.mjs";
 import { records } from "./lib/input.mjs";
 import { oneLine, updateChecksums } from "./lib/manifest.mjs";
 import * as packages from "./lib/package.mjs";
-import { prompted } from "./lib/prompt.mjs";
+import { prompted, skeleton } from "./lib/prompt.mjs";
 
 const help = `ocf describe TYPE
 ocf object TYPE [--in FILE|-]
@@ -19,6 +19,7 @@ ocf validate FILE|DIR|ZIP|- [--format json|jsonl]
 ocf init DIR|ZIP --as-of YYYY-MM-DD [--issuer FILE]
 ocf list DIR|ZIP [--type TYPE]
 ocf add DIR|ZIP TYPE [--in FILE|-]
+ocf template TYPE
 ocf checksums DIR (sets the MD5 checksums its manifest lists)
 Schema source: --schema-dir DIR | --ocf-version VERSION | --schema-ref BRANCH|TAG|SHA
 Extension checks, for validate DIR|ZIP only: --include-extensions [--accepted-only]
@@ -59,7 +60,9 @@ async function main() {
   if (
     !target ||
     extra.length !== (command === "add" ? 1 : 0) ||
-    !/^(describe|object|export|validate|init|list|add|checksums)$/.test(command)
+    !/^(describe|object|export|validate|init|list|add|template|checksums)$/.test(
+      command
+    )
   )
     throw new Error(help);
   const extensionOptions = {
@@ -89,6 +92,15 @@ async function main() {
       resolvedSha = sha;
     })
   );
+  if (command === "template") {
+    // object_type is the type asked for, also for a type with two names.
+    const record = {
+      ...skeleton(schemas.describe(target)),
+      object_type: target,
+    };
+    console.log(JSON.stringify(record, null, 2));
+    return;
+  }
   if (command === "describe") {
     console.log(JSON.stringify(schemas.describe(target), null, 2));
     return;
