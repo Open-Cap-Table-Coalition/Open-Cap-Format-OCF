@@ -59,6 +59,41 @@ check for blank identifiers.
 Free-text identifiers that come from outside OCF, such as `custom_id`, `issuer_assigned_id` and
 `tax_id`, are not covered.
 
+## Stock class and stock plan history
+
+`StockClass` and `StockPlan` show the values in effect on the manifest's `as_of` date. History is
+optional for each object. To include it, write one initialization event with the original values and
+one event for each subsequent change. Keep the object's ID across events. Each event has its own
+`id`.
+
+| Group by         | Initialization event            | Change event               | Tracked properties        |
+| ---------------- | ------------------------------- | -------------------------- | ------------------------- |
+| `stock_class_id` | `CE_STOCK_CLASS_INITIALIZATION` | `CE_STOCK_CLASS_ATTRIBUTE` | `name`, `votes_per_share` |
+| `stock_plan_id`  | `CE_STOCK_PLAN_INITIALIZATION`  | `CE_STOCK_PLAN_ATTRIBUTE`  | `plan_name`               |
+
+To reconstruct earlier values, replay the events through the date of interest.
+
+1. Select the events for that class or plan. Start with the tracked properties on its initialization
+   event.
+2. Apply changes in ascending `date` order through the requested date, inclusive. For events on the
+   same date, preserve their order in the manifest's `transactions_files` list and then in each
+   file's `items` array. Exporters must write same-day events in the order they took effect.
+3. For each property in `changes`, replace its value. A missing property keeps its prior value. A
+   single event can change both the name and votes per share.
+
+For example, the
+[sample transactions](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/samples/Transactions.ocf.json)
+initialize Preferred with two votes per share on January 28, 2021. On January 28, 2022,
+`"changes": { "name": "Series Seed Preferred" }` leaves the voting rights intact. On February 15,
+2022, `"changes": { "votes_per_share": "1" }` reduces the vote count and preserves the new name.
+
+With a complete history, replay through `as_of` must match the tracked properties on the snapshot.
+If the starting values or intervening changes are missing, earlier values can be unknown. The
+schemas validate individual records. Checking the order, completeness and agreement with the
+snapshot requires comparing records.
+
+Continue to use the existing transactions for changes to authorized shares and plan pools.
+
 ## Terminal Transactions
 
 A **terminal** transaction is an OCF event which acts on a `security_id` created in one of our

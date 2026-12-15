@@ -23,6 +23,11 @@ preferred stock:
 
 ![](../images/Transaction%20Stack%20Animation.gif)
 
+Stock classes and stock plans keep their current values in the object files. An export can also
+include an initialization event and subsequent changes in the transaction log. This lets readers
+[reconstruct earlier names and votes per share](TraversingTransactions.md#stock-class-and-stock-plan-history)
+while readers that only need the snapshot can use the object files directly.
+
 ## Conversions
 
 The conversion of one OCF security into another is modeled using **three key concepts** which

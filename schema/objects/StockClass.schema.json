@@ -2,21 +2,21 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/StockClass.schema.json",
   "title": "Object - Stock Class",
-  "description": "Object describing a class of stock issued by the issuer",
+  "description": "A class of stock. The name and votes per share reflect the manifest's `as_of` date.",
   "type": "object",
   "allOf": [
     {
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/primitives/objects/Object.schema.json"
+    },
+    {
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/primitives/objects/StockClassAttributes.schema.json"
     }
   ],
   "properties": {
     "object_type": {
       "const": "STOCK_CLASS"
     },
-    "name": {
-      "description": "Name for the stock type (e.g. Series A Preferred or Class A Common)",
-      "type": "string"
-    },
+    "name": {},
     "class_type": {
       "description": "The type of this stock class (e.g. Preferred or Common)",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StockClassType.schema.json"
@@ -44,10 +44,7 @@
       "description": "Date on which the stockholders approved the stock class",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Date.schema.json"
     },
-    "votes_per_share": {
-      "description": "The number of votes each share of this stock class gets",
-      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Numeric.schema.json"
-    },
+    "votes_per_share": {},
     "par_value": {
       "description": "Per-share par value of this stock class",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Monetary.schema.json"
