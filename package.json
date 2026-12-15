@@ -14,7 +14,6 @@
     "schema:validate-all-objects-have-samples": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/validate.mjs validate-all-objects-have-samples -t",
     "samples:update-checksums": "node ./utils/update-sample-checksums.mjs",
     "schema:compose": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/schema-utils/ComposeSchemas.ts",
-    "schema:gen-change-events": "node --loader ts-node/esm --no-warnings ./utils/generate-change-events.mjs",
     "schema:gen-types": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/schema-utils/GenerateTypes.ts",
     "build:ocf-types": "npm run schema:gen-types -- --out packages/ocf-types/index.d.ts",
     "schema:gen-python-types": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/schema-utils/GeneratePythonTypes.ts",

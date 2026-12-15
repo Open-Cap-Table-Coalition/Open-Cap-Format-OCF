@@ -23,10 +23,6 @@ preferred stock:
 
 ![](../images/Transaction%20Stack%20Animation.gif)
 
-Stock classes and stock plans keep their current values in the object files. Optional
-[attribute events](TraversingTransactions.md#stock-class-and-stock-plan-history) track the history
-of their names and, for stock classes, votes per share.
-
 ## Conversions
 
 The conversion of one OCF security into another is modeled using **three key concepts** which

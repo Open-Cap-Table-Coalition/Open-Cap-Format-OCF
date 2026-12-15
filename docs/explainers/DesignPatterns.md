@@ -94,22 +94,14 @@ the record is checked against. Every name is listed in
 This creates a **composition chain**: `StockIssuance` ← `Issuance` ← `SecurityTransaction` ←
 `Transaction` ← `Object`
 
-### Generating attribute events
+### Change events
 
-Wrap an object with `modification` in
-[generate-change-events.mjs](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/utils/generate-change-events.mjs)
-and choose the fields its history can track.
-
-```js
-modification(schemas, "StockClass", ["name", "votes_per_share"]);
-```
-
-Run `npm run schema:gen-change-events` and commit the generated schema. For a new event, register it
-in `ObjectType` and `TransactionsFile` and add a sample as for any transaction.
-
-The wrapper takes the selected fields from the composed object, including inherited constraints and
-references. The event has its own required fields so it can update one value at a time. Rules
-involving other fields on the complete object still apply to the snapshot.
+`CE_STOCK_CLASS` and `CE_STOCK_PLAN` record
+[full snapshots](TraversingTransactions.md#stock-class-and-stock-plan-history). Each event and its
+object inherit the same attributes and required fields from `StockClassAttributes` or
+`StockPlanAttributes`. Both plan schemas enforce the [rule](#rule) that exactly one of
+`stock_class_id` and `stock_class_ids` is present. `CE_STAKEHOLDER_STATUS` and
+`CE_STAKEHOLDER_RELATIONSHIP` record individual transitions.
 
 ## Approved Patterns
 
