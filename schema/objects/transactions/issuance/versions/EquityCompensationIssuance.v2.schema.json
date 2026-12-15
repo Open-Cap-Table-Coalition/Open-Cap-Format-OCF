@@ -35,7 +35,7 @@
     },
     "stakeholder_id": {
       "type": "string",
-      "description": "Identifier of the stakeholder holding legal title to the security."
+      "description": "The `id` of the Stakeholder who holds legal title to this security."
     },
     "board_approval_date": {
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Date.schema.json",

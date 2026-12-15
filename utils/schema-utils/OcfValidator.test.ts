@@ -228,6 +228,33 @@ describe("the validator over /samples", () => {
     ).toEqual(['/items/1/object_type: "NOT_A_TYPE" is not an OCF object type']);
   });
 
+  it("allows stakeholders with the same name and requires the holder ID on each issuance", () => {
+    const holders = sample("Stakeholders");
+    holders.items = ["sh-1", "sh-2"].map((id) => ({
+      object_type: "STAKEHOLDER",
+      id,
+      name: { legal_name: "John Smith" },
+      stakeholder_type: "INDIVIDUAL",
+    }));
+    expect(check(holders)).toEqual([]);
+
+    const file = sample("Transactions");
+    const stock = file.items.find(
+      (item) => item.object_type === "TX_STOCK_ISSUANCE"
+    )!;
+    file.items = holders.items.map(({ id }) => ({
+      ...stock,
+      id: `issue-${id}`,
+      security_id: `stock-${id}`,
+      stakeholder_id: id,
+    }));
+    expect(check(file)).toEqual([]);
+    delete file.items[1].stakeholder_id;
+    expect(check(file)).toEqual([
+      "/items/1/stakeholder_id: must have required property 'stakeholder_id'",
+    ]);
+  });
+
   it("reports what is wrong with a record against the schema of its own type", () => {
     expect(
       check(
