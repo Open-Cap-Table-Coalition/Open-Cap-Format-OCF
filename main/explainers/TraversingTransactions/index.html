@@ -651,6 +651,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#identifying-the-holder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identifying the holder
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#what-an-identifier-must-contain" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7991,6 +8002,32 @@ purpose:</p>
    use this field to track the specific share numbers that are part of a given issuance.</p>
 </li>
 </ol>
+<h3 id="identifying-the-holder">Identifying the holder<a class="headerlink" href="#identifying-the-holder" title="Permanent link">#</a></h3>
+<p>Match an issuance's <code>stakeholder_id</code> to the Stakeholder's <code>id</code>. When exporting to OCX, include that
+ID in the stakeholder table and in each ledger that refers to the holder. For example, these two
+issuances belong to different people even though the names match.</p>
+<table>
+<thead>
+<tr>
+<th>Stakeholder name</th>
+<th>Stakeholder ID</th>
+<th>Security ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>John Smith</td>
+<td>sh-1</td>
+<td>CS-1</td>
+</tr>
+<tr>
+<td>John Smith</td>
+<td>sh-2</td>
+<td>CS-2</td>
+</tr>
+</tbody>
+</table>
+<p>For a later transaction, follow its <code>security_id</code> back to the issuance to find the holder.</p>
 <h3 id="what-an-identifier-must-contain">What an identifier must contain<a class="headerlink" href="#what-an-identifier-must-contain" title="Permanent link">#</a></h3>
 <p>An identifier is any <code>id</code>, and any field that names an object or a security, such as
 <code>stakeholder_id</code>, <code>security_id</code>, <code>balance_security_id</code> or an item of <code>resulting_security_ids</code>.</p>

@@ -7838,7 +7838,7 @@
 
 <h3 id="object-stakeholder">Object - Stakeholder<a class="headerlink" href="#object-stakeholder" title="Permanent link">#</a></h3>
 <p><code>https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/Stakeholder.schema.json</code></p>
-<p><strong>Description:</strong> <em>Object describing a stakeholder</em></p>
+<p><strong>Description:</strong> <em>Use this stakeholder’s <code>id</code> wherever a record refers to the stakeholder by <code>stakeholder_id</code>. Two stakeholders can have the same name.</em></p>
 <p><strong>Data Type:</strong> <code>OCF Object - STAKEHOLDER</code></p>
 <p><strong>Composed From:</strong></p>
 <ul>
@@ -7888,7 +7888,7 @@
 <tr>
 <td>issuer_assigned_id</td>
 <td><code>STRING</code></td>
-<td>This might be any sort of id assigned to the stakeholder by the issuer, such as an internal company ID for an employee stakeholder</td>
+<td>An identifier assigned by the issuer, such as an employee number. References within OCF use the stakeholder’s <code>id</code>.</td>
 <td>-</td>
 </tr>
 <tr>
