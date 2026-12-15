@@ -89,9 +89,8 @@ async function unpack(bytes, dir) {
       return false;
     },
   });
-  // An empty directory reserves its name just like a nonempty one.
-  for (const name of directories)
-    await fs.mkdir(join(dir, name), { recursive: true });
+  // Only file contents need space on disk. Directory entries can have
+  // names that are valid in a ZIP but too long for the temporary filesystem.
   for (const [name, data] of Object.entries(files)) {
     const path = join(dir, name);
     await fs.mkdir(dirname(path), { recursive: true });
@@ -100,7 +99,7 @@ async function unpack(bytes, dir) {
   return directories;
 }
 
-async function pack(dir, directories = []) {
+async function pack(dir, directories) {
   const files = Object.create(null);
   // Keep explicit directory entries without adding implicit parent folders.
   for (const name of directories.sort()) files[name] = new Uint8Array();
@@ -130,9 +129,9 @@ export async function withPackage(target, command, schemas, use) {
   let warnings;
   try {
     const bytes = create ? undefined : await readZip(target);
-    const directories = bytes && (await unpack(bytes, dir));
+    const directories = bytes ? await unpack(bytes, dir) : [];
     const root = create ? join(dir, "package") : dir;
-    const result = (await use(root, true)) ?? [];
+    const result = (await use(root, { directories })) ?? [];
     warnings = result.warnings ?? result;
     if (create || command === "add") {
       if (create) await fs.mkdir(dirname(target), { recursive: true });
@@ -197,6 +196,9 @@ export async function addRecord(dir, schemas, type, read, scratch) {
     const { filename, field } = category;
     const stem = basename(filename, ".ocf.json");
     const name = scratch ? filename : `${stem}-${randomUUID()}.ocf.json`;
+    // A nested directory reserves its parents too, even without any files.
+    if (scratch?.directories?.some((path) => path.startsWith(name + "/")))
+      throw new Error("Cannot replace ZIP directory " + JSON.stringify(name));
     entry = { filepath: "./" + name };
     file = join(root, name);
     absent(file, entry.filepath + " is not listed in the manifest");

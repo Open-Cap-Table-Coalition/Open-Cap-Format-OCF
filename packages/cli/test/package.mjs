@@ -287,7 +287,7 @@ test("ZIP add preserves directory entries and refuses to replace one with a file
   entries["empty/"] = new Uint8Array();
   const bytes = Buffer.from(zipSync(entries));
   await fs.writeFile(zip, bytes);
-  refused(add(zip, person, stakeholder), /Stakeholders.ocf.json is not listed/);
+  refused(add(zip, person, stakeholder), /Cannot replace ZIP directory/);
   assert.deepEqual(await fs.readFile(zip), bytes);
   success(add(zip, tx, acceptance));
   const updated = unzipSync(await fs.readFile(zip));
@@ -300,6 +300,27 @@ test("ZIP add preserves directory entries and refuses to replace one with a file
   await fs.writeFile(zip, invalid);
   refused(add(zip, tx, acceptance), /ZIP directory contains data/);
   assert.deepEqual(await fs.readFile(zip), invalid);
+});
+
+test("ZIP directory entries reserve names without needing scratch directories", async (t) => {
+  const zip = await init(t, "cap.zip");
+  const entries = unzipSync(await fs.readFile(zip));
+  const nested = people + "/nested/";
+  const long = "a".repeat(300) + "/";
+  entries[nested] = new Uint8Array();
+  entries[long] = new Uint8Array();
+  await fs.writeFile(zip, zipSync(entries));
+
+  await withPackage(zip, "list", schemas, async (root) => {
+    assert.deepEqual(await fs.readdir(root), [manifestName]);
+  });
+  success(run(["validate", zip]));
+  success(run(["list", zip]));
+  refused(add(zip, person, stakeholder), /Cannot replace ZIP directory/);
+  success(add(zip, tx, acceptance));
+  const updated = unzipSync(await fs.readFile(zip));
+  for (const name of [nested, long])
+    assert.deepEqual(updated[name], entries[name]);
 });
 
 test("ZIP edits preserve other files and never publish a refused change", async (t) => {
