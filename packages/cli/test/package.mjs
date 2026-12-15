@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { unzipSync, zipSync } from "fflate";
 import { manifestName, md5 } from "../lib/manifest.mjs";
@@ -105,6 +105,21 @@ test("directory add preserves aliases and ZIP add updates all matching checksums
   assert.equal(JSON.parse(Buffer.from(updated[filepath])).items[1].id, "p2");
 });
 
+test("add keeps a private manifest and leaves only the listed files", async (t) => {
+  const dir = await exported(t);
+  const path = join(dir, manifestName);
+  await fs.chmod(path, 0o600);
+  await fs.chmod(join(dir, people), 0o600);
+  success(add(dir, person, { ...stakeholder, id: "p2" }));
+  const files = [manifestName];
+  for (const { filepath } of (await json(dir)).stakeholders_files)
+    files.push(basename(filepath));
+  assert.deepEqual((await fs.readdir(dir)).sort(), files.sort());
+  if (process.platform !== "win32")
+    for (const file of files)
+      assert.equal((await fs.stat(join(dir, file))).mode & 0o777, 0o600);
+});
+
 test("nested packages cannot share a writable items file", async (t) => {
   const inner = await exported(t);
   const outer = dirname(inner);
@@ -205,6 +220,107 @@ test("a renamed issuance prompts for the selected version's required price", asy
   const input = "e\n2024-01-01\np1\nrelationship_started\nEMPLOYEE\n\n";
   const record = JSON.parse(success(run(event, input)));
   assert.equal(record.relationship_started, "EMPLOYEE");
+});
+
+test("ZIP init publishes only a complete archive at an unused path", async (t) => {
+  const source = await init(t, "source", ...current);
+  const dir = dirname(source);
+  const zip = join(dir, "cap.zip");
+  const create = (duringInit) =>
+    withPackage(zip, "init", schemas, async (root) => {
+      await fs.cp(source, root, { recursive: true });
+      await duringInit?.();
+    });
+
+  const write = fs.writeFile;
+  t.mock.method(
+    fs,
+    "writeFile",
+    async (path, bytes, options) => {
+      await write(path, bytes.subarray(0, 1), options);
+      await assert.rejects(fs.stat(zip), { code: "ENOENT" });
+      throw new Error("partial write");
+    },
+    { times: 1 }
+  );
+  await assert.rejects(create(), /partial write/);
+  assert.deepEqual(await fs.readdir(dir), ["source"]);
+
+  const competing = create(() => fs.writeFile(zip, "other writer"));
+  await assert.rejects(competing, { code: "EEXIST" });
+  assert.equal(await fs.readFile(zip, "utf8"), "other writer");
+  assert.deepEqual((await fs.readdir(dir)).sort(), ["cap.zip", "source"]);
+});
+
+test("a failed open during ZIP init cannot remove another writer's file", async (t) => {
+  const source = await init(t, "source", ...current);
+  const dir = dirname(source);
+  const zip = join(dir, "cap.zip");
+  const write = fs.writeFile;
+  t.mock.method(fs, "writeFile", async () => {
+    // The destination appeared after the initial check. Failure to open a
+    // file need not report EEXIST, even if the file is already there.
+    await write(zip, "other writer", { flag: "wx" });
+    throw Object.assign(new Error("too many open files"), { code: "EMFILE" });
+  });
+  const create = withPackage(zip, "init", schemas, (root) =>
+    fs.cp(source, root, { recursive: true })
+  );
+  await assert.rejects(create, { code: "EMFILE" });
+  assert.equal(await fs.readFile(zip, "utf8"), "other writer");
+  assert.deepEqual((await fs.readdir(dir)).sort(), ["cap.zip", "source"]);
+});
+
+test("a long ZIP filename leaves room for staging an add", async (t) => {
+  const name = "a".repeat(226) + ".ocf.zip";
+  const zip = await init(t, name);
+  success(add(zip, person, stakeholder));
+  success(run(["validate", zip]));
+  assert.deepEqual(await fs.readdir(dirname(zip)), [name]);
+});
+
+test("ZIP add preserves directory entries and refuses to replace one with a file", async (t) => {
+  const zip = await init(t, "cap.zip");
+  const entries = unzipSync(await fs.readFile(zip));
+  const folder = people + "/";
+  entries[folder] = new Uint8Array();
+  entries["empty/"] = new Uint8Array();
+  const bytes = Buffer.from(zipSync(entries));
+  await fs.writeFile(zip, bytes);
+  refused(add(zip, person, stakeholder), /Cannot replace ZIP directory/);
+  assert.deepEqual(await fs.readFile(zip), bytes);
+  success(add(zip, tx, acceptance));
+  const updated = unzipSync(await fs.readFile(zip));
+  for (const name of [folder, "empty/"])
+    assert.deepEqual(updated[name], entries[name]);
+  success(run(["validate", zip]));
+
+  entries[folder] = Buffer.from("unexpected data");
+  const invalid = Buffer.from(zipSync(entries));
+  await fs.writeFile(zip, invalid);
+  refused(add(zip, tx, acceptance), /ZIP directory contains data/);
+  assert.deepEqual(await fs.readFile(zip), invalid);
+});
+
+test("ZIP directory entries reserve names without needing scratch directories", async (t) => {
+  const zip = await init(t, "cap.zip");
+  const entries = unzipSync(await fs.readFile(zip));
+  const nested = people + "/nested/";
+  const long = "a".repeat(300) + "/";
+  entries[nested] = new Uint8Array();
+  entries[long] = new Uint8Array();
+  await fs.writeFile(zip, zipSync(entries));
+
+  await withPackage(zip, "list", schemas, async (root) => {
+    assert.deepEqual(await fs.readdir(root), [manifestName]);
+  });
+  success(run(["validate", zip]));
+  success(run(["list", zip]));
+  refused(add(zip, person, stakeholder), /Cannot replace ZIP directory/);
+  success(add(zip, tx, acceptance));
+  const updated = unzipSync(await fs.readFile(zip));
+  for (const name of [nested, long])
+    assert.deepEqual(updated[name], entries[name]);
 });
 
 test("ZIP edits preserve other files and never publish a refused change", async (t) => {

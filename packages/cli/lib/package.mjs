@@ -68,6 +68,7 @@ async function publish(path, bytes, expected, warnings, addition) {
 
 async function unpack(bytes, dir) {
   const names = new Set();
+  const directories = [];
   let total = 0;
   const files = unzipSync(bytes, {
     filter({ name, originalSize, size, compression }) {
@@ -78,20 +79,30 @@ async function unpack(bytes, dir) {
       if (names.has(path))
         throw new Error("duplicate entry " + JSON.stringify(name));
       names.add(path);
-      total += compression ? originalSize : Math.max(size, originalSize);
+      const length = compression ? originalSize : Math.max(size, originalSize);
+      total += length;
       if (total > limit) throw new Error("unpacks to over 512 MiB");
-      return name === path;
+      if (name === path) return true;
+      if (length)
+        throw new Error("ZIP directory contains data: " + JSON.stringify(name));
+      directories.push(name);
+      return false;
     },
   });
+  // Only file contents need space on disk. Directory entries can have
+  // names that are valid in a ZIP but too long for the temporary filesystem.
   for (const [name, data] of Object.entries(files)) {
     const path = join(dir, name);
     await fs.mkdir(dirname(path), { recursive: true });
     await fs.writeFile(path, data, { flag: "wx" });
   }
+  return directories;
 }
 
-async function pack(dir) {
+async function pack(dir, directories) {
   const files = Object.create(null);
+  // Keep explicit directory entries without adding implicit parent folders.
+  for (const name of directories.sort()) files[name] = new Uint8Array();
   let total = 0;
   for (const name of (await fs.readdir(dir, { recursive: true })).sort()) {
     const path = join(dir, name);
@@ -118,14 +129,15 @@ export async function withPackage(target, command, schemas, use) {
   let warnings;
   try {
     const bytes = create ? undefined : await readZip(target);
-    if (bytes) await unpack(bytes, dir);
+    const directories = bytes ? await unpack(bytes, dir) : [];
     const root = create ? join(dir, "package") : dir;
-    const result = (await use(root, true)) ?? [];
+    const result = (await use(root, { directories })) ?? [];
     warnings = result.warnings ?? result;
     if (create || command === "add") {
       if (create) await fs.mkdir(dirname(target), { recursive: true });
       else await ocf.verifyDirectory(root, schemas);
-      await publish(target, await pack(root), bytes && md5(bytes), warnings);
+      const archive = await pack(root, directories);
+      await publish(target, archive, bytes && md5(bytes), warnings);
     }
     return result;
   } catch (error) {
@@ -184,6 +196,9 @@ export async function addRecord(dir, schemas, type, read, scratch) {
     const { filename, field } = category;
     const stem = basename(filename, ".ocf.json");
     const name = scratch ? filename : `${stem}-${randomUUID()}.ocf.json`;
+    // A nested directory reserves its parents too, even without any files.
+    if (scratch?.directories?.some((path) => path.startsWith(name + "/")))
+      throw new Error("Cannot replace ZIP directory " + JSON.stringify(name));
     entry = { filepath: "./" + name };
     file = join(root, name);
     absent(file, entry.filepath + " is not listed in the manifest");

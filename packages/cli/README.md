@@ -84,8 +84,10 @@ rename and does not guarantee durability after power loss.
 
 The CLI reserves the filename `Manifest.ocf.json` for one package root. Data subfolders are allowed.
 Nested packages are unsupported. ZIP paths must be unique and relative, without backslashes or
-empty, `.` or `..` segments. The archive and unpacked data each have a 512 MiB limit. For JSON or
-JSONL named `*.zip`, use `validate --format json` or `validate --format jsonl`.
+empty, `.` or `..` segments. ZIP entries ending in `/` must contain no data. `add` preserves these
+directories and refuses to replace one with a file. The archive and unpacked data each have a 512
+MiB limit. For JSON or JSONL named `*.zip`, use `validate --format json` or
+`validate --format jsonl`.
 
 ## Update checksums
 
