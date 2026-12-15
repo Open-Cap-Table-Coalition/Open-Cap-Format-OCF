@@ -25,13 +25,11 @@
     "stock_class_id": {},
     "previous_name": {
       "description": "Name immediately before the change.",
-      "type": "string",
-      "pattern": "\\S"
+      "type": "string"
     },
     "new_name": {
       "description": "Name effective on the change date.",
-      "type": "string",
-      "pattern": "\\S"
+      "type": "string"
     },
     "previous_votes_per_share": {
       "description": "Votes per share immediately before the change.",

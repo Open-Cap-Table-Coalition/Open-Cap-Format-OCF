@@ -217,8 +217,20 @@ describe("the validator over /samples", () => {
       expect(check(file)).toEqual([]);
     }
 
-    change.new_votes_per_share = 2;
     file.items = [change];
+    // Preserve any name that StockClass accepts.
+    change.previous_name = "";
+    change.new_name = " ";
+    expect(check(file)).toEqual([]);
+    for (const key of ["previous_votes_per_share", "new_votes_per_share"]) {
+      change[key] = "abc";
+      expect(check(file)).toEqual([
+        expect.stringContaining(`/items/0/${key}: must match pattern`),
+      ]);
+      change[key] = "0.5";
+      expect(check(file)).toEqual([]);
+    }
+    change.new_votes_per_share = 2;
     expect(check(file)).toEqual([
       "/items/0/new_votes_per_share: must be string",
     ]);

@@ -21,8 +21,8 @@
 | object_type              | **Constant:** `CE_STOCK_CLASS_ATTRIBUTE`</br>_Defined in [schema/enums/ObjectType](../../../enums/ObjectType.md)_ | Object type field                                                  | `REQUIRED` |
 | date                     | [schema/types/Date](../../../types/Date.md)                                                                       | Date on which the transaction occurred                             | `REQUIRED` |
 | stock_class_id           | `STRING`                                                                                                          | Identifier of the StockClass object, a subject of this transaction | `REQUIRED` |
-| previous_name            | `STRING`</br>_Pattern: `\S`_                                                                                      | Name immediately before the change.                                | -          |
-| new_name                 | `STRING`</br>_Pattern: `\S`_                                                                                      | Name effective on the change date.                                 | -          |
+| previous_name            | `STRING`                                                                                                          | Name immediately before the change.                                | -          |
+| new_name                 | `STRING`                                                                                                          | Name effective on the change date.                                 | -          |
 | previous_votes_per_share | [schema/types/Numeric](../../../types/Numeric.md)                                                                 | Votes per share immediately before the change.                     | -          |
 | new_votes_per_share      | [schema/types/Numeric](../../../types/Numeric.md)                                                                 | Votes per share effective on the change date.                      | -          |
 
