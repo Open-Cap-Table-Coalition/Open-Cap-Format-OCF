@@ -23,7 +23,7 @@
     "acceleration_description": {
       "description": "Summary of the acceleration provision for display. The vesting conditions or statements determine when shares vest.",
       "type": "string",
-      "pattern": "\\S"
+      "pattern": "[^\t\n\u000b\f\r    -     　﻿]"
     },
     "statements": {
       "description": "Ordered list of vesting statements. They chain implicitly by their `order` field rather than via explicit graph edges.",

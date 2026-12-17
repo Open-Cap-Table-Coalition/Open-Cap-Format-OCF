@@ -248,10 +248,13 @@ describe("the validator over /samples", () => {
     const legends = sample("StockLegends");
     delete legends.items[0].code;
     expect(check(legends)).toEqual([]);
-    legends.items[0].code = " ";
-    expect(check(legends)).toEqual([
-      expect.stringContaining("/items/0/code: must match pattern"),
-    ]);
+    // A space, a no-break space and a byte order mark.
+    for (const code of [0x20, 0xa0, 0xfeff]) {
+      legends.items[0].code = String.fromCodePoint(code);
+      expect(check(legends)).toEqual([
+        expect.stringContaining("/items/0/code: must match pattern"),
+      ]);
+    }
 
     const terms = sample("VestingTerms");
     terms.items = [

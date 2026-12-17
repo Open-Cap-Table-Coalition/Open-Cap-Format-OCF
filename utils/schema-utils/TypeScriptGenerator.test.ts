@@ -316,6 +316,7 @@ describe("TypeScriptGenerator", () => {
       description: "Matches a/*/b",
       properties: {
         path: { type: "string", pattern: "^[a-z]*/[a-z]*$" },
+        label: { type: "string", pattern: "[^\t\n]" },
       },
     };
     const { source } = generateTypeScript([glob]);
@@ -326,6 +327,7 @@ describe("TypeScriptGenerator", () => {
     expect(diagnostics?.map((found) => found.messageText)).toEqual([]);
     expect(source).toContain("* Matches a/*\\/b");
     expect(source).toContain("* @pattern ^[a-z]*\\/[a-z]*$");
+    expect(source).toContain("* @pattern [^\\t\\n]\n");
   });
 
   it("surfaces min/max/length/uniqueItems facets as JSDoc tags", () => {

@@ -25,7 +25,7 @@
     "acceleration_description": {
       "description": "Summary of the acceleration provision for display. The vesting conditions or statements determine when shares vest.",
       "type": "string",
-      "pattern": "\\S"
+      "pattern": "[^\t\n\u000b\f\r    -     　﻿]"
     },
     "allocation_type": {
       "description": "Allocation/rounding type for the vesting schedule",

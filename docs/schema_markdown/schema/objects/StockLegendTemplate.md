@@ -12,14 +12,14 @@
 
 **Properties:**
 
-| Property    | Type                                                                                                     | Description                                                                                                                        | Required   |
-| ----------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| id          | `STRING`                                                                                                 | Identifier for the object. Not empty or only whitespace.                                                                           | `REQUIRED` |
-| comments    | [`STRING`]                                                                                               | Unstructured text comments related to and stored for the object                                                                    | -          |
-| object_type | **Constant:** `STOCK_LEGEND_TEMPLATE`</br>_Defined in [schema/enums/ObjectType](../enums/ObjectType.md)_ | Object type field                                                                                                                  | `REQUIRED` |
-| name        | `STRING`                                                                                                 | Name for the stock legend template                                                                                                 | `REQUIRED` |
-| code        | `STRING`</br>_Pattern: `\S`_                                                                             | Short label for this legend in a table, such as BYLAWS. Stock issuances still reference the template’s `id` in `stock_legend_ids`. | -          |
-| text        | `STRING`                                                                                                 | The full text of the stock legend                                                                                                  | `REQUIRED` |
+| Property    | Type                                                                                                      | Description                                                                                                                        | Required   |
+| ----------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| id          | `STRING`                                                                                                  | Identifier for the object. Not empty or only whitespace.                                                                           | `REQUIRED` |
+| comments    | [`STRING`]                                                                                                | Unstructured text comments related to and stored for the object                                                                    | -          |
+| object_type | **Constant:** `STOCK_LEGEND_TEMPLATE`</br>_Defined in [schema/enums/ObjectType](../enums/ObjectType.md)_  | Object type field                                                                                                                  | `REQUIRED` |
+| name        | `STRING`                                                                                                  | Name for the stock legend template                                                                                                 | `REQUIRED` |
+| code        | `STRING`</br>_Pattern: `[^\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]`_ | Short label for this legend in a table, such as BYLAWS. Stock issuances still reference the template’s `id` in `stock_legend_ids`. | -          |
+| text        | `STRING`                                                                                                  | The full text of the stock legend                                                                                                  | `REQUIRED` |
 
 **Source Code:** [schema/objects/StockLegendTemplate](../../../../schema/objects/StockLegendTemplate.schema.json)
 

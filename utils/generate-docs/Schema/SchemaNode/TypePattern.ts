@@ -1,3 +1,4 @@
+import { patternText } from "../../../schema-utils/PatternText.js";
 import Schema from "../Schema.js";
 import { constraintNotes } from "./Constraints.js";
 import SchemaNode, { SchemaNodeJson } from "./SchemaNode.js";
@@ -18,7 +19,7 @@ export default class TypePatternSchemaNode extends SchemaNode {
     this.json = json;
   }
 
-  protected pattern = () => this.json["pattern"];
+  protected pattern = () => patternText(this.json["pattern"]);
 
   markdownTableType = (inMdFileAtPath: string) =>
     `${this.mdLinkToNodesMdDocs(inMdFileAtPath)}`;
