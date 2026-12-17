@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/main/schema_markdown/schema/objects/transactions/reissuance/StockReissuance/">
       
       
-        <link rel="prev" href="../../issuance/WarrantIssuance/">
+        <link rel="prev" href="../EquityCompensationReissuance/">
       
       
         <link rel="next" href="../../release/EquityCompensationRelease/">
@@ -3650,6 +3650,88 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3_10_9" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3_3_10_9" id="__nav_3_3_10_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reissuance
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_3_3_10_9_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_3_10_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reissuance
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../EquityCompensationReissuance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    EquityCompensationReissuance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
     <li class="md-nav__item md-nav__item--active">
       
       <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
@@ -3718,6 +3800,14 @@
     </ul>
   
 </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
       
     </li>
   
@@ -4726,6 +4816,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../primitives/objects/transactions/DistinctResultingSecurities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DistinctResultingSecurities
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -7896,7 +8014,7 @@
 
 <h3 id="object-stock-re-issuance-transaction">Object - Stock Re-issuance Transaction<a class="headerlink" href="#object-stock-re-issuance-transaction" title="Permanent link">#</a></h3>
 <p><code>https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/reissuance/StockReissuance.schema.json</code></p>
-<p><strong>Description:</strong> <em>Describes a stock reissuance transaction, including date, quantity, per-share reissuance price, and related security.</em></p>
+<p><strong>Description:</strong> <em>Replaces the entire stock issuance identified by <code>security_id</code>. Record the terms of each replacement on its stock issuance.</em></p>
 <p><strong>Data Type:</strong> <code>OCF Object - TX_STOCK_REISSUANCE</code></p>
 <p><strong>Composed From:</strong></p>
 <ul>
@@ -7947,6 +8065,12 @@
 <td><code>REQUIRED</code></td>
 </tr>
 <tr>
+<td>reason_text</td>
+<td><code>STRING</code></td>
+<td>Reason the security was replaced.</td>
+<td>-</td>
+</tr>
+<tr>
 <td>resulting_security_ids</td>
 <td>[<code>STRING</code>]</td>
 <td>Identifier of the new security (or securities) issuance resulting from a reissuance</td>
@@ -7956,12 +8080,6 @@
 <td>split_transaction_id</td>
 <td><code>STRING</code></td>
 <td>When stock is reissued as a result of a stock split, this field contains id of the respective stock class split transaction. It is not set otherwise.</td>
-<td>-</td>
-</tr>
-<tr>
-<td>reason_text</td>
-<td><code>STRING</code></td>
-<td>Free-form human-readable reason for stock reissuance</td>
 <td>-</td>
 </tr>
 </tbody>

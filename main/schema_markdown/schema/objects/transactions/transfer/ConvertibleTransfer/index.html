@@ -3648,6 +3648,86 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3_10_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3_10_9" id="__nav_3_3_10_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reissuance
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_3_3_10_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_3_10_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reissuance
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reissuance/EquityCompensationReissuance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    EquityCompensationReissuance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../../reissuance/StockReissuance/" class="md-nav__link">
         
@@ -3665,6 +3745,14 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -4728,6 +4816,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../primitives/objects/transactions/DistinctResultingSecurities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DistinctResultingSecurities
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -7949,6 +8065,12 @@
 <td><code>REQUIRED</code></td>
 </tr>
 <tr>
+<td>resulting_security_ids</td>
+<td>[<code>STRING</code>]</br><em>At least 1 item; items are unique</em></td>
+<td>The <code>security_id</code> of each new issuance that results from this transaction.</td>
+<td><code>REQUIRED</code></td>
+</tr>
+<tr>
 <td>consideration_text</td>
 <td><code>STRING</code></td>
 <td>Unstructured text description of consideration provided in exchange for security transfer</td>
@@ -7959,12 +8081,6 @@
 <td><code>STRING</code></td>
 <td>Identifier for the security that holds the remainder balance (for partial transfers). Omit when nothing remains; when supplied, it must not be empty or only whitespace.</td>
 <td>-</td>
-</tr>
-<tr>
-<td>resulting_security_ids</td>
-<td>[<code>STRING</code>]</br><em>At least 1 item; items are unique</em></td>
-<td>Array of identifiers for new security (or securities) created as a result of the transaction</td>
-<td><code>REQUIRED</code></td>
 </tr>
 <tr>
 <td>amount</td>

@@ -3830,6 +3830,86 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3_10_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3_10_9" id="__nav_3_3_10_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reissuance
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_3_3_10_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_3_10_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reissuance
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../schema_markdown/schema/objects/transactions/reissuance/EquityCompensationReissuance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    EquityCompensationReissuance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../../schema_markdown/schema/objects/transactions/reissuance/StockReissuance/" class="md-nav__link">
         
@@ -3847,6 +3927,14 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -4851,6 +4939,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../schema_markdown/schema/primitives/objects/transactions/DistinctResultingSecurities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DistinctResultingSecurities
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -8145,13 +8261,15 @@ and, in the process, either:</p>
    repurchased. Their <code>balance_security_id</code> field is meant to be used where an issuance is only
    repurchased in part and some of the original securities issued under the original <code>security_id</code>
    remain outstanding, issued to the same stakeholder as the original <code>security_id</code>.</li>
-<li><strong>Reissuance</strong> - Transactions should be used in situations analogous to where a certificate might
-   be reissued (such as with new legends). The
-   <a href="../../schema_markdown/schema/objects/transactions/reissuance/StockReissuance/">Stock Reissuance</a>
-   transaction must link to the <code>security_id</code> of the original stock issuance that is being reissued.
-   There is no <code>balance_security_id</code> field as, in such cases, we require an issuance to be reissued
-   in full. There can be multiple issuances resulting from a single reissuance, however, so each
-   reissuance can point to multiple <code>resulting_security_ids</code>.</li>
+<li><strong>Reissuance</strong> - A
+   <a href="../../schema_markdown/schema/objects/transactions/reissuance/StockReissuance/">stock reissuance</a>
+   or
+   <a href="../../schema_markdown/schema/objects/transactions/reissuance/EquityCompensationReissuance/">equity compensation reissuance</a>
+   replaces the original <code>security_id</code> in full. List each new issuance's <code>security_id</code> in
+   <code>resulting_security_ids</code>. There is no <code>balance_security_id</code>. For example, when replacing an
+   option to change its exercise price and expiration date, record both terms on the new grant. A
+   <a href="../../schema_markdown/schema/objects/transactions/repricing/EquityCompensationRepricing/">repricing</a>
+   changes the price on the existing grant and keeps its <code>security_id</code>.</li>
 <li><strong>Transfer</strong> - Transactions composed of
    <a href="../../schema_markdown/schema/primitives/objects/transactions/transfer/Transfer/">Transfer</a>— which
    includes <code>StockTransfer</code>, <code>WarrantTransfer</code>, <code>PlanSecurityTransfer</code>, and
