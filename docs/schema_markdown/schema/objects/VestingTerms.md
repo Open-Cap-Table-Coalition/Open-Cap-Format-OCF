@@ -560,7 +560,7 @@ including how an advisor earns a fraction of a SAFE's conversion entitlement.
     "id": "advisor-safe-schedule",
     "object_type": "VESTING_TERMS",
     "name": "Advisor SAFE with acceleration on qualifying departure",
-    "description": "One quarter vests on March 1, 2022. The rest vests on March 1, 2023. On a qualifying departure between those dates, half the unvested balance vests immediately.",
+    "description": "One quarter vests on March 1, 2022. The rest vests on March 1, 2023. On a qualifying departure between those dates, half the unvested balance vests immediately and the advisor forfeits the rest.",
     "allocation_type": "FRACTIONAL",
     "vesting_conditions": [
       {

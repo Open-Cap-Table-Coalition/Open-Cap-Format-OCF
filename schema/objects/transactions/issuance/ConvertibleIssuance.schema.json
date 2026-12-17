@@ -23,7 +23,7 @@
       "const": "TX_CONVERTIBLE_ISSUANCE"
     },
     "investment_amount": {
-      "description": "Amount invested and outstanding on date of issuance of this convertible",
+      "description": "Contractual monetary amount outstanding on the issuance date, including any amount credited for services or other noncash consideration. Describe the consideration in `consideration_text`. Use zero when the instrument specifies no monetary amount, as for a right solely to a fixed number of shares or a percentage of capitalization.",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Monetary.schema.json"
     },
     "convertible_type": {

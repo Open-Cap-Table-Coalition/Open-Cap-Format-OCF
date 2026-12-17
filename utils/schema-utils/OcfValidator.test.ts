@@ -453,6 +453,35 @@ describe("the validator over /samples", () => {
     ]);
   });
 
+  it.each([
+    ["test-advisor-safe-forfeiture", "portion_cancelled"],
+    ["test-fixed-share-transfer", "portion_transferred"],
+  ])("requires exactly one of amount or a portion on %s", (id, field) => {
+    const event = sample("Transactions").items.find((item) => item.id === id)!;
+    const amount = { amount: "12000", currency: "USD" };
+    const oneOf = expect.objectContaining({ at: "", keyword: "oneOf" });
+    expect(validator.checkObject(event)).toEqual([]);
+    expect(validator.checkObject({ ...event, amount })).toContainEqual(oneOf);
+    delete event[field];
+    expect(validator.checkObject(event)).toContainEqual(oneOf);
+    expect(validator.checkObject({ ...event, amount })).toEqual([]);
+
+    event[field] = { numerator: "1" };
+    expect(validator.checkObject(event)).toContainEqual(
+      expect.objectContaining({
+        at: `/${field}/denominator`,
+        keyword: "required",
+      })
+    );
+    event[field].denominator = 1;
+    expect(validator.checkObject(event)).toContainEqual(
+      expect.objectContaining({ at: `/${field}/denominator`, keyword: "type" })
+    );
+    event[field].denominator = "1";
+    delete event.balance_security_id;
+    expect(validator.checkObject(event)).toEqual([]);
+  });
+
   it("accepts a convertible issuance that says or omits whether side letters apply", () => {
     const file = sample("Transactions");
     const convertible = file.items.find(

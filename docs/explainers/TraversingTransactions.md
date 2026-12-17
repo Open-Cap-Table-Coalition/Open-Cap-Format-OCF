@@ -168,6 +168,31 @@ to model this in OCF, there are three transaction events:
 After recording the transfer event, the original `security_id` "BOB-001" from the original issuance
 is no longer active—it has been terminated by the transfer transaction.
 
+### Cancelling or transferring a convertible
+
+Use exactly one measure of how much of the convertible changes hands or is cancelled.
+
+-   If the contract specifies a monetary amount, use `amount` for the part affected. A USD 48,000
+    SAFE issued for services still has an `investment_amount` of USD 48,000. Cancelling a quarter of
+    it cancels USD 12,000. Describe the services in the issuance's `consideration_text`.
+-   If the contract grants only a percentage of capitalization or a fixed number of shares at
+    conversion, use `portion_cancelled` or `portion_transferred`. The fraction applies to the entire
+    right under `security_id` immediately before the transaction. For a transfer, it covers all
+    recipients combined. Record any price paid separately in `consideration_text`.
+
+Both parts of the [ratio](../schema_markdown/schema/types/Ratio.md) must be positive, and the
+numerator must be at most the denominator. Use 1/1 for the whole right and omit
+`balance_security_id`. For a partial transaction, issue the remaining right to the original holder
+under a new ID. Any later fraction applies to that new right.
+
+The [advisor SAFE](VestingTerms.md#a-safe-for-services-with-a-zero-investment-amount) illustrates
+partial cancellation. For a
+[transfer](../schema_markdown/schema/objects/transactions/transfer/ConvertibleTransfer.md), the
+sample `fixed-share-right` entitles the holder to 10,000 shares on conversion. Transferring 1/4 of
+it ends that security. The sole entry in `resulting_security_ids` points to
+`fixed-share-transferred` for 2,500 shares, and `balance_security_id` points to
+`fixed-share-balance` for 7,500. Both new securities are convertibles until conversion.
+
 ## Settlement of Releases and Exercises
 
 On an equity compensation release or exercise, `quantity` is the number of units that leave the
