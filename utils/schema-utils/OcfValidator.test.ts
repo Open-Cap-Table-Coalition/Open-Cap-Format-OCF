@@ -235,6 +235,63 @@ describe("the validator over /samples", () => {
     expect(check([])).toEqual([": an OCF file is a JSON object"]);
   });
 
+  it.each([
+    "TX_STOCK_REISSUANCE",
+    "TX_EQUITY_COMPENSATION_REISSUANCE",
+    "TX_EQUITY_COMPENSATION_TRANSFER",
+    "TX_STOCK_TRANSFER",
+    "TX_CONVERTIBLE_TRANSFER",
+    "TX_WARRANT_TRANSFER",
+  ])("checks the resulting security IDs on %s", (type) => {
+    const event = sample("Transactions").items.find(
+      (item) => item.object_type === type
+    )!;
+    const checkIds = (ids: unknown) =>
+      validator.checkObject({ ...event, resulting_security_ids: ids });
+    const at = "/resulting_security_ids";
+    expect(checkIds(["a", "b"])).toEqual([]);
+    expect(checkIds(undefined)).toContainEqual(
+      expect.objectContaining({ at, keyword: "required" })
+    );
+    expect(checkIds("a")).toContainEqual(
+      expect.objectContaining({ at, keyword: "type" })
+    );
+    expect(checkIds([1])).toContainEqual(
+      expect.objectContaining({ at: at + "/0", keyword: "type" })
+    );
+
+    // Stock reissuances accepted both lists before grants could be reissued.
+    if (type === "TX_STOCK_REISSUANCE") {
+      expect(checkIds([])).toEqual([]);
+      expect(checkIds(["a", "a"])).toEqual([]);
+    } else {
+      expect(checkIds([])).toContainEqual(
+        expect.objectContaining({ at, keyword: "minItems" })
+      );
+      expect(checkIds(["a", "a"])).toContainEqual(
+        expect.objectContaining({ at, keyword: "uniqueItems" })
+      );
+    }
+  });
+
+  it.each<[string, string, unknown]>([
+    ["TX_EQUITY_COMPENSATION_REPRICING", "resulting_security_ids", ["new"]],
+    [
+      "TX_EQUITY_COMPENSATION_REISSUANCE",
+      "new_exercise_price",
+      { amount: "1", currency: "USD" },
+    ],
+    ["TX_EQUITY_COMPENSATION_REISSUANCE", "split_transaction_id", "split"],
+    ["TX_EQUITY_COMPENSATION_REISSUANCE", "balance_security_id", "balance"],
+  ])("%s rejects %s", (type, field, value) => {
+    const file = sample("Transactions");
+    const event = file.items.find((item) => item.object_type === type)!;
+    file.items = [{ ...event, [field]: value }];
+    expect(check(file)).toEqual([
+      `/items/0/${field}: must NOT have additional properties`,
+    ]);
+  });
+
   // A value that is not a string can be any size or depth, so it is not shown.
   it("reports a type that is not a string without printing it", () => {
     let deep: unknown = [];
