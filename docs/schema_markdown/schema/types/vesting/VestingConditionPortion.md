@@ -4,7 +4,7 @@
 
 > 🗓️ PLANNED DEPRECATION — Planned for deprecation — **not deprecated yet**: still fully supported in the current/stable surface, but slated for removal and therefore omitted from the forward-looking `unstable` preview.
 
-_Describes a fractional portion (ratio) of shares associated with a Vesting Condition_
+_Fraction of a security or its unvested balance that vests when a condition is met._
 
 **Data Type:** `OCF TYPE`
 

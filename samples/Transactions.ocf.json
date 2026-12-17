@@ -285,6 +285,146 @@
       "comments": ["comment-one", "comment-two", "..."]
     },
     {
+      "object_type": "TX_CONVERTIBLE_ISSUANCE",
+      "id": "test-safe-issuance-with-vesting-terms",
+      "security_id": "safe_vesting_terms_1",
+      "date": "2021-03-01",
+      "security_law_exemptions": [],
+      "board_approval_date": "2021-02-15",
+      "stakeholder_id": "d6c49a5a-257d-4b41-9f1d-073a77dfe719",
+      "consideration_text": "Advisory services",
+      "custom_id": "SAFE-ADV-1",
+      "convertible_type": "SAFE",
+      "investment_amount": {
+        "amount": "48000",
+        "currency": "USD"
+      },
+      "conversion_triggers": [
+        {
+          "trigger_id": "SAFE-ADV-1.TRIG.1",
+          "nickname": "Next Financing",
+          "trigger_description": "Conversion at Next Equity Financing",
+          "type": "AUTOMATIC_ON_CONDITION",
+          "trigger_condition": "SAFE shall convert upon completion of next equity financing (as defined in the instrument)",
+          "conversion_right": {
+            "type": "CONVERTIBLE_CONVERSION_RIGHT",
+            "conversion_mechanism": {
+              "type": "SAFE_CONVERSION",
+              "conversion_timing": "PRE_MONEY",
+              "conversion_mfn": false
+            },
+            "converts_to_future_round": true
+          }
+        }
+      ],
+      "seniority": 1,
+      "vesting_terms_id": "4yr-1yr-cliff-schedule",
+      "comments": [
+        "At the one-year cliff, 12/48 of USD 48,000 vests. That is USD 12,000."
+      ]
+    },
+    {
+      "object_type": "TX_VESTING_START",
+      "id": "test-safe-vesting-start",
+      "security_id": "safe_vesting_terms_1",
+      "date": "2021-03-01",
+      "vesting_condition_id": "vesting-start"
+    },
+    {
+      "object_type": "TX_CONVERTIBLE_ISSUANCE",
+      "id": "test-safe-issuance-with-vestings",
+      "security_id": "safe_vestings_1",
+      "date": "2021-03-01",
+      "security_law_exemptions": [],
+      "board_approval_date": "2021-02-15",
+      "stakeholder_id": "d6c49a5a-257d-4b41-9f1d-073a77dfe719",
+      "consideration_text": "Advisory services",
+      "custom_id": "SAFE-ADV-2",
+      "convertible_type": "SAFE",
+      "investment_amount": {
+        "amount": "48000",
+        "currency": "USD"
+      },
+      "conversion_triggers": [
+        {
+          "trigger_id": "SAFE-ADV-2.TRIG.1",
+          "nickname": "Next Financing",
+          "trigger_description": "Conversion at Next Equity Financing",
+          "type": "AUTOMATIC_ON_CONDITION",
+          "trigger_condition": "SAFE shall convert upon completion of next equity financing (as defined in the instrument)",
+          "conversion_right": {
+            "type": "CONVERTIBLE_CONVERSION_RIGHT",
+            "conversion_mechanism": {
+              "type": "SAFE_CONVERSION",
+              "conversion_timing": "PRE_MONEY",
+              "conversion_mfn": false
+            },
+            "converts_to_future_round": true
+          }
+        }
+      ],
+      "seniority": 1,
+      "vestings": [
+        {
+          "date": "2021-06-01",
+          "amount": "12000"
+        },
+        {
+          "date": "2021-09-01",
+          "amount": "12000"
+        },
+        {
+          "date": "2021-12-01",
+          "amount": "12000"
+        },
+        {
+          "date": "2022-03-01",
+          "amount": "12000"
+        }
+      ],
+      "comments": ["USD 12,000 vests each quarter for four quarters."]
+    },
+    {
+      "object_type": "TX_CONVERTIBLE_ISSUANCE",
+      "id": "test-advisor-safe-issuance",
+      "security_id": "advisor-safe",
+      "date": "2021-03-01",
+      "security_law_exemptions": [],
+      "stakeholder_id": "d6c49a5a-257d-4b41-9f1d-073a77dfe719",
+      "consideration_text": "Advisory services",
+      "custom_id": "SAFE-ADV-3",
+      "convertible_type": "SAFE",
+      "investment_amount": {
+        "amount": "0",
+        "currency": "USD"
+      },
+      "conversion_triggers": [
+        {
+          "trigger_id": "SAFE-ADV-3.TRIG.1",
+          "type": "AUTOMATIC_ON_CONDITION",
+          "trigger_condition": "Closing of the next equity financing",
+          "conversion_right": {
+            "type": "CONVERTIBLE_CONVERSION_RIGHT",
+            "conversion_mechanism": {
+              "type": "FIXED_PERCENT_OF_CAPITALIZATION_CONVERSION",
+              "converts_to_percent": "0.01",
+              "capitalization_definition": "Fully diluted capitalization immediately before the financing"
+            },
+            "converts_to_future_round": true
+          }
+        }
+      ],
+      "seniority": 1,
+      "vesting_terms_id": "advisor-safe-schedule"
+    },
+    {
+      "object_type": "TX_VESTING_EVENT",
+      "id": "test-advisor-safe-departure",
+      "security_id": "advisor-safe",
+      "date": "2022-03-15",
+      "vesting_condition_id": "qualifying-departure"
+    },
+    {
       "object_type": "TX_CONVERTIBLE_RETRACTION",
       "id": "test-convertible-retraction-minimal",
       "security_id": "test-convertible-retraction",

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/vesting/VestingAcceleration.schema.json",
   "title": "Object - Vesting Acceleration Transaction",
-  "description": "Object schema describing a vesting acceleration transaction, where additional shares vest earlier than planned under the security’s vesting terms.",
+  "description": "Records how much of a security vests ahead of schedule.",
   "type": "object",
   "allOf": [
     {
@@ -20,7 +20,7 @@
       "const": "TX_VESTING_ACCELERATION"
     },
     "quantity": {
-      "description": "Number of shares vesting ahead of schedule",
+      "description": "Amount vesting ahead of schedule, in the units of the underlying security. For a convertible, use the currency of `investment_amount`.",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Numeric.schema.json"
     },
     "reason_text": {

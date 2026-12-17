@@ -23,7 +23,7 @@
       "type": "string"
     },
     "acceleration_description": {
-      "description": "Summary of the acceleration provision for display. The vesting conditions or statements determine when shares vest.",
+      "description": "Summary of the acceleration provision for display. The vesting conditions determine when the security vests.",
       "type": "string",
       "pattern": "[^\t\n\u000b\f\r    -     　﻿]"
     },

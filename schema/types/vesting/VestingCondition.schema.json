@@ -16,15 +16,15 @@
       "type": "string"
     },
     "portion": {
-      "description": "If specified, the fractional part of the whole security that is vested, e.g. 25:100 for 25%. Use `quantity` for a fixed vesting amount.",
+      "description": "Fraction of the security or its unvested balance that vests when the condition is met. Use `quantity` for a fixed amount.",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/VestingConditionPortion.schema.json"
     },
     "quantity": {
-      "description": "If specified, the fixed amount of the whole security to vest, e.g. 10000 shares. Use `portion` for a proportional vesting amount.",
+      "description": "Fixed amount to vest, in the units of the underlying security. Use `portion` for proportional vesting.",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Numeric.schema.json"
     },
     "trigger": {
-      "description": "Describes how this vesting condition is met, resulting in vesting the specified tranche of shares",
+      "description": "Date or event that causes the specified amount or fraction to vest.",
       "oneOf": [
         {
           "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/VestingStartTrigger.schema.json"

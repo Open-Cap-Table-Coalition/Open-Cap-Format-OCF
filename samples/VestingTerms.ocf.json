@@ -5,7 +5,7 @@
       "id": "4yr-1yr-cliff-schedule",
       "object_type": "VESTING_TERMS",
       "name": "Four Year / One Year Cliff",
-      "description": "25% of the total number of shares shall vest on the one-year anniversary of this Agreement, and an additional 1/48th of the total number of Shares shall then vest on the corresponding day of each month thereafter, until all of the Shares have been released on the fourth anniversary of this Agreement.",
+      "description": "One quarter of the security vests on the first anniversary of the vesting start date. Another 1/48 of the original security vests each month for the next 36 months.",
       "allocation_type": "CUMULATIVE_ROUNDING",
       "vesting_conditions": [
         {
@@ -337,6 +337,47 @@
           "trigger": {
             "type": "VESTING_SCHEDULE_ABSOLUTE",
             "date": "2017-04-01"
+          },
+          "next_condition_ids": []
+        }
+      ]
+    },
+    {
+      "id": "advisor-safe-schedule",
+      "object_type": "VESTING_TERMS",
+      "name": "Advisor SAFE with acceleration on qualifying departure",
+      "description": "One quarter vests on March 1, 2022. The rest vests on March 1, 2023. On a qualifying departure between those dates, half the unvested balance vests immediately.",
+      "allocation_type": "FRACTIONAL",
+      "vesting_conditions": [
+        {
+          "id": "first-anniversary",
+          "portion": { "numerator": "1", "denominator": "4" },
+          "trigger": {
+            "type": "VESTING_SCHEDULE_ABSOLUTE",
+            "date": "2022-03-01"
+          },
+          "next_condition_ids": ["qualifying-departure", "second-anniversary"]
+        },
+        {
+          "id": "qualifying-departure",
+          "portion": {
+            "numerator": "1",
+            "denominator": "2",
+            "remainder": true
+          },
+          "trigger": { "type": "VESTING_EVENT" },
+          "next_condition_ids": []
+        },
+        {
+          "id": "second-anniversary",
+          "portion": {
+            "numerator": "1",
+            "denominator": "1",
+            "remainder": true
+          },
+          "trigger": {
+            "type": "VESTING_SCHEDULE_ABSOLUTE",
+            "date": "2023-03-01"
           },
           "next_condition_ids": []
         }

@@ -44,6 +44,13 @@ This schema is a **version dispatcher**: the stable public identifier above reso
 [
   {
     "object_type": "TX_VESTING_START",
+    "id": "test-safe-vesting-start",
+    "security_id": "safe_vesting_terms_1",
+    "date": "2021-03-01",
+    "vesting_condition_id": "vesting-start"
+  },
+  {
+    "object_type": "TX_VESTING_START",
     "id": "test-plan-security-id-vesting-start",
     "security_id": "test-plan-security-id",
     "vesting_condition_id": "vesting-start",
