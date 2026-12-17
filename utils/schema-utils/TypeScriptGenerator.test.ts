@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 
+import ts from "typescript";
 import { RawSchemaJson } from "./SchemaComposer.js";
 import { generateTypeScript } from "./TypeScriptGenerator.js";
 
@@ -308,6 +309,27 @@ describe("TypeScriptGenerator", () => {
     expect(source).not.toContain("export interface OCFPlanSecurityIssuance");
   });
 
+  it("keeps schema text holding */ inside its JSDoc comment", () => {
+    const glob: RawSchemaJson = {
+      $id: `${BASE}/objects/Glob.schema.json`,
+      type: "object",
+      description: "Matches a/*/b",
+      properties: {
+        path: { type: "string", pattern: "^[a-z]*/[a-z]*$" },
+        label: { type: "string", pattern: "[^\t\n]" },
+      },
+    };
+    const { source } = generateTypeScript([glob]);
+    const { diagnostics } = ts.transpileModule(source, {
+      reportDiagnostics: true,
+    });
+
+    expect(diagnostics?.map((found) => found.messageText)).toEqual([]);
+    expect(source).toContain("* Matches a/*\\/b");
+    expect(source).toContain("* @pattern ^[a-z]*\\/[a-z]*$");
+    expect(source).toContain("* @pattern [^\\t\\n]\n");
+  });
+
   it("surfaces min/max/length/uniqueItems facets as JSDoc tags", () => {
     const code: RawSchemaJson = {
       $id: `${BASE}/types/CurrencyCode.schema.json`,
@@ -405,13 +427,19 @@ describe("TypeScriptGenerator", () => {
   describe("aggregates", () => {
     const { source } = generateTypeScript(AGG_INPUTS);
 
-    it("generates the same declarations from hosted release schema IDs", () => {
+    // A release names its schemas `<host>/v/<version>/<path>`, with no /schema/.
+    it.each([
+      "https://schema.opencaptablecoalition.com/v/1.2.0",
+      "https://example.test/ocf/v/1.2.0",
+    ])("generates the same declarations from the release at %s", (release) => {
       const hosted = JSON.parse(
-        JSON.stringify(AGG_INPUTS)
-          .split(BASE)
-          .join("https://schema.opencaptablecoalition.com/v/1.2.0")
+        JSON.stringify(AGG_INPUTS).split(BASE).join(release)
       ) as RawSchemaJson[];
-      expect(generateTypeScript(hosted).source).toBe(source);
+      const fromRelease = generateTypeScript(hosted);
+      expect(fromRelease.source).toBe(source);
+      // The aggregates and the omitted primitive depend on each schema's folder.
+      expect(fromRelease.source).toContain("export type AnyTransaction =");
+      expect(fromRelease.source).not.toContain("export interface OCFObject {");
     });
 
     it("emits all five aggregate declarations", () => {

@@ -6,7 +6,7 @@
 
 **Data Type:** `Primitive`
 
-**Value:** `STRING` - _Must Match Regex Pattern: `^[A-Z]{2}$`_
+**Value:** `STRING` - _Must Match Regex Pattern: `^[A-Z]{2}$`_, _Length: 2_
 
 **Source Code:** [schema/types/CountryCode](../../../../schema/types/CountryCode.schema.json)
 

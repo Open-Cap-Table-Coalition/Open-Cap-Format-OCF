@@ -39,6 +39,39 @@ purpose:
    shares 300-500 is legally significant and different from issuing shares 700-900, you'd need to
    use this field to track the specific share numbers that are part of a given issuance.
 
+### Identifying the holder
+
+Match an issuance's `stakeholder_id` to the Stakeholder's `id`. When exporting to OCX, include that
+ID in the stakeholder table and in each ledger that refers to the holder. For example, these two
+issuances belong to different people even though the names match.
+
+| Stakeholder name | Stakeholder ID | Security ID |
+| ---------------- | -------------- | ----------- |
+| John Smith       | sh-1           | CS-1        |
+| John Smith       | sh-2           | CS-2        |
+
+For a later transaction, follow its `security_id` back to the issuance to find the holder.
+
+### What an identifier must contain
+
+An identifier is any `id`, and any field that names an object or a security, such as
+`stakeholder_id`, `security_id`, `balance_security_id` or an item of `resulting_security_ids`.
+
+-   It must not be empty or only whitespace. Which characters count as whitespace is being decided
+    in [#691](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/issues/691).
+-   It is matched exactly, with no trimming, case folding or Unicode normalization. `"Plan A"` is a
+    valid identifier, and `" Plan A "` matches only a declaration with the same spaces.
+-   An optional reference that names nothing is left out. A cancellation, repurchase, transfer or
+    conversion that leaves nothing outstanding omits `balance_security_id`; `""` does not mean "no
+    balance".
+
+The 1.x schemas do not enforce these rules, so a file can pass schema validation and still break
+them. [OCF-Tools#266](https://github.com/Open-Cap-Table-Coalition/OCF-Tools/issues/266) tracks a
+check for blank identifiers.
+
+Free-text identifiers that come from outside OCF, such as `custom_id`, `issuer_assigned_id` and
+`tax_id`, are not covered.
+
 ## Terminal Transactions
 
 A **terminal** transaction is an OCF event which acts on a `security_id` created in one of our
@@ -58,7 +91,9 @@ The following transactions are terminal:
    existing issuance in whole _or in part_. Their `balance_security_id` field is meant to be used
    where an issuance is cancelled in part and some of the original securities issued under the
    original `security_id` remain outstanding, issued to the same stakeholder as the original
-   `security_id`.
+   `security_id`. On a stock or equity compensation cancellation, the optional `cancellation_type`
+   says whether it is a forfeiture. When a holder leaves and forfeits only the unvested part of a
+   grant, the cancellation covers that part and `balance_security_id` names the vested remainder.
 2. **Conversion** - Transactions composed of
    [Conversion](../schema_markdown/schema/primitives/objects/transactions/conversion/Conversion.md)—
    which includes `ConvertibleConversion` and `StockConversion`—are terminal. These events must link
@@ -82,13 +117,15 @@ The following transactions are terminal:
    repurchased. Their `balance_security_id` field is meant to be used where an issuance is only
    repurchased in part and some of the original securities issued under the original `security_id`
    remain outstanding, issued to the same stakeholder as the original `security_id`.
-5. **Reissuance** - Transactions should be used in situations analogous to where a certificate might
-   be reissued (such as with new legends). The
-   [Stock Reissuance](../schema_markdown/schema/objects/transactions/reissuance/StockReissuance.md)
-   transaction must link to the `security_id` of the original stock issuance that is being reissued.
-   There is no `balance_security_id` field as, in such cases, we require an issuance to be reissued
-   in full. There can be multiple issuances resulting from a single reissuance, however, so each
-   reissuance can point to multiple `resulting_security_ids`.
+5. **Reissuance** - A
+   [stock reissuance](../schema_markdown/schema/objects/transactions/reissuance/StockReissuance.md)
+   or
+   [equity compensation reissuance](../schema_markdown/schema/objects/transactions/reissuance/EquityCompensationReissuance.md)
+   replaces the original `security_id` in full. List each new issuance's `security_id` in
+   `resulting_security_ids`. There is no `balance_security_id`. For example, when replacing an
+   option to change its exercise price and expiration date, record both terms on the new grant. A
+   [repricing](../schema_markdown/schema/objects/transactions/repricing/EquityCompensationRepricing.md)
+   changes the price on the existing grant and keeps its `security_id`.
 6. **Transfer** - Transactions composed of
    [Transfer](../schema_markdown/schema/primitives/objects/transactions/transfer/Transfer.md)— which
    includes `StockTransfer`, `WarrantTransfer`, `PlanSecurityTransfer`, and
@@ -130,3 +167,69 @@ to model this in OCF, there are three transaction events:
 
 After recording the transfer event, the original `security_id` "BOB-001" from the original issuance
 is no longer active—it has been terminated by the transfer transaction.
+
+## Settlement of Releases and Exercises
+
+On an equity compensation release or exercise, `quantity` is the number of units that leave the
+grant. The stock delivered to the holder is whatever `resulting_security_ids` names, and it can
+total fewer shares than `quantity`: shares may be withheld for taxes, units may be paid in cash, and
+a stock appreciation right pays out only the gain. An empty `resulting_security_ids` means that no
+stock was issued.
+
+A release or exercise does not return shares to a stock plan pool by itself. Whether shares that
+were not issued go back to the pool depends on the plan. If they do, record a
+`TX_STOCK_PLAN_RETURN_TO_POOL`.
+
+Each example below starts with a grant of 100 units from a stock plan, settled or exercised in full.
+"Held from the pool" is the number of the plan's shares that are not available for new awards
+because of this grant.
+
+### Example: RSU Net Withholding
+
+The company settles 100 RSUs, withholds 10 shares for taxes and issues 90.
+
+| Record                                                                                              | Units left on the grant | Stock the holder has | Held from the pool |
+| --------------------------------------------------------------------------------------------------- | ----------------------: | -------------------: | -----------------: |
+| Grant of 100 RSUs, `RSU-1`                                                                          |                     100 |                    0 |                100 |
+| `TX_EQUITY_COMPENSATION_RELEASE` of `RSU-1`, `quantity` 100, and a `TX_STOCK_ISSUANCE` of 90 shares |                       0 |                   90 |                100 |
+| Only if the plan returns withheld shares: `TX_STOCK_PLAN_RETURN_TO_POOL` of 10 against `RSU-1`      |                       0 |                   90 |                 90 |
+
+### Example: Sell-to-Cover
+
+The company issues all 100 shares, and 10 are then sold to pay taxes. If the sale is on the issuer's
+ledger, record it as a `TX_STOCK_TRANSFER`. The pool is not affected.
+
+| Record                                                                                                                                                                       | Units left on the grant | Stock the holder has | Held from the pool |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------: | -------------------: | -----------------: |
+| Grant of 100 RSUs, `RSU-2`                                                                                                                                                   |                     100 |                    0 |                100 |
+| `TX_EQUITY_COMPENSATION_RELEASE` of `RSU-2`, `quantity` 100, and a `TX_STOCK_ISSUANCE` of 100 as `CS-1`                                                                      |                       0 |                  100 |                100 |
+| `TX_STOCK_TRANSFER` of 10 from `CS-1`, and a `TX_STOCK_ISSUANCE` for each result: 10 to the buyer (in `resulting_security_ids`) and 90 as `CS-2` (the `balance_security_id`) |                       0 |                   90 |                100 |
+
+### Example: Tender-Back
+
+The company issues all 100 shares and buys 10 back to cover taxes.
+
+| Record                                                                                                                              | Units left on the grant | Stock the holder has | Held from the pool |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------: | -------------------: | -----------------: |
+| Grant of 100 RSUs, `RSU-3`                                                                                                          |                     100 |                    0 |                100 |
+| `TX_EQUITY_COMPENSATION_RELEASE` of `RSU-3`, `quantity` 100, and a `TX_STOCK_ISSUANCE` of 100 as `CS-3`                             |                       0 |                  100 |                100 |
+| `TX_STOCK_REPURCHASE` of 10 from `CS-3` at fair market value, and a `TX_STOCK_ISSUANCE` of 90 as `CS-4` (the `balance_security_id`) |                       0 |                   90 |                100 |
+| Only if the plan returns these shares: `TX_STOCK_PLAN_RETURN_TO_POOL` of 10 against `CS-3`                                          |                       0 |                   90 |                 90 |
+
+### Example: Stock-Settled SAR
+
+100 stock appreciation rights (`SSAR`) with a base price of $1 are exercised when a share is worth
+$10. The gain is $900, which is delivered as 90 shares.
+
+| Record                                                                                        | Units left on the grant | Stock the holder has | Held from the pool |
+| --------------------------------------------------------------------------------------------- | ----------------------: | -------------------: | -----------------: |
+| Grant of 100 rights, `SAR-1`                                                                  |                     100 |                    0 |                100 |
+| `TX_EQUITY_COMPENSATION_EXERCISE` of `SAR-1`, `quantity` 100, and a `TX_STOCK_ISSUANCE` of 90 |                       0 |                   90 |                100 |
+| Only if the plan returns the difference: `TX_STOCK_PLAN_RETURN_TO_POOL` of 10 against `SAR-1` |                       0 |                   90 |                 90 |
+
+### Example: Cash-Settled SAR
+
+The same 100 rights are cash-settled (`CSAR`), and the $900 gain is paid in cash. The
+`TX_EQUITY_COMPENSATION_EXERCISE` has a `quantity` of 100 and an empty `resulting_security_ids`, and
+no stock is issued. OCF has no field for the cash paid, so note it in `comments`. If the plan
+counted these rights against its pool and gives them back, record a `TX_STOCK_PLAN_RETURN_TO_POOL`.

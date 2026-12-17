@@ -23,7 +23,7 @@
       "const": "TX_STOCK_CONVERSION"
     },
     "balance_security_id": {
-      "description": "Identifier for the security that holds the remainder balance (for partial conversions)",
+      "description": "Identifier for the security that holds the remainder balance (for partial conversions). Omit when nothing remains; when supplied, it must not be empty or only whitespace.",
       "type": "string"
     },
     "quantity_converted": {

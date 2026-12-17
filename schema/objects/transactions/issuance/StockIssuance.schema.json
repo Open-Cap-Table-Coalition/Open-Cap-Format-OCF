@@ -27,7 +27,7 @@
       "type": "string"
     },
     "stock_plan_id": {
-      "description": "Identifier of StockPlan the Stock was issued from (in the case of RSAs or Stock issued from a plan).",
+      "description": "Identifier of StockPlan the Stock was issued from (in the case of RSAs or Stock issued from a plan). A balance or resulting security normally names the plan of the security it comes from, if that security came from one. Stock from converting a convertible names no plan.",
       "type": "string"
     },
     "share_numbers_issued": {
@@ -73,6 +73,10 @@
     "issuance_type": {
       "description": "Optional field to flag certain special types of issuances (like RSAs)",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StockIssuanceType.schema.json"
+    },
+    "certificate_type": {
+      "description": "Use PHYSICAL or DIGITAL for a certificate, UNCERTIFICATED when no certificate was issued, and UNKNOWN when the status is unknown.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StockCertificateType.schema.json"
     },
     "id": {},
     "comments": {},

@@ -2,13 +2,13 @@ import yargs, { Arguments } from "yargs";
 import { hideBin } from "yargs/helpers";
 
 import * as fs from "fs";
-import { readFile } from "fs/promises";
 
-import { getSchemaFilepaths } from "./Loaders.js";
+import { readSchemaFiles } from "./Loaders.js";
 
 import { basenameRelativePathToSchemaDir } from "./PathTools.js";
 
-import { release_url, repo_raw_url_root } from "./Constants.js";
+import { release_url } from "./Constants.js";
+import { rebaseRefs } from "./RefRebase.js";
 
 /**
  * Given a schema, with a known local schema_path, set the release url for the ref fields
@@ -23,10 +23,10 @@ export function setRefField(
   tag: string = "main",
   verbose: boolean = false
 ) {
-  let schema_data = JSON.stringify(schema_inst, null, 2);
-  schema_data = schema_data.replaceAll(
-    `"$ref": "${repo_raw_url_root}\/main\/schema\/`,
-    `"$ref": "${release_url}/${tag}/`
+  const schema_data = JSON.stringify(
+    rebaseRefs(schema_inst, `${release_url}/${tag}/`),
+    null,
+    2
   );
   fs.writeFileSync(schema_path, schema_data);
   if (verbose)
@@ -56,30 +56,6 @@ export function setRawUrl(
 }
 
 /**
- * Sets the URI for file types lookup to the release's url
- * @param tag  -> String: What branch tag should be added to the urls.
- * @param verbose -> Boolean: Display detailed logs.
- */
-function setUriLookupForFileType(tag: string = "main", verbose = false) {
-  var uriLookupForFileTypePath =
-    "./utils/schema-utils/UriLookupForFileType.json";
-  var buffer = fs.readFileSync(uriLookupForFileTypePath);
-  var uriDict = JSON.parse(buffer.toString());
-
-  for (var key in uriDict) {
-    if (verbose) {
-      console.log(`\t--> Set URI for file type: ${key}`);
-    }
-    uriDict[key] = uriDict[key].replace(
-      `${repo_raw_url_root}\/main\/schema\/`,
-      `${release_url}/${tag}/`
-    );
-  }
-
-  fs.writeFileSync(uriLookupForFileTypePath, JSON.stringify(uriDict, null, 2));
-}
-
-/**
  * Load all schema files in the /schemas folder. Replace the urls with the release urls.
  *
  * Returns true if the schemas all have valid release urls, otherwise returns false.
@@ -96,25 +72,12 @@ export async function generateReleaseDocs(
     console.log(`GENERATE RELEASE DOCS ----------------------`);
   }
   try {
-    if (verbose) console.log("\nSetting URIs for file types lookup...");
-    setUriLookupForFileType(tag, verbose);
-
-    if (verbose) console.log("\nTraverse schema dir for schema paths...");
-    const schema_paths = await getSchemaFilepaths(verbose);
-
     if (verbose) console.log("\nRead schema files...");
-    const schema_buffers = await Promise.all(
-      schema_paths.map((path) => readFile(path))
+    const schema_files = await readSchemaFiles(verbose);
+    const schema_paths = schema_files.map(({ file }) => file);
+    const schemas: Record<string, any>[] = schema_files.map(
+      ({ schema }) => schema
     );
-
-    if (verbose) console.log("\nLoad Schema JSONs from file contents...");
-    const schemas = schema_buffers.map((schema_buffer, index) => {
-      if (verbose)
-        console.log(
-          `\t(${index}) Parse JSON Schema at path ${schema_paths[index]}`
-        );
-      return JSON.parse(schema_buffer.toString()) as Record<string, any>;
-    });
 
     if (verbose)
       console.log(

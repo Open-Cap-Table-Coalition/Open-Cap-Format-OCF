@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from "@jest/globals";
-import { readFile } from "node:fs/promises";
 
-import { getSchemaFilepaths } from "./Loaders.js";
+import { readSchemas } from "./Loaders.js";
 import { generatePython } from "./PythonGenerator.js";
+import { schemaBasename } from "./SchemaIds.js";
 import {
   EXPERIMENTAL_MODES,
   isBackwardsCompatibleWrapper,
@@ -39,19 +39,34 @@ const tsUnionMembersOf = (source: string, name: string): string[] => {
     : [];
 };
 
+/** The schemas with one version of a record retired. */
+const withoutVersion = (
+  schemas: RawSchemaJson[],
+  record: string,
+  version: string
+): RawSchemaJson[] => {
+  const file = `/${record}.${version}.schema.json`;
+  return schemas
+    .filter((schema) => !schema.$id.endsWith(file))
+    .map((schema) =>
+      schema.$id.endsWith(`/${record}.schema.json`)
+        ? {
+            ...schema,
+            anyOf: (schema.anyOf as { $ref: string }[]).filter(
+              (ref) => !ref.$ref.endsWith(file)
+            ),
+          }
+        : schema
+    );
+};
+
 describe("Python generation over the real /schema tree", () => {
   let rawSchemas: RawSchemaJson[];
   let source: string;
   let typeNames: { [id: string]: string };
 
   beforeAll(async () => {
-    const filepaths = await getSchemaFilepaths(false);
-    rawSchemas = await Promise.all(
-      filepaths.map(
-        async (file) =>
-          JSON.parse((await readFile(file)).toString()) as RawSchemaJson
-      )
-    );
+    rawSchemas = await readSchemas();
     ({ source, typeNames } = generatePython(rawSchemas));
   });
 
@@ -173,6 +188,29 @@ describe("Python generation over the real /schema tree", () => {
       "WarrantTransfer",
     ]);
   });
+
+  // VestingEvent.v2 declares its properties itself. With v1 retired, no allOf
+  // says the record is a transaction; only its folder does.
+  it.each(["AnyObject", "AnyTransaction", "AnyFile"])(
+    "puts the records TypeScript does in %s when a version inherits nothing",
+    (name) => {
+      const retired = withoutVersion(rawSchemas, "VestingEvent", "v1");
+      // Python also lists rename wrappers; TypeScript leaves them out.
+      const wrappers = retired
+        .filter(isBackwardsCompatibleWrapper)
+        .map((schema) => schemaBasename(schema.$id));
+      const python = unionMembersOf(generatePython(retired).source, name);
+      const typescript = tsUnionMembersOf(
+        generateTypeScript(retired, { typePrefix: "" }).source,
+        name
+      );
+
+      expect(python.filter((one) => !wrappers.includes(one)).sort()).toEqual(
+        typescript.sort()
+      );
+      if (name !== "AnyFile") expect(python).toContain("VestingEvent");
+    }
+  );
 
   it("is deterministic", () => {
     expect(generatePython([...rawSchemas].reverse()).source).toBe(source);

@@ -30,6 +30,10 @@
       "description": "Quantity of non-monetary security units cancelled",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Numeric.schema.json"
     },
+    "cancellation_type": {
+      "description": "Whether the cancellation is a forfeiture. Omit when the type is not known. This does not say whether shares return to a stock plan pool.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/CancellationType.schema.json"
+    },
     "id": {},
     "comments": {},
     "security_id": {},

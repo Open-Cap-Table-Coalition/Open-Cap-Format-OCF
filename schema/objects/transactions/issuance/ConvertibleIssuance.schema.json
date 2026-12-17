@@ -79,6 +79,10 @@
         "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Vesting.schema.json"
       }
     },
+    "has_side_letters": {
+      "description": "If true, one or more side letters apply to this convertible: agreements made apart from the instrument that add to or change its terms. If false, none apply. Omit this field when it is not known. A side letter can be recorded as a Document whose `related_objects` names this issuance.",
+      "type": "boolean"
+    },
     "id": {},
     "comments": {},
     "security_id": {},

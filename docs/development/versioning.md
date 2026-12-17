@@ -91,9 +91,10 @@ rename required multiple steps:
 4. Support both identifying enum values in the new schema's `object_type` property
    [(code)][rename-4]
 
-This same process could be followed for a **file** as well if needed, except the enumeration of
-files is in `FileType.schema.json` and the identifying enum value is in the new schema's `file_type`
-property.
+A **file** cannot be renamed this way yet. The tools recognize a rename wrapper by its `object_type`
+only, so a `file_type` wrapper would be read as an ordinary schema. Renaming a file needs that
+support first; raise it with the Technical Working Group as for a
+[new pattern](../explainers/DesignPatterns.md#adding-a-pattern).
 
 <!-- reference links below -->
 

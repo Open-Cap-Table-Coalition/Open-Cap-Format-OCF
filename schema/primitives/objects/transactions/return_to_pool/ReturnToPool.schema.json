@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/primitives/objects/transactions/return_to_pool/ReturnToPool.schema.json",
   "title": "Primitive - Return To Pool Transaction",
-  "description": "Abstract object describing a terminal transaction where securities return to a stock plan pool",
+  "description": "Abstract object describing a terminal transaction where securities, or shares that a release or exercise did not issue, return to a stock plan pool. A release or exercise does not return shares to a pool by itself. A convertible does not draw on a pool, so `security_id` cannot name one.",
   "type": "object",
   "properties": {
     "reason_text": {

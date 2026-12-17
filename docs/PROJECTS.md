@@ -18,7 +18,7 @@ The Transfer Agent Protocol (or [TAP](https://github.com/transfer-agent-protocol
 allows you to "create a cap table that is both onchain and offchain. The onchain cap table is the
 source of truth and the offchain cap table is a duplicate of the onchain cap table." It is based on
 the OCF standard. Fairmint is the
-[first SEC-registered trasnfer agent to use the TAP](https://blog.fairmint.com/fairmint-is-the-first-sec-registered-transfer-agent-to-integrate-with-the-transfer-agent-protocol-36c097d854d7).
+[first SEC-registered transfer agent to use the TAP](https://blog.fairmint.com/fairmint-is-the-first-sec-registered-transfer-agent-to-integrate-with-the-transfer-agent-protocol-36c097d854d7).
 
 ### Open Cap eXcel (OCX)
 
@@ -50,6 +50,13 @@ OCF standard.
 management infrastructure for all founders and investors". You can self-host their nice app template
 or pay octolane for a hosted service. They are
 [exploring OCF compatibility](https://github.com/octolane-org/cap.octolane.com/issues/14).
+
+### Capable
+
+[Capable](https://capable.so) is a hosted cap table platform for startups that imports and exports
+OCF. It reads OCF bundles (`.zip` or `.json`) and OCX workbooks, including Carta's OCX export, and
+exports a company's full cap table as OCF at any time, so a company can move its records in or out
+without rekeying them. See its [OCF export reference](https://capable.so/docs/api/ocf).
 
 ## New Project Ideas
 

@@ -27,6 +27,7 @@ import {
   isBackwardsCompatibleWrapper,
   isVersionWrapper,
 } from "../../../schema-utils/SchemaComposer.js";
+import { schemaFolder } from "../../../schema-utils/SchemaIds.js";
 
 export type SchemaNodeJson =
   | FileSchemaNodeJson
@@ -41,13 +42,8 @@ export type SchemaNodeJson =
   | VersionedSubschemaNodeJson;
 
 export default class SchemaNodeFactory {
-  static schemaTypeFromJson = (json: SchemaNodeJson) => {
-    const id = json["$id"];
-    const splitter = id.includes("/schema/")
-      ? { indicator: "/schema/", slashIndex: 0 } // handles GitHub paths
-      : { indicator: "/v/", slashIndex: 1 }; // handles schema.opencaptablecoalition.com paths
-    return id.split(splitter.indicator)[1].split("/")[splitter.slashIndex];
-  };
+  static schemaTypeFromJson = (json: SchemaNodeJson) =>
+    schemaFolder(json["$id"]);
 
   static isFileSchemaNodeJson = (
     json: SchemaNodeJson

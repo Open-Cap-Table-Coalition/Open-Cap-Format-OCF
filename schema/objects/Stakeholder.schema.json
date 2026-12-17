@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/Stakeholder.schema.json",
   "title": "Object - Stakeholder",
-  "description": "Object describing a stakeholder",
+  "description": "Use this stakeholder’s `id` wherever a record refers to the stakeholder by `stakeholder_id`. Two stakeholders can have the same name.",
   "type": "object",
   "allOf": [
     {
@@ -22,24 +22,24 @@
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StakeholderType.schema.json"
     },
     "issuer_assigned_id": {
-      "description": "This might be any sort of id assigned to the stakeholder by the issuer, such as an internal company ID for an employee stakeholder",
+      "description": "An identifier assigned by the issuer, such as an employee number. References within OCF use the stakeholder’s `id`.",
       "type": "string"
     },
     "current_relationship": {
-      "description": "What is the current relationship of the stakeholder to the issuer?",
+      "description": "The relationship of the stakeholder to the issuer as of the package's `as_of` date. Earlier relationships are not recorded here; stakeholder relationship change events record changes over time. No other object or transaction depends on this field.",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StakeholderRelationshipType.schema.json",
       "$comment": "Deprecated in v2, see `current_relationships` array instead"
     },
     "current_relationships": {
       "title": "Stakeholder - Relationships Array",
-      "description": "What is/are the current relationship(s) of the stakeholder to the issuer?",
+      "description": "The relationship(s) of the stakeholder to the issuer as of the package's `as_of` date. Earlier relationships are not recorded here; stakeholder relationship change events record changes over time. No other object or transaction depends on this field.",
       "type": "array",
       "items": {
         "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StakeholderRelationshipType.schema.json"
       }
     },
     "current_status": {
-      "description": "What is the current activity status of the stakeholder?",
+      "description": "The activity status of the stakeholder as of the package's `as_of` date. Earlier statuses are not recorded here; stakeholder status change events record changes over time. No other object or transaction depends on this field.",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StakeholderStatusType.schema.json"
     },
     "primary_contact": {

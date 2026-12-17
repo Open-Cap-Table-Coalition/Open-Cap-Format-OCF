@@ -17,12 +17,12 @@
  * consumers (codegen, ad-hoc analysis, exporters, etc.).
  */
 import path from "node:path";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 
 import yargs, { Arguments } from "yargs";
 import { hideBin } from "yargs/helpers";
 
-import { getSchemaFilepaths } from "./Loaders.js";
+import { readSchemaFiles, SCHEMA_DIR } from "./Loaders.js";
 import {
   applyExperimentalMode,
   coerceExperimentalMode,
@@ -32,32 +32,8 @@ import {
   EXPERIMENTAL_MODES,
   ExperimentalMode,
   omitEmptyComposedContainers,
-  RawSchemaJson,
 } from "./SchemaComposer.js";
 import { dereferenceAll } from "./SchemaDereferencer.js";
-
-const SCHEMA_DIR = "schema";
-
-async function readRawSchemas(
-  verbose: boolean
-): Promise<Array<{ relPath: string; json: RawSchemaJson }>> {
-  const filepaths = await getSchemaFilepaths(verbose);
-  return Promise.all(
-    filepaths.map(async (absPath) => {
-      const buf = await readFile(absPath);
-      const json = JSON.parse(buf.toString()) as RawSchemaJson;
-      // getSchemaFilepaths walks from cwd's ./schema, so paths are like
-      // "schema/objects/Foo.schema.json" or absolute — normalize either way.
-      const normalized = path.relative(process.cwd(), absPath);
-      const schemaIndex = normalized.indexOf(SCHEMA_DIR + path.sep);
-      const relPath =
-        schemaIndex >= 0
-          ? normalized.slice(schemaIndex + SCHEMA_DIR.length + 1)
-          : path.basename(absPath);
-      return { relPath, json };
-    })
-  );
-}
 
 async function writeComposedSchema(
   outDir: string,
@@ -80,9 +56,9 @@ export async function composeSchemasToDir(
 ): Promise<{ written: number }> {
   await mkdir(outDir, { recursive: true });
 
-  if (verbose) console.log(`\nReading raw schemas from ./${SCHEMA_DIR} ...`);
-  const rawEntries = await readRawSchemas(verbose);
-  const rawJsons = rawEntries.map((e) => e.json);
+  if (verbose) console.log(`\nReading raw schemas from ${SCHEMA_DIR} ...`);
+  const rawEntries = await readSchemaFiles(verbose);
+  const rawJsons = rawEntries.map((e) => e.schema);
 
   // Resolve version dispatchers per the experimental policy. Under `none` /
   // `unstable` each dispatcher collapses to its selected versioned shape (kept
@@ -103,7 +79,7 @@ export async function composeSchemasToDir(
   if (verbose)
     console.log(`\nWriting ${verb.toLowerCase()} schemas to ${outDir} ...`);
   let written = 0;
-  for (const { relPath, json } of rawEntries) {
+  for (const { path: relPath, schema: json } of rawEntries) {
     // A versioned shape that the experimental policy folded into its
     // dispatcher's public `$id`: its source file has no standalone output.
     if (!survivingIds.has(json.$id)) {
