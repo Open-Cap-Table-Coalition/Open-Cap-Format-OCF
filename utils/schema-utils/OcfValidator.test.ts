@@ -396,6 +396,26 @@ describe("the validator over /samples", () => {
     ]);
   });
 
+  it("accepts a convertible issuance that says or omits whether side letters apply", () => {
+    const file = sample("Transactions");
+    const convertible = file.items.find(
+      (item) => item.id === "test-convertible-issuance-all-fields"
+    )!;
+    file.items = [convertible];
+    delete convertible.has_side_letters;
+    expect(check(file)).toEqual([]);
+    for (const value of [true, false]) {
+      convertible.has_side_letters = value;
+      expect(check(file)).toEqual([]);
+    }
+    for (const value of [null, "YES", "UNKNOWN"]) {
+      convertible.has_side_letters = value;
+      expect(check(file)).toEqual([
+        "/items/0/has_side_letters: must be boolean",
+      ]);
+    }
+  });
+
   it("reports a valid record in a file that does not hold its type", () => {
     const file = sample("Stakeholders", (file) => {
       file.items = [samples.StockClasses.items[0]];
