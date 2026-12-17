@@ -285,37 +285,87 @@ describe("the validator over /samples", () => {
     ]);
   });
 
-  it("records both portions of an option for its first exercisable year", () => {
+  it.each([
+    { vesting_terms_id: "terms" },
+    { vesting_template_id: "template", vesting_start_date: "2021-03-01" },
+  ])("accepts per-installment option allocations with %j", (terms) => {
     const file = sample("Transactions");
-    const split = file.items.find(
-      (item) => item.object_type === "TX_EQUITY_COMPENSATION_ISO_NSO_SPLIT"
-    )!;
-    file.items = [split];
-    for (const key of ["iso_quantity", "nso_quantity"]) {
-      const quantity = split[key];
-      split[key] = "0";
-      expect(check(file)).toEqual([]);
-      split[key] = "many";
-      expect(check(file)).toEqual([
-        expect.stringContaining(`/items/0/${key}: must match pattern`),
-      ]);
-      split[key] = 100;
-      expect(check(file)).toEqual([`/items/0/${key}: must be string`]);
-      delete split[key];
-      expect(check(file)).toEqual([
-        `/items/0/${key}: must have required property '${key}'`,
-      ]);
-      split[key] = quantity;
-    }
-    split.first_exercisable_year = 2022.5;
-    expect(check(file)).toEqual([
-      "/items/0/first_exercisable_year: must be integer",
-    ]);
-    delete split.first_exercisable_year;
-    expect(check(file)).toEqual([
-      "/items/0/first_exercisable_year: must have required property 'first_exercisable_year'",
-    ]);
+    const grant = file.items.find((item) => item.security_id === "option-3")!;
+    const [first, second] = grant.vestings;
+    file.items = [{ ...grant, ...terms }];
+    expect(check(file)).toEqual([]);
+
+    // One installment can be unreported even when another is entirely NSO.
+    file.items[0].early_exercisable = false;
+    file.items[0].vestings = [
+      { date: first.date, amount: first.amount },
+      {
+        date: second.date,
+        amount: second.amount,
+        iso_quantity: "0",
+        nso_quantity: second.amount,
+      },
+    ];
+    expect(check(file)).toEqual([]);
   });
+
+  it("requires both option quantities and checks the first exercisable year", () => {
+    const grant = sample("Transactions").items.find(
+      (item) => item.security_id === "option-3"
+    )!;
+    const [first, second] = grant.vestings;
+    const checkSecond = (entry: Record<string, unknown>) =>
+      validator.checkObject({
+        ...grant,
+        vestings: [first, entry],
+      });
+    for (const key of ["iso_quantity", "nso_quantity"]) {
+      const at = "/vestings/1/" + key;
+      const incomplete = { ...second };
+      delete incomplete[key];
+      expect(checkSecond(incomplete)).toContainEqual(
+        expect.objectContaining({ at, keyword: "required" })
+      );
+      expect(checkSecond({ ...second, [key]: "many" })).toContainEqual(
+        expect.objectContaining({ at, keyword: "pattern" })
+      );
+      expect(checkSecond({ ...second, [key]: 100 })).toContainEqual(
+        expect.objectContaining({ at, keyword: "type" })
+      );
+    }
+    for (const year of [0, 2021.5, "2021"])
+      expect(
+        checkSecond({ ...second, first_exercisable_year: year })
+      ).toContainEqual(
+        expect.objectContaining({ at: "/vestings/1/first_exercisable_year" })
+      );
+    const { date, amount, first_exercisable_year } = second;
+    expect(
+      checkSecond({ date, amount, first_exercisable_year })
+    ).toContainEqual(
+      expect.objectContaining({ at: "/vestings/1", keyword: "oneOf" })
+    );
+  });
+
+  it.each(["TX_STOCK_ISSUANCE", "TX_WARRANT_ISSUANCE"])(
+    "keeps ISO/NSO quantities off %s vestings",
+    (type) => {
+      const file = sample("Transactions");
+      const issuance = file.items.find((item) => item.object_type === type)!;
+      const entry = { date: "2027-01-01", amount: "100" };
+      issuance.vestings = [entry];
+      expect(validator.checkObject(issuance)).toEqual([]);
+      issuance.vestings = [
+        { ...entry, iso_quantity: "100", nso_quantity: "0" },
+      ];
+      expect(validator.checkObject(issuance)).toContainEqual(
+        expect.objectContaining({
+          at: "/vestings/0/iso_quantity",
+          keyword: "additionalProperties",
+        })
+      );
+    }
+  );
 
   it("reports an object type no schema declares", () => {
     expect(

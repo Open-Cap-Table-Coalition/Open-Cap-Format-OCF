@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/OptionVesting.schema.json",
+  "title": "Type - Option Vesting with ISO/NSO Allocation",
+  "description": "An option installment with a calculated ISO/NSO allocation. Both quantities must be nonnegative and sum to `amount`. Use `0` for an empty portion. Use a plain Vesting when no allocation is supplied.",
+  "type": "object",
+  "properties": {
+    "date": {
+      "description": "Date the shares vest, even when the option can be exercised earlier.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Date.schema.json"
+    },
+    "amount": {
+      "description": "Total shares vesting in this installment.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Numeric.schema.json"
+    },
+    "iso_quantity": {
+      "description": "Shares in this installment treated as incentive stock options (ISOs).",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Numeric.schema.json"
+    },
+    "nso_quantity": {
+      "description": "Shares in this installment treated as nonqualified stock options (NSOs).",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Numeric.schema.json"
+    },
+    "first_exercisable_year": {
+      "description": "Calendar year in which these shares first become exercisable. Supply this when it differs from the year of `date`. If omitted, the vesting year applies.",
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": ["date", "amount", "iso_quantity", "nso_quantity"],
+  "additionalProperties": false,
+  "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/types/vesting/OptionVesting.schema.json"
+}

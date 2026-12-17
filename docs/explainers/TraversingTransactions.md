@@ -176,25 +176,52 @@ to model this in OCF, there are three transaction events:
 After recording the transfer event, the original `security_id` "BOB-001" from the original issuance
 is no longer active—it has been terminated by the transfer transaction.
 
-## ISO and NSO portions of an option
+## ISO and NSO quantities on option vestings
 
-The issuance's `compensation_type` describes the grant. Neither it nor the legacy
-`option_grant_type` gives the calculated share counts. Record those in an
-[ISO/NSO split](../schema_markdown/schema/objects/transactions/split/EquityCompensationIsoNsoSplit.md)
-for each year in which shares first become exercisable. Early exercise can make that year differ
-from the vesting year.
+Reporting ISO and NSO quantities is optional and applies only to options. For each
+[installment](../schema_markdown/schema/types/vesting/OptionVesting.md) with a calculated
+allocation, include both `iso_quantity` and `nso_quantity` in the issuance's `vestings` array. This
+includes installments that are entirely incentive stock options (ISOs) or entirely nonqualified
+stock options (NSOs). You can report future installments as soon as their dates, amounts and
+allocations are known.
 
-For each `security_id` and `first_exercisable_year`, use the latest split effective on or before the
-reporting date. If the split changes more than once on a date, report the final figures for that
-day. The two quantities cover all the shares in that year. Use zero for an empty portion. An absent
-split means the calculation was not supplied.
+For example, these 3,000 shares first become exercisable as they vest. The producer reports 1,500
+ISO shares and 1,500 NSO shares across three installments.
 
--   After a repricing, record any revised split against the same security. In the sample, `option-2`
-    changes from 4,000 ISO and 2,000 NSO shares to 5,000 and 1,000. The grant still covers 6,000
-    shares.
--   If acceleration moves shares between years, update each affected year, including a pair of zeros
-    if no shares remain in a year.
--   For a reissuance, report the split on each replacement grant under its new `security_id`.
+```json
+{
+    "vestings": [
+        { "date": "2027-01-01", "amount": "1000", "iso_quantity": "1000", "nso_quantity": "0" },
+        { "date": "2027-02-01", "amount": "1000", "iso_quantity": "500", "nso_quantity": "500" },
+        { "date": "2027-03-01", "amount": "1000", "iso_quantity": "0", "nso_quantity": "1000" }
+    ]
+}
+```
+
+-   The two quantities must be nonnegative and sum to that installment's `amount`. Use `"0"` for an
+    empty portion. Count the installment only once when totaling shares.
+-   Without a calculated allocation, keep the usual `date` and `amount` alone. The grant's
+    `compensation_type` stays the same. Even on an `OPTION_ISO` grant, a missing pair means the
+    producer supplied no allocation for that installment. If you only have annual totals, leave the
+    installment allocations unspecified.
+-   If a performance milestone leaves the vesting date unknown, keep the condition in the vesting
+    terms or template. Do not invent a date or a zero installment to carry an allocation.
+
+### Early exercise
+
+Keep the vesting date in `date`. If the shares first become exercisable in a different calendar
+year, include `first_exercisable_year` on the installment with both quantities. The year describes
+when the holder can first exercise, even if they never do. When the field is absent on a reported
+allocation, use the year of `date`. To get annual totals, group the quantities by the year the
+shares first become exercisable. If any allocations are missing, the reported quantities cover only
+the installments with a split.
+
+In the
+[issuance examples](../schema_markdown/schema/objects/transactions/issuance/EquityCompensationIssuance.md),
+`option-3` has `early_exercisable` set to `true`. All 6,000 shares are exercisable at grant in 2021.
+They vest in 2022 and 2023. Both entries carry `first_exercisable_year: 2021`, so the reported
+totals for 2021 are 4,000 ISO shares and 2,000 NSO shares. Do not count them again in the vesting
+years or add a vesting at grant.
 
 ## Settlement of Releases and Exercises
 
