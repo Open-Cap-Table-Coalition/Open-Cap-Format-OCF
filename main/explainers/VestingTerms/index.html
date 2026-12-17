@@ -799,6 +799,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#short-keys-in-an-ocx-export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Short keys in an OCX export
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -8350,6 +8361,14 @@ calendar months.</p>
 other month has a day 30, the rest of the occurrences would occur on the 30th of the month.</p>
 <p>If legal documents specify vesting using 365-day years, relative triggers should be expressed in
 days instead of months.</p>
+<h2 id="short-keys-in-an-ocx-export">Short keys in an OCX export<a class="headerlink" href="#short-keys-in-an-ocx-export" title="Permanent link">#</a></h2>
+<p>An exporter can number distinct vesting schedules by <code>VestingTerms.id</code> and letter distinct
+<code>acceleration_description</code> values (A, B, …, Z, AA, …). Sort each list by the exact string value in
+Unicode code point order before assigning keys. Reuse the same key wherever the value occurs in that
+export. Leave the acceleration key blank when the description is absent.</p>
+<p>For stock legends, first reserve every <code>code</code> that appears on exactly one template. Assign L1, L2, …
+to templates with missing or duplicate codes in template ID order, skipping reserved codes. Look up
+each <code>stock_legend_ids</code> entry by template ID and use the same code in the ledger and legend table.</p>
 
 
 
