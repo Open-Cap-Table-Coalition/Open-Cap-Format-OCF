@@ -1055,6 +1055,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../schema_markdown/schema/enums/CancellationType/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CancellationType
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../schema_markdown/schema/enums/CompensationType/" class="md-nav__link">
         
   
@@ -8091,7 +8119,9 @@ and, in the process, either:</p>
    existing issuance in whole <em>or in part</em>. Their <code>balance_security_id</code> field is meant to be used
    where an issuance is cancelled in part and some of the original securities issued under the
    original <code>security_id</code> remain outstanding, issued to the same stakeholder as the original
-   <code>security_id</code>.</li>
+   <code>security_id</code>. On a stock or equity compensation cancellation, the optional <code>cancellation_type</code>
+   says whether it is a forfeiture. When a holder leaves and forfeits only the unvested part of a
+   grant, the cancellation covers that part and <code>balance_security_id</code> names the vested remainder.</li>
 <li><strong>Conversion</strong> - Transactions composed of
    <a href="../../schema_markdown/schema/primitives/objects/transactions/conversion/Conversion/">Conversion</a>—
    which includes <code>ConvertibleConversion</code> and <code>StockConversion</code>—are terminal. These events must link

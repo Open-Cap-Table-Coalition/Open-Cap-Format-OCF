@@ -1,0 +1,9 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/CancellationType.schema.json",
+  "title": "Enum - Cancellation Type",
+  "description": "Enumeration of cancellation types. `FORFEITURE` is the loss of unvested securities because their vesting conditions can no longer be met, such as when the holder's service ends. `OTHER` is any other cancellation, including the loss of vested options when the holder is terminated for cause.",
+  "type": "string",
+  "enum": ["FORFEITURE", "OTHER"],
+  "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/enums/CancellationType.schema.json"
+}
