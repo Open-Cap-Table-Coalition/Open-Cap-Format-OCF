@@ -525,19 +525,40 @@ describe("the validator over /samples", () => {
     ).toEqual(refused);
     expect(give(stockClassRight, stockClassRight)).toEqual(refused);
 
-    // A warrant's right takes no SAFE mechanism, with or without its type.
-    const safeOnWarrant = give(
-      { conversion_mechanism: safe },
-      { conversion_mechanism: safe }
-    );
-    expect(safeOnWarrant).toContain(
-      "/items/0/exercise_triggers/0/conversion_right/conversion_mechanism: must match exactly one schema in oneOf"
-    );
-    expect(
-      safeOnWarrant.filter(
-        (problem) => !problem.startsWith("/items/0/exercise_triggers/0")
-      )
-    ).toEqual([]);
+    // Without its type, a right is still refused a mechanism that only
+    // another kind of right lists, such as a SAFE's on a warrant.
+    const mechanism = (type: string) =>
+      samples.Transactions.items
+        .flatMap((item) => item.conversion_triggers ?? item.exercise_triggers)
+        .map((trigger) => trigger?.conversion_right.conversion_mechanism)
+        .find((found) => found?.type === type);
+    const ratio = stockClassRight.conversion_mechanism;
+    for (const [onWarrant, onConvertible] of [
+      [safe, mechanism("VALUATION_BASED_CONVERSION")],
+      [
+        mechanism("CONVERTIBLE_NOTE_CONVERSION"),
+        mechanism("PPS_BASED_CONVERSION"),
+      ],
+      [ratio, ratio],
+    ]) {
+      expect(onWarrant && onConvertible).toBeTruthy();
+      const problems = give(
+        { conversion_mechanism: onWarrant },
+        { conversion_mechanism: onConvertible }
+      );
+      expect(problems).toEqual(
+        expect.arrayContaining([
+          "/items/0/exercise_triggers/0/conversion_right/conversion_mechanism: must match exactly one schema in oneOf",
+          "/items/1/conversion_triggers/0/conversion_right/conversion_mechanism: must match exactly one schema in oneOf",
+        ])
+      );
+      expect(
+        problems.filter(
+          (problem) =>
+            !/^\/items\/[01]\/(exercise|conversion)_triggers\/0/.test(problem)
+        )
+      ).toEqual([]);
+    }
   });
 
   it("reports a valid record in a file that does not hold its type", () => {
