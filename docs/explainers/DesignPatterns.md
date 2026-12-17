@@ -94,6 +94,15 @@ the record is checked against. Every name is listed in
 This creates a **composition chain**: `StockIssuance` ← `Issuance` ← `SecurityTransaction` ←
 `Transaction` ← `Object`
 
+### Change events
+
+`CE_STOCK_CLASS` and `CE_STOCK_PLAN` record
+[full snapshots](TraversingTransactions.md#stock-class-and-stock-plan-history). Each event and its
+object inherit the same attributes and required fields from `StockClassAttributes` or
+`StockPlanAttributes`. Both plan schemas enforce the [rule](#rule) that exactly one of
+`stock_class_id` and `stock_class_ids` is present. `CE_STAKEHOLDER_STATUS` and
+`CE_STAKEHOLDER_RELATIONSHIP` record individual transitions.
+
 ## Approved Patterns
 
 OCF schemas are written from a fixed list of patterns. The list is closed: a schema may use the

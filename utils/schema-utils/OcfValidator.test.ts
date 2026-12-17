@@ -191,6 +191,41 @@ describe("the validator over /samples", () => {
       expect([name, validator.check(file)]).toEqual([name, []]);
   });
 
+  it.each([
+    ["CE_STOCK_CLASS", "stock_class_id", "name", "votes_per_share"],
+    ["CE_STOCK_PLAN", "stock_plan_id", "plan_name", "initial_shares_reserved"],
+  ])(
+    "checks required fields and numeric values on %s",
+    (type, target, name, field) => {
+      const event = sample("Transactions").items.find(
+        (item) => item.object_type === type
+      )!;
+      const checkEvent = (changes: Record<string, unknown>) =>
+        validator.checkObject({ ...event, ...changes });
+      for (const key of ["id", "date", target, name, field])
+        expect(checkEvent({ [key]: undefined })).toContainEqual(
+          expect.objectContaining({ at: "/" + key, keyword: "required" })
+        );
+      expect(checkEvent({ [name]: "", [field]: "0.5" })).toEqual([]);
+      expect(checkEvent({ [field]: "abc" })).toContainEqual(
+        expect.objectContaining({ at: "/" + field, keyword: "pattern" })
+      );
+    }
+  );
+
+  it("requires exactly one stock class reference format on plan changes", () => {
+    const event = sample("Transactions").items.find(
+      (item) => item.object_type === "CE_STOCK_PLAN"
+    )!;
+    const { stock_class_ids, ...rest } = event;
+    const stock_class_id = stock_class_ids[0];
+    expect(validator.checkObject({ ...rest, stock_class_id })).toEqual([]);
+    for (const invalid of [rest, { ...event, stock_class_id }])
+      expect(validator.checkObject(invalid)).toContainEqual(
+        expect.objectContaining({ keyword: "oneOf" })
+      );
+  });
+
   it("reports a file type no schema declares, where no file was checked before", () => {
     expect(check({ file_type: "OCF_BOGUS_FILE", stuff: [] })).toEqual([
       expect.stringMatching(

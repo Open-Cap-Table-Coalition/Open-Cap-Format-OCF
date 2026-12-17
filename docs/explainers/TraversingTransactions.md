@@ -72,6 +72,29 @@ check for blank identifiers.
 Free-text identifiers that come from outside OCF, such as `custom_id`, `issuer_assigned_id` and
 `tax_id`, are not covered.
 
+## Stock class and stock plan history
+
+Stock class and plan files show the values at the manifest’s `as_of` date. History is optional. For
+prerelease exports, share the schema revision with readers so they can validate the events.
+
+Start with a dated snapshot and record another whenever an attribute changes. Each event has its own
+`id`, `date` and optional `comments`. Use the original object’s ID as `stock_class_id` on
+`CE_STOCK_CLASS` or `stock_plan_id` on `CE_STOCK_PLAN`.
+
+Include all attributes in effect on that date, even unchanged ones. An omitted optional field clears
+any previous value. Keep `initial_shares_authorized` and `initial_shares_reserved` at their original
+values. Use the existing transactions for adjustments to authorized shares, conversion ratios and
+plan pools.
+
+For a given object, read the latest snapshot on or before the requested date. For same-day changes,
+record events in effective order and take the last one in manifest `transactions_files` order, then
+file `items` order. The history is unknown before the first snapshot. The latest snapshot through
+`as_of` must match the object’s attributes.
+
+Compare consecutive snapshots to see what changed. In the
+[sample transactions](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/blob/main/samples/Transactions.ocf.json),
+Class A Common became Common Stock on February 15, 2022 and went from two votes per share to one.
+
 ## Terminal Transactions
 
 A **terminal** transaction is an OCF event which acts on a `security_id` created in one of our
