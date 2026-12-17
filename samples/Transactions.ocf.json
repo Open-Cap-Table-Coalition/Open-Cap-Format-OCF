@@ -238,6 +238,7 @@
       ],
       "seniority": 1,
       "pro_rata": "2500",
+      "has_side_letters": true,
       "comments": ["comment-one", "comment-two", "..."]
     },
     {
@@ -280,6 +281,7 @@
       ],
       "seniority": 1,
       "pro_rata": "2500",
+      "has_side_letters": false,
       "comments": ["comment-one", "comment-two", "..."]
     },
     {
