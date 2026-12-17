@@ -333,6 +333,86 @@ describe("the validator over /samples", () => {
     ]);
   });
 
+  describe("the manifest's extension fields", () => {
+    const md5 = "0".repeat(32);
+    // The problems in the sample manifest with `fields` added.
+    const manifest = (fields: object) =>
+      check(sample("Manifest", (file) => Object.assign(file, fields)));
+    // The problems in the sample manifest with `entry` alone in `field`.
+    const listing = (field: string, entry: object) =>
+      manifest({ [field]: [entry] });
+
+    it("accepts declared profiles and vendor extensions, with their files", () => {
+      expect(
+        manifest({
+          profiles: [{ id: "ocf.example", version: "1.0.0" }],
+          profile_files: [{ filepath: "profiles/ocf.example/a.json", md5 }],
+          vendor_extensions: [
+            { id: "com.example.notes", version: "2.1.0-beta+1" },
+          ],
+          vendor_extension_files: [
+            { filepath: "vendor/com.example.notes/a.json", md5 },
+          ],
+        })
+      ).toEqual([]);
+      expect(manifest({ profiles: [], profile_files: [] })).toEqual([]);
+    });
+
+    it("reports a declaration that lacks an id or a version, or adds a field", () => {
+      expect(listing("profiles", { id: "ocf.example" })).toEqual([
+        "/profiles/0/version: must have required property 'version'",
+      ]);
+      expect(listing("vendor_extensions", { version: "1.0.0" })).toEqual([
+        "/vendor_extensions/0/id: must have required property 'id'",
+      ]);
+      const extra = { id: "ocf.example", version: "1.0.0", x: 1 };
+      expect(listing("profiles", extra)).toEqual([
+        "/profiles/0/x: must NOT have additional properties",
+      ]);
+    });
+
+    it.each([
+      ["profiles", ""],
+      ["profiles", "x.y"],
+      ["profiles", "ocf.../x"],
+      ["vendor_extensions", "com.example"],
+      // Each list takes the ids of its own namespace only.
+      ["profiles", "com.example.notes"],
+      ["vendor_extensions", "ocf.example"],
+    ])("reports an id in %s that is not an extension id: %j", (field, id) => {
+      expect(listing(field, { id, version: "1.0.0" })).toEqual([
+        expect.stringMatching(`^/${field}/0/id: must match pattern`),
+      ]);
+    });
+
+    // Semantic Versioning 2.0.0 allows no leading zero in a number and no
+    // empty identifier.
+    it.each(["1.0", "01.2.3", "1.0.0-01", "1.0.0-alpha..1", "1.0.0+."])(
+      "reports a version that is not semver: %j",
+      (version) => {
+        expect(listing("profiles", { id: "ocf.example", version })).toEqual([
+          expect.stringMatching("^/profiles/0/version: must match pattern"),
+        ]);
+      }
+    );
+
+    it.each(["0.0.0", "10.20.30", "1.0.0-0.3.7", "1.0.0-x-y.1", "1.0.0+001"])(
+      "accepts semver version %j",
+      (version) => {
+        expect(
+          listing("vendor_extensions", { id: "com.a.b", version })
+        ).toEqual([]);
+      }
+    );
+
+    it("reports a listed file without its checksum", () => {
+      const file = { filepath: "vendor/com.example.notes/a.json" };
+      expect(listing("vendor_extension_files", file)).toEqual([
+        "/vendor_extension_files/0/md5: must have required property 'md5'",
+      ]);
+    });
+  });
+
   it("checks a file without items, the manifest, against its schema", () => {
     expect(
       check(

@@ -12,6 +12,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { verifyDirectory } from "../lib/export.mjs";
+import { catalog } from "../lib/schema.mjs";
 import { run } from "./support/cli.mjs";
 import { extend, filepath } from "./support/extend.mjs";
 import {
@@ -24,6 +25,7 @@ import {
   registryWith,
   releaseSource,
   schemas,
+  selected,
   stakeholder,
 } from "./support/extension-fixture.mjs";
 
@@ -181,10 +183,23 @@ test("extension declarations, files, and registry rows are cross-checked", async
     profile_files: [],
     vendor_extensions: [example],
   });
-  // The wrong list for the ID is not a registry matter, registered or not.
-  await assert.rejects(check(), {
-    message: 'vendor_extensions IDs must start with "com.": ocf.example',
-  });
+  // The wrong list for the ID is not a registry matter, registered or not:
+  // the manifest schema gives each list the IDs of its own namespace.
+  await assert.rejects(
+    check(),
+    /\/vendor_extensions\/0\/id must match pattern/
+  );
+  // The CLI checks the namespace itself too, for schemas that do not.
+  const loose = structuredClone(selected);
+  const lists = loose["files/OCFManifestFile.schema.json"].properties;
+  lists.vendor_extensions.items = lists.profiles.items;
+  await assert.rejects(
+    verifyDirectory(out, catalog(loose), {
+      includeExtensions: true,
+      registryDir,
+    }),
+    { message: 'vendor_extensions IDs must start with "com.": ocf.example' }
+  );
   await extend(out, { profiles: [] });
   const missingRegistry = join(out, "no-registry");
   await assert.rejects(
