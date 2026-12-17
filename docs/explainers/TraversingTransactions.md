@@ -117,13 +117,15 @@ The following transactions are terminal:
    repurchased. Their `balance_security_id` field is meant to be used where an issuance is only
    repurchased in part and some of the original securities issued under the original `security_id`
    remain outstanding, issued to the same stakeholder as the original `security_id`.
-5. **Reissuance** - Transactions should be used in situations analogous to where a certificate might
-   be reissued (such as with new legends). The
-   [Stock Reissuance](../schema_markdown/schema/objects/transactions/reissuance/StockReissuance.md)
-   transaction must link to the `security_id` of the original stock issuance that is being reissued.
-   There is no `balance_security_id` field as, in such cases, we require an issuance to be reissued
-   in full. There can be multiple issuances resulting from a single reissuance, however, so each
-   reissuance can point to multiple `resulting_security_ids`.
+5. **Reissuance** - A
+   [stock reissuance](../schema_markdown/schema/objects/transactions/reissuance/StockReissuance.md)
+   or
+   [equity compensation reissuance](../schema_markdown/schema/objects/transactions/reissuance/EquityCompensationReissuance.md)
+   replaces the original `security_id` in full. List each new issuance's `security_id` in
+   `resulting_security_ids`. There is no `balance_security_id`. For example, when replacing an
+   option to change its exercise price and expiration date, record both terms on the new grant. A
+   [repricing](../schema_markdown/schema/objects/transactions/repricing/EquityCompensationRepricing.md)
+   changes the price on the existing grant and keeps its `security_id`.
 6. **Transfer** - Transactions composed of
    [Transfer](../schema_markdown/schema/primitives/objects/transactions/transfer/Transfer.md)— which
    includes `StockTransfer`, `WarrantTransfer`, `PlanSecurityTransfer`, and
