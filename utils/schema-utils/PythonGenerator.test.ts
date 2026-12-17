@@ -333,18 +333,34 @@ describe("generatePython on a field a class body cannot declare", () => {
   const TAGGED: RawSchemaJson = {
     $id: `${BASE}/primitives/types/Tagged.schema.json`,
     type: "object",
-    properties: { class: { type: "string" }, name: { type: "string" } },
+    properties: {
+      class: { description: "What kind of tag", type: "string" },
+      from: { type: "string" },
+      name: { type: "string" },
+    },
     required: ["class"],
   };
+  // Adds a field named for a keyword, which no base declares.
   const TAG: RawSchemaJson = {
     $id: `${BASE}/types/Tag.schema.json`,
     type: "object",
     allOf: [ref("primitives/types/Tagged")],
     properties: {
-      class: { const: "X" },
+      class: {},
+      from: {},
       name: {},
       in: ref("types/Zone"),
     },
+    additionalProperties: false,
+  };
+  // Narrows one keyword field of its base and requires another.
+  const LABEL: RawSchemaJson = {
+    $id: `${BASE}/types/Label.schema.json`,
+    description: "A tag with a fixed kind",
+    type: "object",
+    allOf: [ref("primitives/types/Tagged")],
+    properties: { class: { const: "X" }, from: {}, name: {} },
+    required: ["from"],
     additionalProperties: false,
   };
   const ZONE: RawSchemaJson = {
@@ -357,6 +373,7 @@ describe("generatePython on a field a class body cannot declare", () => {
     MONETARY,
     TAGGED,
     TAG,
+    LABEL,
     ZONE,
   ]);
 
@@ -384,14 +401,34 @@ describe("generatePython on a field a class body cannot declare", () => {
     );
   });
 
-  it("puts those fields first among the bases of a class that has bases", () => {
-    // The base's field is ReadOnly, so a class built from it may narrow it.
+  it("builds a class from those fields and from its bases, when no base declares them", () => {
+    // A schema written later is quoted, as it is in a class body.
+    expect(source).toContain(
+      [
+        "_TagFields = TypedDict(",
+        '    "_TagFields",',
+        "    {",
+        '        "in": NotRequired["Zone"],',
+        "    },",
+        ")",
+        "",
+        "",
+        "class Tag(_TagFields, Tagged):",
+        "    pass",
+      ].join("\n")
+    );
+  });
+
+  it("writes a class whole in the functional form when it narrows or requires such a field of a base", () => {
+    // Label changes both fields, so its base makes them ReadOnly.
     expect(source).toContain(
       [
         "_TaggedFields = TypedDict(",
         '    "_TaggedFields",',
         "    {",
+        "        # What kind of tag",
         '        "class": ReadOnly[str],',
+        '        "from": NotRequired[ReadOnly[str]],',
         "    },",
         ")",
         "",
@@ -400,20 +437,22 @@ describe("generatePython on a field a class body cannot declare", () => {
         "    name: NotRequired[str]",
       ].join("\n")
     );
-    // A schema written later is quoted, as it is in a class body.
+    // Built from Tagged, Label would take Tagged's optional `from`. Written
+    // whole, it keeps every field, with the description its base gives.
     expect(source).toContain(
       [
-        "_TagFields = TypedDict(",
-        '    "_TagFields",',
+        "# A tag with a fixed kind",
+        "Label = TypedDict(",
+        '    "Label",',
         "    {",
+        "        # What kind of tag",
         '        "class": Literal["X"],',
-        '        "in": NotRequired["Zone"],',
+        '        "from": str,',
+        '        "name": NotRequired[str],',
         "    },",
         ")",
         "",
         "",
-        "class Tag(_TagFields, Tagged):",
-        "    pass",
       ].join("\n")
     );
   });

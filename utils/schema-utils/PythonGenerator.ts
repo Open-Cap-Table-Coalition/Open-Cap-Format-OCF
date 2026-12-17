@@ -18,7 +18,9 @@
  *
  * A field whose name a class body cannot hold, such as `class`, goes in a
  * `_NameFields` TypedDict written in the functional form, `TypedDict("...",
- * {"class": str})`, which the class is also built from.
+ * {"class": str})`, which the class is also built from. A class that narrows
+ * or requires such a field of a base is written whole in that form instead,
+ * with every field it has and no bases.
  *
  * Two things follow from keeping the composition:
  *
@@ -489,23 +491,64 @@ export function generatePython(
         : valueType;
       return about.required ? kept : `NotRequired[${kept}]`;
     };
-    const describes = (field: string): string => {
-      const about = schema.properties?.[field]?.description;
-      return includeDescriptions && typeof about === "string"
-        ? about.trim()
-        : "";
+    /** The description of a field in this schema, or with `inherited` in the
+     *  nearest schema it is built from that describes the field. */
+    const describes = (field: string, inherited = false): string => {
+      if (!includeDescriptions) return "";
+      for (const one of inherited ? [id, ...builtFrom(id)] : [id]) {
+        const about = registry[one].properties?.[field]?.description;
+        if (typeof about === "string" && about.trim()) return about.trim();
+      }
+      return "";
     };
+    /** `Name = TypedDict("Name", {...})`. A dict entry cannot carry a
+     *  docstring, so a field's description is a comment above it. */
+    const functionalForm = (
+      typeName: string,
+      entries: [string, Field][],
+      inherited = false
+    ): string =>
+      [
+        `${typeName} = TypedDict(`,
+        `    ${JSON.stringify(typeName)},`,
+        "    {",
+        ...entries.flatMap(([field, about]) => [
+          ...wrap(describes(field, inherited), LINE_WIDTH - 10).map(
+            (line) => `        # ${line}`
+          ),
+          `        ${JSON.stringify(field)}: ${qualified(field, about)},`,
+        ]),
+        "    },",
+        ")",
+      ].join("\n");
 
-    // A field the class body cannot declare goes in a TypedDict written in
-    // the functional form, which takes any key, and the class is built from
-    // that too. It comes first among the bases: after a base that declares
-    // the field ReadOnly, pyright refuses the narrower type. Even first,
-    // pyright reads a field narrowed this way with the base's type, where
-    // mypy reads the narrower one. Its name starts with an underscore and
-    // ends in "Fields", which no schema's name or other private name does.
+    // A field the class body cannot declare is written in the functional
+    // form, which takes any key.
     const functional = fields.filter(
       ([field]) => !declarableInClassBody(field)
     );
+    // A class that changes such a field of a base, as when it narrows the
+    // field or requires it, is written whole in that form, with every field
+    // it has and no bases. Built from that base, it would take the base's
+    // declaration of the field: at runtime and in pyright, a later base
+    // overrides an earlier one, and with the base first pyright refuses the
+    // class. A TypedDict is structural, so it is still each of its bases.
+    if (
+      functional.some(([field]) =>
+        basesOf(id).some((base) => says(base, field))
+      )
+    ) {
+      const every = fieldNames(id).flatMap((field): [string, Field][] => {
+        const about = says(id, field);
+        return about ? [[field, about]] : [];
+      });
+      return comment(schema) + functionalForm(name, every, true);
+    }
+
+    // Otherwise those fields go in a private TypedDict that the class is also
+    // built from. No base declares them, so they cannot clash. Its name starts
+    // with an underscore and ends in "Fields", which no schema's name or other
+    // private name does.
     const helper = `_${name}Fields`;
     const bases = [
       ...(functional.length ? [helper] : []),
@@ -523,25 +566,7 @@ export function generatePython(
     if (lines.length === 1) lines.push("    pass");
     while (lines[lines.length - 1] === "") lines.pop();
     if (!functional.length) return lines.join("\n");
-
-    // A dict entry cannot carry a docstring, so a description is a comment.
-    const entries = functional.flatMap(([field, about]) => [
-      ...wrap(describes(field), LINE_WIDTH - 10).map(
-        (line) => `        # ${line}`
-      ),
-      `        ${JSON.stringify(field)}: ${qualified(field, about)},`,
-    ]);
-    return [
-      `${helper} = TypedDict(`,
-      `    ${JSON.stringify(helper)},`,
-      "    {",
-      ...entries,
-      "    },",
-      ")",
-      "",
-      "",
-      ...lines,
-    ].join("\n");
+    return `${functionalForm(helper, functional)}\n\n\n${lines.join("\n")}`;
   };
 
   const declare = (id: string): string => {
@@ -691,12 +716,12 @@ export function generatePython(
   let source = header;
   let previous = "class";
   for (const part of parts) {
-    // A class may come after the TypedDict that holds the fields its body
-    // cannot declare.
+    // A class written in the functional form, or after the TypedDict that
+    // holds the fields its body cannot declare, is spaced as a class.
     const kind =
       part.startsWith("class ") ||
       part.startsWith("# -") ||
-      /^\w+ = TypedDict\(\n/.test(part)
+      /^(?:#[^\n]*\n)*\w+ = TypedDict\(\n/.test(part)
         ? "class"
         : "alias";
     source += kind === "class" || previous === "class" ? "\n\n\n" : "\n\n";
