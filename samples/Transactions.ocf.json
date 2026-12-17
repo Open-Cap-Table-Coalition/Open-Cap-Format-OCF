@@ -834,6 +834,7 @@
     {
       "object_type": "TX_STOCK_ISSUANCE",
       "id": "test-stock-issuance-full-fields",
+      "certificate_type": "DIGITAL",
       "security_id": "test-stock-issuance-security-id",
       "date": "2022-02-01",
       "security_law_exemptions": [
