@@ -126,6 +126,42 @@ This schema is a **version dispatcher**: the stable public identifier above reso
 [
   {
     "object_type": "TX_EQUITY_COMPENSATION_ISSUANCE",
+    "id": "grant-1",
+    "security_id": "option-1",
+    "date": "2021-06-01",
+    "stakeholder_id": "stakeholder-sample-individual-all-fields",
+    "custom_id": "OPT-1",
+    "stock_plan_id": "257e5da9-5268-465c-84be-f6d4d4703a9b",
+    "compensation_type": "OPTION_ISO",
+    "quantity": "6000",
+    "exercise_price": {
+      "amount": "10.00",
+      "currency": "USD"
+    },
+    "expiration_date": "2031-05-31",
+    "security_law_exemptions": [],
+    "termination_exercise_windows": []
+  },
+  {
+    "object_type": "TX_EQUITY_COMPENSATION_ISSUANCE",
+    "id": "grant-2",
+    "security_id": "option-2",
+    "date": "2022-02-01",
+    "stakeholder_id": "stakeholder-sample-individual-all-fields",
+    "custom_id": "OPT-2",
+    "stock_plan_id": "257e5da9-5268-465c-84be-f6d4d4703a9b",
+    "compensation_type": "OPTION_ISO",
+    "quantity": "6000",
+    "exercise_price": {
+      "amount": "7.00",
+      "currency": "USD"
+    },
+    "expiration_date": "2032-01-31",
+    "security_law_exemptions": [],
+    "termination_exercise_windows": []
+  },
+  {
+    "object_type": "TX_EQUITY_COMPENSATION_ISSUANCE",
     "id": "test-plan-security-issuance-minimal",
     "security_id": "test-plan-security-id",
     "date": "2019-12-12",
