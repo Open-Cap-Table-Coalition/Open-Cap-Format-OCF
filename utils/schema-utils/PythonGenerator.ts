@@ -16,6 +16,12 @@
  * `class StockTransfer(Object, Transaction, SecurityTransaction, Transfer)`,
  * and the primitives are always emitted, because they are the base classes.
  *
+ * A field whose name a class body cannot hold, such as `class`, goes in a
+ * `_NameFields` TypedDict written in the functional form, `TypedDict("...",
+ * {"class": str})`, which the class is also built from. A class that narrows
+ * or requires such a field of a base is written whole in that form instead,
+ * with every field it has and no bases.
+ *
  * Two things follow from keeping the composition:
  *
  *   - A schema often narrows a field of a schema it is built from. Every object
@@ -122,6 +128,25 @@ const SCALARS: { [jsonType: string]: string } = {
 const NOT_A_TYPE = new Set(["description", "title", "$comment"]);
 
 const LINE_WIDTH = 100;
+
+/** Python's keywords, the same from 3.10, the oldest Python the package
+ *  supports. The soft keywords (`type`, `match`, `case`, `_`) are not here:
+ *  they are ordinary names in a class body. */
+const PYTHON_KEYWORDS = new Set(
+  (
+    "False None True and as assert async await break class continue def del " +
+    "elif else except finally for from global if import in is lambda nonlocal " +
+    "not or pass raise return try while with yield"
+  ).split(" ")
+);
+
+/** Whether a class body can declare a field by this name as it is written. A
+ *  keyword, or a name that is not an identifier, does not parse there, and
+ *  Python renames a field such as `__local` to `_ClassName__local`. */
+const declarableInClassBody = (name: string): boolean =>
+  /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) &&
+  !PYTHON_KEYWORDS.has(name) &&
+  !(name.startsWith("__") && !name.endsWith("__"));
 
 /** A field as one schema sees it: its Python type and whether it is required. */
 type Field = { type: string; required: boolean; refs: string[] };
@@ -453,30 +478,95 @@ export function generatePython(
   const emitted = new Set<string>();
   const declareClass = (id: string): string => {
     const schema = registry[id];
-    const bases = basesOf(id).map(nameOf).join(", ") || "TypedDict";
-    const lines = [`class ${nameOf(id)}(${bases}):`];
-    const text = includeDescriptions ? describe(schema) : "";
-    if (text) lines.push(docstring(text, "    "), "");
-    for (const [name, field] of declared(id)) {
+    const name = nameOf(id);
+    const fields = [...declared(id)];
+    const qualified = (field: string, about: Field): string => {
       // TypedDict must see the qualifiers when it builds the class. Only
       // postpone the value type if it names a later declaration or itself.
-      const valueType = field.refs.some((ref) => !emitted.has(ref))
-        ? JSON.stringify(field.type)
-        : field.type;
-      const kept = redeclared.has(`${id}\n${name}`)
+      const valueType = about.refs.some((ref) => !emitted.has(ref))
+        ? JSON.stringify(about.type)
+        : about.type;
+      const kept = redeclared.has(`${id}\n${field}`)
         ? `ReadOnly[${valueType}]`
         : valueType;
-      lines.push(
-        `    ${name}: ${field.required ? kept : `NotRequired[${kept}]`}`
-      );
-      const about = schema.properties?.[name]?.description;
-      if (includeDescriptions && typeof about === "string" && about.trim()) {
-        lines.push(docstring(about.trim(), "    "));
+      return about.required ? kept : `NotRequired[${kept}]`;
+    };
+    /** The description of a field in this schema, or with `inherited` in the
+     *  nearest schema it is built from that describes the field. */
+    const describes = (field: string, inherited = false): string => {
+      if (!includeDescriptions) return "";
+      for (const one of inherited ? [id, ...builtFrom(id)] : [id]) {
+        const about = registry[one].properties?.[field]?.description;
+        if (typeof about === "string" && about.trim()) return about.trim();
       }
+      return "";
+    };
+    /** `Name = TypedDict("Name", {...})`. A dict entry cannot carry a
+     *  docstring, so a field's description is a comment above it. */
+    const functionalForm = (
+      typeName: string,
+      entries: [string, Field][],
+      inherited = false
+    ): string =>
+      [
+        `${typeName} = TypedDict(`,
+        `    ${JSON.stringify(typeName)},`,
+        "    {",
+        ...entries.flatMap(([field, about]) => [
+          ...wrap(describes(field, inherited), LINE_WIDTH - 10).map(
+            (line) => `        # ${line}`
+          ),
+          `        ${JSON.stringify(field)}: ${qualified(field, about)},`,
+        ]),
+        "    },",
+        ")",
+      ].join("\n");
+
+    // A field the class body cannot declare is written in the functional
+    // form, which takes any key.
+    const functional = fields.filter(
+      ([field]) => !declarableInClassBody(field)
+    );
+    // A class that changes such a field of a base, as when it narrows the
+    // field or requires it, is written whole in that form, with every field
+    // it has and no bases. Built from that base, it would take the base's
+    // declaration of the field: at runtime and in pyright, a later base
+    // overrides an earlier one, and with the base first pyright refuses the
+    // class. A TypedDict is structural, so it is still each of its bases.
+    if (
+      functional.some(([field]) =>
+        basesOf(id).some((base) => says(base, field))
+      )
+    ) {
+      const every = fieldNames(id).flatMap((field): [string, Field][] => {
+        const about = says(id, field);
+        return about ? [[field, about]] : [];
+      });
+      return comment(schema) + functionalForm(name, every, true);
+    }
+
+    // Otherwise those fields go in a private TypedDict that the class is also
+    // built from. No base declares them, so they cannot clash. Its name starts
+    // with an underscore and ends in "Fields", which no schema's name or other
+    // private name does.
+    const helper = `_${name}Fields`;
+    const bases = [
+      ...(functional.length ? [helper] : []),
+      ...basesOf(id).map(nameOf),
+    ];
+    const lines = [`class ${name}(${bases.join(", ") || "TypedDict"}):`];
+    const text = includeDescriptions ? describe(schema) : "";
+    if (text) lines.push(docstring(text, "    "), "");
+    for (const [field, about] of fields) {
+      if (!declarableInClassBody(field)) continue;
+      lines.push(`    ${field}: ${qualified(field, about)}`);
+      const said = describes(field);
+      if (said) lines.push(docstring(said, "    "));
     }
     if (lines.length === 1) lines.push("    pass");
     while (lines[lines.length - 1] === "") lines.pop();
-    return lines.join("\n");
+    if (!functional.length) return lines.join("\n");
+    return `${functionalForm(helper, functional)}\n\n\n${lines.join("\n")}`;
   };
 
   const declare = (id: string): string => {
@@ -626,8 +716,14 @@ export function generatePython(
   let source = header;
   let previous = "class";
   for (const part of parts) {
+    // A class written in the functional form, or after the TypedDict that
+    // holds the fields its body cannot declare, is spaced as a class.
     const kind =
-      part.startsWith("class ") || part.startsWith("# -") ? "class" : "alias";
+      part.startsWith("class ") ||
+      part.startsWith("# -") ||
+      /^(?:#[^\n]*\n)*\w+ = TypedDict\(\n/.test(part)
+        ? "class"
+        : "alias";
     source += kind === "class" || previous === "class" ? "\n\n\n" : "\n\n";
     source += part;
     previous = kind;

@@ -75,3 +75,41 @@ describe.each(COMMANDS)("%s", (script, language, generate, options, own) => {
     expect(failed.stderr).toContain("--fail-on-warnings is set; failing.");
   }, 60_000);
 });
+
+describe("GeneratePythonTypes.ts on a field named for a keyword", () => {
+  // A folder whose /schema holds one type with a field named `class`.
+  const keywords = resolve("build", "typegen-keyword-test");
+  const written = join(keywords, "ocf_types.py");
+  const coin = {
+    $id: "https://example.com/schema/types/Coin.schema.json",
+    type: "object",
+    properties: { class: { type: "string" }, value: { type: "string" } },
+    required: ["class"],
+  };
+  fs.mkdirSync(join(keywords, "schema"), { recursive: true });
+  fs.writeFileSync(
+    join(keywords, "schema", "Coin.schema.json"),
+    JSON.stringify(coin)
+  );
+  afterAll(() => fs.rmSync(keywords, { recursive: true }));
+
+  it("writes a module that declares it in the functional form", () => {
+    const script = resolve("utils/schema-utils/GeneratePythonTypes.ts");
+    const found = spawnSync(
+      process.execPath,
+      [...NODE, script, "--out", written, "--fail-on-warnings"],
+      { cwd: keywords, encoding: "utf8" }
+    );
+    expect(found).toMatchObject({
+      status: 0,
+      stderr: "",
+      stdout: `Generated 1 Python types into ${written}\n`,
+    });
+    const module = fs.readFileSync(written, "utf8");
+    expect(module).toBe(generatePython([coin]).source);
+    expect(module).toContain('        "class": str,');
+    expect(module).toContain(
+      "class Coin(_CoinFields):\n    value: NotRequired[str]"
+    );
+  }, 60_000);
+});
