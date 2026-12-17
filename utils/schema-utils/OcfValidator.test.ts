@@ -473,6 +473,73 @@ describe("the validator over /samples", () => {
     }
   });
 
+  it("accepts in a trigger only the conversion right of the security that lists it", () => {
+    const file = sample("Transactions");
+    const [warrant, convertible] = [
+      "test-warrant-issuance-minimal",
+      "test-convertible-issuance-all-fields",
+    ].map((id) => file.items.find((item) => item.id === id)!);
+    file.items = [warrant, convertible];
+    const give = (warrantRight: object, convertibleRight: object) => {
+      warrant.exercise_triggers[0].conversion_right = warrantRight;
+      convertible.conversion_triggers[0].conversion_right = convertibleRight;
+      return check(file);
+    };
+    const fixed = {
+      type: "FIXED_AMOUNT_CONVERSION",
+      converts_to_quantity: "1000",
+    };
+    const safe = { type: "SAFE_CONVERSION", conversion_mfn: false };
+    const stockClassRight = {
+      ...samples.StockClasses.items.find(
+        (item) => item.conversion_rights?.length
+      )!.conversion_rights[0],
+      type: "STOCK_CLASS_CONVERSION_RIGHT",
+    };
+
+    // A right that leaves out its type is the right of the security that
+    // lists it, whichever mechanism it uses.
+    expect(
+      give({ conversion_mechanism: fixed }, { conversion_mechanism: fixed })
+    ).toEqual([]);
+    expect(
+      give({ conversion_mechanism: fixed }, { conversion_mechanism: safe })
+    ).toEqual([]);
+
+    // Each security refuses the other's right, and a stock class's.
+    const refused = [
+      '/items/0/exercise_triggers/0/conversion_right/type: must be equal to constant: "WARRANT_CONVERSION_RIGHT"',
+      "/items/0/exercise_triggers/0: must match a schema in anyOf",
+      '/items/1/conversion_triggers/0/conversion_right/type: must be equal to constant: "CONVERTIBLE_CONVERSION_RIGHT"',
+      "/items/1/conversion_triggers/0: must match a schema in anyOf",
+    ];
+    expect(
+      give(
+        {
+          type: "CONVERTIBLE_CONVERSION_RIGHT",
+          converts_to_future_round: true,
+          conversion_mechanism: safe,
+        },
+        { type: "WARRANT_CONVERSION_RIGHT", conversion_mechanism: fixed }
+      )
+    ).toEqual(refused);
+    expect(give(stockClassRight, stockClassRight)).toEqual(refused);
+
+    // A warrant's right takes no SAFE mechanism, with or without its type.
+    const safeOnWarrant = give(
+      { conversion_mechanism: safe },
+      { conversion_mechanism: safe }
+    );
+    expect(safeOnWarrant).toContain(
+      "/items/0/exercise_triggers/0/conversion_right/conversion_mechanism: must match exactly one schema in oneOf"
+    );
+    expect(
+      safeOnWarrant.filter(
+        (problem) => !problem.startsWith("/items/0/exercise_triggers/0")
+      )
+    ).toEqual([]);
+  });
+
   it("reports a valid record in a file that does not hold its type", () => {
     const file = sample("Stakeholders", (file) => {
       file.items = [samples.StockClasses.items[0]];

@@ -121,7 +121,7 @@ ocf add warrants.ocf.zip TX_WARRANT_ISSUANCE --in - <<'EOF'
 EOF
 ```
 
-[`ELECTIVE_IN_RANGE`](../../schema_markdown/schema/types/conversion_triggers/ElectiveConversionInDateRangeTrigger.md)
+[`ELECTIVE_IN_RANGE`](../../schema_markdown/schema/types/conversion_triggers/ElectiveExerciseInDateRangeTrigger.md)
 lets Ridgeline choose any date in the range, including both endpoints. The right names the
 [Common Stock class](./samples/StockClasses.ocf.json) by ID. The instrument fixes the share count,
 so `quantity` and `converts_to_quantity` both say 50,000.
@@ -177,7 +177,7 @@ ocf add warrants.ocf.zip TX_WARRANT_ISSUANCE --in - <<'EOF'
 EOF
 ```
 
-[`ELECTIVE_ON_CONDITION`](../../schema_markdown/schema/types/conversion_triggers/ElectiveConversionOnConditionTrigger.md)
+[`ELECTIVE_ON_CONDITION`](../../schema_markdown/schema/types/conversion_triggers/ElectiveExerciseOnConditionTrigger.md)
 lets Harbor Street decide whether to exercise once the condition is met. Set
 `converts_to_future_round` to `true` and omit `converts_to_stock_class_id` because the new class has
 no ID yet. With `discount` set to `false`, Harbor Street pays the investors' price.
