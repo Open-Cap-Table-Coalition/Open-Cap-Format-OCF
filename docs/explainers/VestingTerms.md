@@ -331,11 +331,14 @@ days instead of months.
 
 ## Vesting for convertibles
 
-A [convertible issuance][convertible] can reference a schedule with `vesting_terms_id` or list exact
-dates and amounts in `vestings`. If both are present, they must describe the same schedule. Count
-each installment once. Omitting both means the convertible is fully vested on issuance. JSON Schema
-checks the shape of each field. Comparing the two schedules requires reading the referenced terms
-and transactions.
+On a [convertible issuance][convertible], producers may reference a schedule with
+`vesting_terms_id`, list exact dates and amounts in `vestings`, or provide both. If both are
+present, they must describe the same schedule. Omitting both means the convertible is fully vested
+on issuance.
+
+Consumers may use `vestings` directly without resolving `vesting_terms_id`. Count each installment
+once. Conflicting schedules indicate inconsistent data. JSON Schema checks the structure of each
+field. Verifying that the schedules agree requires reading the referenced terms and transactions.
 
 ### A SAFE with a USD 48,000 investment
 
