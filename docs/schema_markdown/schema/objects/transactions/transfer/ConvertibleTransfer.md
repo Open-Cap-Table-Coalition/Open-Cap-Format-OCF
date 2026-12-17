@@ -2,7 +2,7 @@
 
 `https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/transfer/ConvertibleTransfer.schema.json`
 
-**Description:** _Records the transfer or sale of a convertible security, specifying the amount exchanged, the resulting new securities, and the original security ID. Supports tracking partial transfers and associated monetary consideration._
+**Description:** _Transfers all or part of a convertible security. Specify exactly one of `amount` or `portion_transferred`. For a partial transfer, identify the retained security in `balance_security_id`._
 
 **Data Type:** `OCF Object - TX_CONVERTIBLE_TRANSFER`
 
@@ -25,7 +25,14 @@
 | resulting_security_ids | [`STRING`]</br>_At least 1 item; items are unique_                                                               | The `security_id` of each new issuance that results from this transaction.                                                                                                                                                                                                                                                                                                                                                                                                                                  | `REQUIRED` |
 | consideration_text     | `STRING`                                                                                                         | Unstructured text description of consideration provided in exchange for security transfer                                                                                                                                                                                                                                                                                                                                                                                                                   | -          |
 | balance_security_id    | `STRING`                                                                                                         | Identifier for the security that holds the remainder balance (for partial transfers). Omit when nothing remains; when supplied, it must not be empty or only whitespace.                                                                                                                                                                                                                                                                                                                                    | -          |
-| amount                 | [schema/types/Monetary](../../../types/Monetary.md)                                                              | Amount of monetary value transferred                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `REQUIRED` |
+| amount                 | [schema/types/Monetary](../../../types/Monetary.md)                                                              | Contractual monetary amount transferred, expressed in the currency of the convertible's investment amount. Record any price paid by the transferee in `consideration_text`.                                                                                                                                                                                                                                                                                                                                 | -          |
+| portion_transferred    | [schema/types/Ratio](../../../types/Ratio.md)                                                                    | Total fraction of the conversion entitlement under `security_id` immediately before transfer that passes to all recipients combined. Use this field for an entitlement with no monetary amount. Both terms must be positive and the numerator must not exceed the denominator. Use 1/1 for full transfer.                                                                                                                                                                                                   | -          |
+
+**Rules:**
+
+- Exactly one of:
+    - `amount` is present
+    - `portion_transferred` is present
 
 **Source Code:** [schema/objects/transactions/transfer/ConvertibleTransfer](../../../../../../schema/objects/transactions/transfer/ConvertibleTransfer.schema.json)
 
@@ -33,6 +40,20 @@
 
 ```json
 [
+  {
+    "object_type": "TX_CONVERTIBLE_TRANSFER",
+    "id": "test-fixed-share-transfer",
+    "security_id": "fixed-share-right",
+    "date": "2022-03-18",
+    "portion_transferred": {
+      "numerator": "1",
+      "denominator": "4"
+    },
+    "resulting_security_ids": [
+      "fixed-share-transferred"
+    ],
+    "balance_security_id": "fixed-share-balance"
+  },
   {
     "object_type": "TX_CONVERTIBLE_TRANSFER",
     "id": "test-convertible-transfer-minimal",

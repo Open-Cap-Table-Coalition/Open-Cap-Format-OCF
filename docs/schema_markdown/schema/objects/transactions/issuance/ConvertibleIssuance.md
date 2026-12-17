@@ -28,7 +28,7 @@
 | stockholder_approval_date | [schema/types/Date](../../../types/Date.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Date on which the stockholders approved the security                                                                                                                                                                                                                                                                                                                                                                                                                                                        | -          |
 | consideration_text        | `STRING`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Unstructured text description of consideration provided in exchange for security issuance                                                                                                                                                                                                                                                                                                                                                                                                                   | -          |
 | security_law_exemptions   | [ [schema/types/SecurityExemption](../../../types/SecurityExemption.md) ]                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | List of security law exemptions (and applicable jurisdictions) for this security                                                                                                                                                                                                                                                                                                                                                                                                                            | `REQUIRED` |
-| investment_amount         | [schema/types/Monetary](../../../types/Monetary.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Amount invested and outstanding on date of issuance of this convertible                                                                                                                                                                                                                                                                                                                                                                                                                                     | `REQUIRED` |
+| investment_amount         | [schema/types/Monetary](../../../types/Monetary.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Contractual monetary amount outstanding on the issuance date, including any amount credited for services or other noncash consideration. Describe the consideration in `consideration_text`. Use zero when the instrument specifies no monetary amount, as for a right solely to a fixed number of shares or a percentage of capitalization.                                                                                                                                                                | `REQUIRED` |
 | convertible_type          | `Enum - Convertible Type`</br></br>_Description:_ Enumeration of convertible instrument types</br></br>**ONE OF:** </br>&bull; NOTE </br>&bull; SAFE </br>&bull; CONVERTIBLE_SECURITY                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | What kind of convertible instrument is this (of the supported, enumerated types)                                                                                                                                                                                                                                                                                                                                                                                                                            | `REQUIRED` |
 | conversion_triggers       | **Array of Any Of Following Types/Objs:**</br>&bull; [schema/types/conversion_triggers/AutomaticConversionOnConditionTrigger](../../../types/conversion_triggers/AutomaticConversionOnConditionTrigger.md)</br>&bull; [schema/types/conversion_triggers/AutomaticConversionOnDateTrigger](../../../types/conversion_triggers/AutomaticConversionOnDateTrigger.md)</br>&bull; [schema/types/conversion_triggers/ElectiveConversionAtWillTrigger](../../../types/conversion_triggers/ElectiveConversionAtWillTrigger.md)</br>&bull; [schema/types/conversion_triggers/ElectiveConversionInDateRangeTrigger](../../../types/conversion_triggers/ElectiveConversionInDateRangeTrigger.md)</br>&bull; [schema/types/conversion_triggers/ElectiveConversionOnConditionTrigger](../../../types/conversion_triggers/ElectiveConversionOnConditionTrigger.md)</br>&bull; [schema/types/conversion_triggers/UnspecifiedConversionTrigger](../../../types/conversion_triggers/UnspecifiedConversionTrigger.md)</br>_At least 1 item_ | In event the convertible can convert due to trigger events (e.g. Maturity, Next Qualified Financing, Change of Control, at Election of Holder), what are the terms?                                                                                                                                                                                                                                                                                                                                         | `REQUIRED` |
 | pro_rata                  | [schema/types/Numeric](../../../types/Numeric.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | What pro-rata (if any) is the holder entitled to buy at the next round?                                                                                                                                                                                                                                                                                                                                                                                                                                     | -          |
@@ -365,6 +365,129 @@
     ],
     "seniority": 1,
     "vesting_terms_id": "advisor-safe-schedule"
+  },
+  {
+    "object_type": "TX_CONVERTIBLE_ISSUANCE",
+    "id": "test-advisor-safe-balance",
+    "security_id": "advisor-safe-balance",
+    "date": "2022-03-15",
+    "security_law_exemptions": [],
+    "stakeholder_id": "d6c49a5a-257d-4b41-9f1d-073a77dfe719",
+    "consideration_text": "Advisory services",
+    "custom_id": "SAFE-ADV-3-B",
+    "convertible_type": "SAFE",
+    "investment_amount": {
+      "amount": "0",
+      "currency": "USD"
+    },
+    "conversion_triggers": [
+      {
+        "trigger_id": "SAFE-ADV-3-B.TRIG.1",
+        "type": "AUTOMATIC_ON_CONDITION",
+        "trigger_condition": "Closing of the next equity financing",
+        "conversion_right": {
+          "type": "CONVERTIBLE_CONVERSION_RIGHT",
+          "conversion_mechanism": {
+            "type": "FIXED_PERCENT_OF_CAPITALIZATION_CONVERSION",
+            "converts_to_percent": "0.00625",
+            "capitalization_definition": "Fully diluted capitalization immediately before the financing"
+          },
+          "converts_to_future_round": true
+        }
+      }
+    ],
+    "seniority": 1
+  },
+  {
+    "object_type": "TX_CONVERTIBLE_ISSUANCE",
+    "id": "test-fixed-share-right-issuance",
+    "security_id": "fixed-share-right",
+    "date": "2021-03-01",
+    "security_law_exemptions": [],
+    "stakeholder_id": "stakeholder-sample-individual-all-fields",
+    "consideration_text": "Consulting services",
+    "custom_id": "CS-R-1",
+    "convertible_type": "CONVERTIBLE_SECURITY",
+    "investment_amount": {
+      "amount": "0",
+      "currency": "USD"
+    },
+    "conversion_triggers": [
+      {
+        "trigger_id": "CS-R-1.TRIG.1",
+        "type": "AUTOMATIC_ON_DATE",
+        "trigger_date": "2023-03-01",
+        "conversion_right": {
+          "type": "CONVERTIBLE_CONVERSION_RIGHT",
+          "conversion_mechanism": {
+            "type": "FIXED_AMOUNT_CONVERSION",
+            "converts_to_quantity": "10000"
+          },
+          "converts_to_stock_class_id": "8d8371e8-d41d-4a49-9f42-b91758fd155d"
+        }
+      }
+    ],
+    "seniority": 1
+  },
+  {
+    "object_type": "TX_CONVERTIBLE_ISSUANCE",
+    "id": "test-fixed-share-transferred-issuance",
+    "security_id": "fixed-share-transferred",
+    "date": "2022-03-18",
+    "security_law_exemptions": [],
+    "stakeholder_id": "stakeholder-sample-institution-all-fields",
+    "custom_id": "CS-R-2",
+    "convertible_type": "CONVERTIBLE_SECURITY",
+    "investment_amount": {
+      "amount": "0",
+      "currency": "USD"
+    },
+    "conversion_triggers": [
+      {
+        "trigger_id": "CS-R-2.TRIG.1",
+        "type": "AUTOMATIC_ON_DATE",
+        "trigger_date": "2023-03-01",
+        "conversion_right": {
+          "type": "CONVERTIBLE_CONVERSION_RIGHT",
+          "conversion_mechanism": {
+            "type": "FIXED_AMOUNT_CONVERSION",
+            "converts_to_quantity": "2500"
+          },
+          "converts_to_stock_class_id": "8d8371e8-d41d-4a49-9f42-b91758fd155d"
+        }
+      }
+    ],
+    "seniority": 1
+  },
+  {
+    "object_type": "TX_CONVERTIBLE_ISSUANCE",
+    "id": "test-fixed-share-balance-issuance",
+    "security_id": "fixed-share-balance",
+    "date": "2022-03-18",
+    "security_law_exemptions": [],
+    "stakeholder_id": "stakeholder-sample-individual-all-fields",
+    "custom_id": "CS-R-3",
+    "convertible_type": "CONVERTIBLE_SECURITY",
+    "investment_amount": {
+      "amount": "0",
+      "currency": "USD"
+    },
+    "conversion_triggers": [
+      {
+        "trigger_id": "CS-R-3.TRIG.1",
+        "type": "AUTOMATIC_ON_DATE",
+        "trigger_date": "2023-03-01",
+        "conversion_right": {
+          "type": "CONVERTIBLE_CONVERSION_RIGHT",
+          "conversion_mechanism": {
+            "type": "FIXED_AMOUNT_CONVERSION",
+            "converts_to_quantity": "7500"
+          },
+          "converts_to_stock_class_id": "8d8371e8-d41d-4a49-9f42-b91758fd155d"
+        }
+      }
+    ],
+    "seniority": 1
   }
 ]
 ```

@@ -365,6 +365,11 @@ acceleration works.
 2. On March 15, a [vesting event][event-txn] records a qualifying departure. The condition has
    `remainder: true`, so half of the remaining 75% vests. The advisor has now earned 62.5% of the
    original 1% entitlement, or 0.625% of capitalization.
+3. The advisor forfeits the unvested 3/8. The [cancellation][convertible-cancellation] records
+   `portion_cancelled` as `{ "numerator": "3", "denominator": "8" }` and omits `amount`. It ends
+   `advisor-safe`. Its `balance_security_id` points to `advisor-safe-balance`, a new issuance to the
+   advisor with `converts_to_percent` set to `"0.00625"`. The advisor has earned that entire right,
+   so the new issuance omits both vesting fields.
 
 ## Short keys in an OCX export
 
@@ -379,6 +384,8 @@ each `stock_legend_ids` entry by template ID and use the same code in the ledger
 
 [condition]: ../schema_markdown/schema/types/vesting/VestingCondition.md
 [convertible]: ../schema_markdown/schema/objects/transactions/issuance/ConvertibleIssuance.md
+[convertible-cancellation]:
+    ../schema_markdown/schema/objects/transactions/cancellation/ConvertibleCancellation.md
 [start-trigger]: ../schema_markdown/schema/types/vesting/VestingStartTrigger.md
 [relative-trigger]: ../schema_markdown/schema/types/vesting/VestingScheduleRelativeTrigger.md
 [relative-trigger]: ../schema_markdown/schema/types/vesting/VestingScheduleAbsoluteTrigger.md

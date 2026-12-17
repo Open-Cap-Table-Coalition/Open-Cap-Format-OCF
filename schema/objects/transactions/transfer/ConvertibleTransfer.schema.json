@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/transfer/ConvertibleTransfer.schema.json",
   "title": "Object - Convertible Transfer Transaction",
-  "description": "Records the transfer or sale of a convertible security, specifying the amount exchanged, the resulting new securities, and the original security ID. Supports tracking partial transfers and associated monetary consideration.",
+  "description": "Transfers all or part of a convertible security. Specify exactly one of `amount` or `portion_transferred`. For a partial transfer, identify the retained security in `balance_security_id`.",
   "type": "object",
   "allOf": [
     {
@@ -23,8 +23,12 @@
       "const": "TX_CONVERTIBLE_TRANSFER"
     },
     "amount": {
-      "description": "Amount of monetary value transferred",
+      "description": "Contractual monetary amount transferred, expressed in the currency of the convertible's investment amount. Record any price paid by the transferee in `consideration_text`.",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Monetary.schema.json"
+    },
+    "portion_transferred": {
+      "description": "Total fraction of the conversion entitlement under `security_id` immediately before transfer that passes to all recipients combined. Use this field for an entitlement with no monetary amount. Both terms must be positive and the numerator must not exceed the denominator. Use 1/1 for full transfer.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Ratio.schema.json"
     },
     "id": {},
     "comments": {},
@@ -35,6 +39,13 @@
     "resulting_security_ids": {}
   },
   "additionalProperties": false,
-  "required": ["amount"],
+  "oneOf": [
+    {
+      "required": ["amount"]
+    },
+    {
+      "required": ["portion_transferred"]
+    }
+  ],
   "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/objects/transactions/transfer/ConvertibleTransfer.schema.json"
 }
