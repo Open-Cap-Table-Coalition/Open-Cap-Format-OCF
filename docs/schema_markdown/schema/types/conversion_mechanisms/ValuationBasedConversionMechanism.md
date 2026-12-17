@@ -16,6 +16,13 @@ _Sets forth inputs and conversion mechanism based on valuations_
 | capitalization_definition       | `STRING`                                                                                                                                                                                                                                                                                             | How is company capitalization defined for purposes of exercise calculations? If possible, include the legal language from the instrument.                                                                                           | -          |
 | capitalization_definition_rules | [schema/types/CapitalizationDefinitionRules](../CapitalizationDefinitionRules.md)                                                                                                                                                                                                                    | The rules for which types of securities would be included in the capitalization definition.                                                                                                                                         | -          |
 
+**Rules:**
+
+- Exactly one of:
+    - `valuation_type` is `CAP` and `valuation_amount` is present
+    - `valuation_type` is `FIXED` and `valuation_amount` is present
+    - `valuation_type` is `ACTUAL`
+
 **Source Code:** [schema/types/conversion_mechanisms/ValuationBasedConversionMechanism](../../../../../schema/types/conversion_mechanisms/ValuationBasedConversionMechanism.schema.json)
 
 Copyright © 2026 Open Cap Table Coalition.

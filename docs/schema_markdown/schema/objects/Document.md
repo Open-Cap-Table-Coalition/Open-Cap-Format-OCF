@@ -14,13 +14,19 @@
 
 | Property        | Type                                                                                        | Description                                                                                                                                                                                                                       | Required   |
 | --------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| id              | `STRING`                                                                                    | Identifier for the object                                                                                                                                                                                                         | `REQUIRED` |
+| id              | `STRING`                                                                                    | Identifier for the object. Not empty or only whitespace.                                                                                                                                                                          | `REQUIRED` |
 | comments        | [`STRING`]                                                                                  | Unstructured text comments related to and stored for the object                                                                                                                                                                   | -          |
 | object_type     | **Constant:** `DOCUMENT`</br>_Defined in [schema/enums/ObjectType](../enums/ObjectType.md)_ | Object type field                                                                                                                                                                                                                 | `REQUIRED` |
 | path            | `STRING`                                                                                    | Relative path/filename for the document. Path is understood to be a relative location within an associated ZIP archive (packaged separately from the OCF archive) e.g. './acceptance_records/John_Wayne_2017_Grant_Agreement.pdf' | -          |
 | related_objects | [ [schema/types/ObjectReference](../types/ObjectReference.md) ]                             | List of objects which this document is related to                                                                                                                                                                                 | -          |
 | uri             | `STRING`                                                                                    | Uniform resource identifier for the document if not using the `path` property and associated ZIP archive separate from the OCF package.                                                                                           | -          |
 | md5             | [schema/types/Md5](../types/Md5.md)                                                         | MD5 file checksum                                                                                                                                                                                                                 | `REQUIRED` |
+
+**Rules:**
+
+- Exactly one of:
+    - `path` is present
+    - `uri` is present
 
 **Source Code:** [schema/objects/Document](../../../../schema/objects/Document.schema.json)
 

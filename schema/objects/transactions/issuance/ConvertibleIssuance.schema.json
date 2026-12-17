@@ -66,6 +66,10 @@
       "description": "If different convertible instruments have seniorty over one another, use this value to build a seniority stack, with 1 being highest seniority and equal seniority values assumed to be equal priority",
       "type": "integer"
     },
+    "has_side_letters": {
+      "description": "If true, one or more side letters apply to this convertible: agreements made apart from the instrument that add to or change its terms. If false, none apply. Omit this field when it is not known. A side letter can be recorded as a Document whose `related_objects` names this issuance.",
+      "type": "boolean"
+    },
     "id": {},
     "comments": {},
     "security_id": {},

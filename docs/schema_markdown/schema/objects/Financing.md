@@ -14,11 +14,11 @@
 
 | Property     | Type                                                                                         | Description                                                     | Required   |
 | ------------ | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------- |
-| id           | `STRING`                                                                                     | Identifier for the object                                       | `REQUIRED` |
+| id           | `STRING`                                                                                     | Identifier for the object. Not empty or only whitespace.        | `REQUIRED` |
 | comments     | [`STRING`]                                                                                   | Unstructured text comments related to and stored for the object | -          |
 | object_type  | **Constant:** `FINANCING`</br>_Defined in [schema/enums/ObjectType](../enums/ObjectType.md)_ | Object type field                                               | `REQUIRED` |
 | name         | `STRING`                                                                                     | Name for the financing                                          | `REQUIRED` |
-| issuance_ids | [`STRING`]                                                                                   | Array of issuance IDs associated with the financing             | `REQUIRED` |
+| issuance_ids | [`STRING`]</br>_At least 1 item_                                                             | Array of issuance IDs associated with the financing             | `REQUIRED` |
 | date         | [schema/types/Date](../types/Date.md)                                                        | Date on which the financing event occurred                      | `REQUIRED` |
 
 **Source Code:** [schema/objects/Financing](../../../../schema/objects/Financing.schema.json)

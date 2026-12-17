@@ -1,9 +1,7 @@
 import { describe, expect, it, beforeAll } from "@jest/globals";
-import { readFile } from "node:fs/promises";
 
-import { getSchemaFilepaths } from "./Loaders.js";
+import { readSchemas } from "./Loaders.js";
 import { generateTypeScript } from "./TypeScriptGenerator.js";
-import type { RawSchemaJson } from "./SchemaComposer.js";
 
 // Integration coverage over the *real* /schema tree (the synthetic-fixture unit
 // tests in TypeScriptGenerator.test.ts can't catch a real-schema regression: a
@@ -43,13 +41,7 @@ describe("aggregate generation over the real /schema tree", () => {
   let source: string;
 
   beforeAll(async () => {
-    const paths = await getSchemaFilepaths();
-    const raw: RawSchemaJson[] = await Promise.all(
-      paths.map(
-        async (p) => JSON.parse(await readFile(p, "utf8")) as RawSchemaJson
-      )
-    );
-    source = generateTypeScript(raw).source;
+    source = generateTypeScript(await readSchemas()).source;
   });
 
   it("pins the aggregate counts (guards against silent drift)", () => {
@@ -57,10 +49,10 @@ describe("aggregate generation over the real /schema tree", () => {
     // set changes. On a deliberate schema add/remove, bump them in the same PR —
     // the failure is the prompt to confirm the aggregates moved as expected. The
     // relationship invariants below are what hold without per-schema churn.
-    expect(unionMembersOf(source, "AnyObject")).toHaveLength(49);
-    expect(unionMembersOf(source, "AnyTransaction")).toHaveLength(40);
+    expect(unionMembersOf(source, "AnyObject")).toHaveLength(50);
+    expect(unionMembersOf(source, "AnyTransaction")).toHaveLength(41);
     expect(unionMembersOf(source, "AnyFile")).toHaveLength(10);
-    expect(mapKeysOf(source, "ObjectTypeMap")).toHaveLength(56);
+    expect(mapKeysOf(source, "ObjectTypeMap")).toHaveLength(57);
     expect(mapKeysOf(source, "FileTypeMap")).toHaveLength(10);
   });
 

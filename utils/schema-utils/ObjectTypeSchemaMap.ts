@@ -37,6 +37,7 @@ import {
   isVersionWrapper,
   objectTypeValues,
   RawSchemaJson,
+  isBackwardsCompatibleWrapper,
   SchemaRegistry,
   versionRefsOf,
   versionShapeOwnerMap,
@@ -99,7 +100,15 @@ export function buildObjectTypeSchemaMap(
     map[objectType] = schemaId;
   };
 
-  for (const schema of objectSchemas) {
+  // A rename wrapper claims its old name last: its replacement accepts that
+  // name too, and the order the files are read in must not decide.
+  const wrappersLast = [...objectSchemas].sort(
+    (a, b) =>
+      Number(isBackwardsCompatibleWrapper(a)) -
+      Number(isBackwardsCompatibleWrapper(b))
+  );
+
+  for (const schema of wrappersLast) {
     // (3) Version dispatcher: map each versioned shape's object_type(s) to the
     // dispatcher's public $id.
     if (isVersionWrapper(schema)) {

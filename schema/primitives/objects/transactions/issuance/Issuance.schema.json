@@ -10,7 +10,7 @@
       "type": "string"
     },
     "stakeholder_id": {
-      "description": "Identifier for the stakeholder that holds legal title to this security",
+      "description": "The `id` of the Stakeholder who holds legal title to this security.",
       "type": "string"
     },
     "board_approval_date": {

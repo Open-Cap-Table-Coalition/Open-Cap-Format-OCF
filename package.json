@@ -12,18 +12,19 @@
     "schema:validate-ocf-file-schemas": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/validate.mjs validate-ocf-schema -v -t",
     "schema:validate-example-ocf-files": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/validate.mjs validate-ocf-directory -v -p ./samples -t",
     "schema:validate-all-objects-have-samples": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/validate.mjs validate-all-objects-have-samples -t",
+    "samples:update-checksums": "node ./utils/update-sample-checksums.mjs",
     "schema:compose": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/schema-utils/ComposeSchemas.ts",
     "schema:gen-types": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/schema-utils/GenerateTypes.ts",
     "build:ocf-types": "npm run schema:gen-types -- --out packages/ocf-types/index.d.ts",
     "schema:gen-python-types": "node --loader ts-node/esm --no-warnings --experimental-json-modules ./utils/schema-utils/GeneratePythonTypes.ts",
     "build:ocf-types-python": "npm run schema:gen-python-types -- --out packages/ocf-types-python/ocf_types/__init__.py",
-    "test": "node --experimental-vm-modules --experimental-json-modules --no-warnings node_modules/.bin/jest",
-    "test:watch": "node --experimental-vm-modules --experimental-json-modules --no-warnings node_modules/.bin/jest --watch"
+    "test": "node --experimental-vm-modules --experimental-json-modules --no-warnings node_modules/jest/bin/jest.js",
+    "test:watch": "node --experimental-vm-modules --experimental-json-modules --no-warnings node_modules/jest/bin/jest.js --watch"
   },
   "devDependencies": {
     "@actions/core": "^1.11.1",
     "@actions/github": "^5.0.0",
-    "@adobe/jsonschema2md": "^8.0.9",
+    "@adobe/jsonschema2md": "^8.14.0",
     "@types/fs-extra": "^9.0.13",
     "@types/jest": "^29.5.14",
     "@types/node": "^24.10.0",

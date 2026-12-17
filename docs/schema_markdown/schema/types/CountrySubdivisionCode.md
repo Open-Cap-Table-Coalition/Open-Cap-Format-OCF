@@ -6,7 +6,7 @@
 
 **Data Type:** `Primitive`
 
-**Value:** `STRING` - _Must Match Regex Pattern: `^[A-Z0-9]{1,}$`_
+**Value:** `STRING` - _Must Match Regex Pattern: `^[A-Z0-9]{1,}$`_, _Minimum length: 1; maximum length: 3_
 
 **Source Code:** [schema/types/CountrySubdivisionCode](../../../../schema/types/CountrySubdivisionCode.schema.json)
 

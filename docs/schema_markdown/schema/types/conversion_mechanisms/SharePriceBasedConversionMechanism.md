@@ -16,6 +16,13 @@ _Sets forth inputs and conversion mechanism based on price per share of a future
 | discount_percentage | [schema/types/Percentage](../Percentage.md) | If the conversion price is base on a percent discount off the price-per-share of the next elligible financing, what is the discount percent                                                                                                                                                                                                    | -          |
 | discount_amount     | [schema/types/Monetary](../Monetary.md)     | If the resulting conversion shares is based on a fixed amount discount off the price-per-share of the next eilligible financing, what is the discount amount (in currency)                                                                                                                                                                     | -          |
 
+**Rules:**
+
+- Exactly one of:
+    - `discount` is `true` and `discount_percentage` is present and `discount_amount` is absent
+    - `discount` is `true` and `discount_amount` is present and `discount_percentage` is absent
+    - `discount` is `false` and `discount_percentage` and `discount_amount` are not both present
+
 **Source Code:** [schema/types/conversion_mechanisms/SharePriceBasedConversionMechanism](../../../../../schema/types/conversion_mechanisms/SharePriceBasedConversionMechanism.schema.json)
 
 Copyright © 2026 Open Cap Table Coalition.

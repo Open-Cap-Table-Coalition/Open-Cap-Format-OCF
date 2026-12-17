@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "id": {
-      "description": "Identifier for the object",
+      "description": "Identifier for the object. Not empty or only whitespace.",
       "type": "string"
     },
     "comments": {

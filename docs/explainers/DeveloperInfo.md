@@ -46,11 +46,25 @@ and then set up the repo on WSL.
 Validate that schemas and examples conform to OCF standards:
 
 -   **Validate schemas**: `npm run schema:validate-ocf-file-schemas`  
-    Validates all schema files in the repo against JSON Schema Draft 7
+    Validates all schema files in the repo against JSON Schema Draft 7 and against OCF's
+    [approved patterns](./DesignPatterns.md#approved-patterns)
 -   **Validate examples**: `npm run schema:validate-example-ocf-files`  
     Validates all example OCF files in the `/samples` folder against their respective schemas
 -   **Validate all objects have samples**: `npm run schema:validate-all-objects-have-samples`  
     Ensures every OCF Object type has at least one example in the samples folder
+
+### Sample checksums
+
+When committing JSON under `samples/` or `docs/`, stage or stash all JSON edits there, including new
+files. The pre-commit hook stops if any remain unstaged. After formatting, it computes each listed
+file's MD5 checksum from the staged bytes and stages the updated manifests.
+
+**Check Example OCF Files** rejects stale checksums and validates each package. To fix a mismatch,
+run `npm run samples:update-checksums` from the repository root. It reads the working tree and
+updates only the `md5` values in each `Manifest.ocf.json`. Commit the changed manifests.
+
+If a push to `main` leaves stale checksums, **Update Sample Checksums** opens or refreshes a repair
+PR and runs the package check on that branch. A maintainer reviews and merges the fix.
 
 ### Documentation Scripts
 
@@ -79,7 +93,7 @@ If you want to use the validator for your own OCF files, you can run the followi
 repo root:
 
 ```bash
-node ./utils/validate.mjs validate-ocf-directory -p [path/to/ocf/files] -v
+node --loader ts-node/esm --no-warnings ./utils/validate.mjs validate-ocf-directory -p [path/to/ocf/files] -v
 ```
 
 _Omit the `-v` flag if you don't want verbose console logs of the validation process._

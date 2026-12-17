@@ -8,11 +8,11 @@
 
 **Properties:**
 
-| Property              | Type       | Description                                                                                              | Required   |
-| --------------------- | ---------- | -------------------------------------------------------------------------------------------------------- | ---------- |
-| resulting_security_id | `STRING`   | Identifier for the security that holds the consolidated balance from this transaction                    | `REQUIRED` |
-| security_ids          | [`STRING`] | Array of identifiers for the security (or securities) being consolidation as a result of the transaction | `REQUIRED` |
-| reason_text           | `STRING`   | Free-form human-readable reason for stock consolidation                                                  | -          |
+| Property              | Type                                               | Description                                                                                              | Required   |
+| --------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------- |
+| resulting_security_id | `STRING`                                           | Identifier for the security that holds the consolidated balance from this transaction                    | `REQUIRED` |
+| security_ids          | [`STRING`]</br>_At least 1 item; items are unique_ | Array of identifiers for the security (or securities) being consolidation as a result of the transaction | `REQUIRED` |
+| reason_text           | `STRING`                                           | Free-form human-readable reason for stock consolidation                                                  | -          |
 
 **Source Code:** [schema/primitives/objects/transactions/consolidation/Consolidation](../../../../../../../schema/primitives/objects/transactions/consolidation/Consolidation.schema.json)
 

@@ -13,6 +13,8 @@
  * doc generator (validation tooling, downstream codegen, etc.).
  */
 
+import { schemaBasename } from "./SchemaIds.js";
+
 export type RawSchemaJson = {
   $id: string;
   title?: string;
@@ -46,6 +48,10 @@ export function isBackwardsCompatibleWrapper(
   json: RawSchemaJson | undefined | null
 ): boolean {
   if (!json || typeof json !== "object") return false;
+  // A wrapper has no type of its own. An object schema that inherits from a
+  // primitive and adds only its object_type has the same allOf and
+  // properties, and is not a wrapper.
+  if ("type" in json) return false;
 
   const properties = json.properties;
   if (!properties || typeof properties !== "object") return false;
@@ -157,6 +163,20 @@ export const STABILITY_NOTE: { [k in Stability]: string } = {
  */
 export const VERSION_DISPATCHER_KEYWORD = "x-ocf-version-dispatcher";
 
+/**
+ * OCF's annotation keywords, as the definitions Ajv takes in `addKeyword`.
+ * Ajv's strict mode rejects a keyword it does not know, so every validator
+ * registers these: Ajv then checks each one's value and applies nothing to the
+ * data. The repository's validator and the CLI's read this one list.
+ */
+export const ANNOTATION_KEYWORDS = [
+  {
+    keyword: STABILITY_KEYWORD,
+    metaSchema: { type: "string", enum: [...STABILITY_LEVELS] },
+  },
+  { keyword: VERSION_DISPATCHER_KEYWORD, metaSchema: { type: "boolean" } },
+];
+
 /** Read the `x-ocf-stability` flag off a schema, defaulting to `stable`. */
 export function stabilityOf(json: RawSchemaJson | undefined | null): Stability {
   const raw = json && (json as Record<string, unknown>)[STABILITY_KEYWORD];
@@ -174,13 +194,6 @@ export function stabilityOf(json: RawSchemaJson | undefined | null): Stability {
  */
 const VERSION_SUFFIX_RE = /\.(v\d+)$/;
 
-/** The trailing path segment of a schema `$id`/`$ref`, with the
- *  `.schema.json` extension stripped (so `.v#` becomes the basename suffix). */
-function versionShapeBasename(idOrRef: string): string {
-  const last = idOrRef.split("/").pop() ?? "";
-  return last.replace(/\.schema\.json$/, "");
-}
-
 /** Whether a schema `$id`/`$ref` (or a schema object carrying one) follows the
  *  `.v#` versioned-shape filename convention. */
 export function hasVersionSuffix(
@@ -191,13 +204,13 @@ export function hasVersionSuffix(
       ? idOrJson
       : (idOrJson as Record<string, unknown> | null | undefined)?.["$id"];
   if (typeof id !== "string") return false;
-  return VERSION_SUFFIX_RE.test(versionShapeBasename(id));
+  return VERSION_SUFFIX_RE.test(schemaBasename(id));
 }
 
 /** The `v#` label extracted from a versioned-shape `$id`/`$ref`/basename
  *  (e.g. `v1`), or `null` when there is no `.v#` suffix. */
 export function versionLabelOf(idOrRef: string): string | null {
-  const match = versionShapeBasename(idOrRef).match(VERSION_SUFFIX_RE);
+  const match = schemaBasename(idOrRef).match(VERSION_SUFFIX_RE);
   return match ? match[1] : null;
 }
 
@@ -298,8 +311,8 @@ export function versionShapeOwnerMap(
 }
 
 /**
- * The literal `object_type` values a schema's `object_type` property declares,
- * via either a `const` string or an `enum` array. Returns `[]` for anything
+ * The literal values a discriminator property (`object_type` or `file_type`)
+ * declares, via either a `const` string or an `enum` array. Returns `[]` for anything
  * else (missing, a `$ref`, a non-string const, etc.) so callers never
  * dereference an absent `const`. The single reader of this shape, shared by the
  * validator's object-type map, the object doc node, and the version dispatcher.
@@ -526,6 +539,7 @@ export function applyExperimentalMode(
   // `object_type`s pruned from the survivors — so they share one set.
   const droppedPublicIds = new Set<string>();
   const prunedObjectTypes = new Set<string>();
+  const prunedFileTypes = new Set<string>();
 
   // Every `$id` that is a versioned shape behind some dispatcher — excluded
   // from the standalone-drop pass below, since the dispatcher loop owns them.
@@ -613,6 +627,20 @@ export function applyExperimentalMode(
     for (const ot of objectTypeValues(schema.properties?.object_type)) {
       prunedObjectTypes.add(ot);
     }
+    for (const type of objectTypeValues(schema.properties?.file_type)) {
+      prunedFileTypes.add(type);
+    }
+  }
+
+  // A rename wrapper is its target under an old name, and carries no stability
+  // of its own, so it leaves when its target does.
+  for (const schema of rawSchemas) {
+    if (!isBackwardsCompatibleWrapper(schema)) continue;
+    if (!droppedPublicIds.has(schema.allOf![0].$ref)) continue;
+    droppedPublicIds.add(schema.$id);
+    for (const ot of objectTypeValues(schema.properties?.object_type)) {
+      prunedObjectTypes.add(ot);
+    }
   }
 
   if (collapsedByDispatcherId.size === 0 && droppedPublicIds.size === 0) {
@@ -640,7 +668,12 @@ export function applyExperimentalMode(
     droppedPublicIds.size === 0
       ? result
       : result.map((schema) =>
-          pruneDroppedReferences(schema, droppedPublicIds, prunedObjectTypes)
+          pruneDroppedReferences(
+            schema,
+            droppedPublicIds,
+            prunedObjectTypes,
+            prunedFileTypes
+          )
         );
 
   // Anything still pointing at a dropped `$id` after pruning (e.g. a property's
@@ -705,26 +738,33 @@ function assertNoDanglingDroppedRefs(
  * Strip every trace of a dropped dispatcher from a surviving schema:
  *   - any `anyOf`/`oneOf`/`allOf` entry that is a `$ref` to a dropped `$id`
  *     (recursively, so a combinator nested under `properties.items` is handled);
- *   - any top-level `enum` value that is a dropped `object_type` (the
- *     `ObjectType` enum).
+ *   - a dropped `object_type` in the `ObjectType` enum, and a dropped
+ *     `file_type` in the `FileType` enum. Another enum may share a value with
+ *     one of them and keeps it.
  * Returns the input unchanged (same reference) when nothing matches, so the pass
  * only clones schemas it actually rewrites.
  */
 export function pruneDroppedReferences(
   schema: RawSchemaJson,
   droppedRefIds: ReadonlySet<string>,
-  droppedObjectTypes: ReadonlySet<string>
+  droppedObjectTypes: ReadonlySet<string>,
+  droppedFileTypes: ReadonlySet<string> = new Set()
 ): RawSchemaJson {
   const pruned = deepPruneRefs(schema, droppedRefIds);
   let next = pruned.changed ? (pruned.value as RawSchemaJson) : schema;
 
+  const droppedNames = schema.$id.endsWith("/enums/ObjectType.schema.json")
+    ? droppedObjectTypes
+    : schema.$id.endsWith("/enums/FileType.schema.json")
+    ? droppedFileTypes
+    : undefined;
   if (
-    droppedObjectTypes.size > 0 &&
+    droppedNames?.size &&
     Array.isArray((next as Record<string, unknown>).enum)
   ) {
     const original = (next as Record<string, unknown>).enum as unknown[];
     const filtered = original.filter(
-      (v) => !(typeof v === "string" && droppedObjectTypes.has(v))
+      (v) => !(typeof v === "string" && droppedNames.has(v))
     );
     if (filtered.length !== original.length) {
       next = { ...next, enum: filtered };
@@ -851,9 +891,8 @@ export class MissingRefError extends Error {
  *     opt into inheriting from the parent) skipped so they do not overwrite
  *     a parent's definition. Key ORDER is preserved: parents' keys keep
  *     their original positions even when the child overrides their values.
- *   - `required` is the concatenation of the schema's own `required` and
- *     every composed parent's `required` (recursive). Duplicates are
- *     intentionally kept to match the pre-extraction behavior.
+ *   - `required` is the schema's own `required` followed by every composed
+ *     parent's (recursive), each name once: draft-07 allows no repeats.
  *
  * `onMissingRef` controls a single unresolved `allOf` `$ref`:
  *   - `"throw"` (default): raise `MissingRefError`.
@@ -915,8 +954,10 @@ export function composeSchema(
   }
 
   const required: string[] = [
-    ...(rawJson.required ?? []),
-    ...parents.flatMap((parent) => parent.required ?? []),
+    ...new Set([
+      ...(rawJson.required ?? []),
+      ...parents.flatMap((parent) => parent.required ?? []),
+    ]),
   ];
 
   const composed: ComposedSchemaJson = {

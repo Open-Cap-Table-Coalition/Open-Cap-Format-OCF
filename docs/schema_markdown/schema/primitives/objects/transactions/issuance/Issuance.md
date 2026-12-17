@@ -11,7 +11,7 @@
 | Property                  | Type                                                                         | Description                                                                               | Required   |
 | ------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------- |
 | custom_id                 | `STRING`                                                                     | A custom ID for this security (e.g. CN-1.)                                                | `REQUIRED` |
-| stakeholder_id            | `STRING`                                                                     | Identifier for the stakeholder that holds legal title to this security                    | `REQUIRED` |
+| stakeholder_id            | `STRING`                                                                     | The `id` of the Stakeholder who holds legal title to this security.                       | `REQUIRED` |
 | board_approval_date       | [schema/types/Date](../../../../types/Date.md)                               | Date of board approval for the security                                                   | -          |
 | stockholder_approval_date | [schema/types/Date](../../../../types/Date.md)                               | Date on which the stockholders approved the security                                      | -          |
 | consideration_text        | `STRING`                                                                     | Unstructured text description of consideration provided in exchange for security issuance | -          |

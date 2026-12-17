@@ -10,7 +10,7 @@ snapshot used by both types packages. The authoring CLI has its own version and 
 | TypeScript · `@open-captable/ocf-types` | OCF tag push or a historical tag supplied to [Release OCF TypeScript Types][ts-action] | Tested tarball on the GitHub Release. With `PUBLISH_TYPESCRIPT_TYPES=true`, the job stages it on npm for maintainer approval with 2FA.           |
 | Python · `ocf-types`                    | OCF tag push or a historical tag supplied to [Release OCF Python Types][py-action]     | Wheel and source archive on the GitHub Release. With `PUBLISH_PYTHON_TYPES=true`, the job publishes them to PyPI through the `pypi` environment. |
 | Authoring CLI · `@open-captable/cli`    | Matching `cli-v*` tag push to [Release OCF authoring CLI][cli-action]                  | Tested `cli-npm` workflow artifact and a staged npm version for maintainer approval with 2FA.                                                    |
-| Documentation site                      | GitHub Release `released` event, or a manual run of [Publish Docs][docs-action]        | Generated MkDocs site deployed to GitHub Pages.                                                                                                  |
+| Documentation site                      | Push to `main` or of an OCF `v*` tag, or a manual run of [Publish Docs][docs-action]   | That version's MkDocs site in its own folder on GitHub Pages, with a version selector.                                                           |
 
 ## Cut a new OCF schema release
 
@@ -18,7 +18,12 @@ snapshot used by both types packages. The authoring CLI has its own version and 
    from the intended commit. Set the manifest's `ocf_version`, update sample manifests and copyright
    links, and generate the release URLs for schema IDs and references. The version in the URLs omits
    the tag's leading `v`. Regenerate the docs, run the schema and sample checks, and review the
-   resulting commit. See the [schema release preparation checklist][schema-checklist].
+   resulting commit. Verify that every manifest under `samples/` and `docs/tutorials/` declares the
+   new `ocf_version` and that `npm run samples:update-checksums` leaves those manifests unchanged.
+   Rebuild each tutorial ZIP from its `samples/` directory. For example, from
+   `docs/tutorials/options` run
+   `zip -jX - samples/*.ocf.json > issuance_aperture_science_inc.ocf.zip`. Run `npm test` in
+   `packages/cli` to verify the archives against the sample files.
 2. Tag that **release commit** and push the individual tag. For example, with `tag` set to the new
    tag name and `release_commit` set to the reviewed SHA, run `git tag "$tag" "$release_commit"`
    followed by `git push origin "refs/tags/$tag"`. The two types workflows build from that tag. A
@@ -27,9 +32,34 @@ snapshot used by both types packages. The authoring CLI has its own version and 
 3. Upload the contents of the tagged `schema/` directory to the schema host under `/v/<version>/`,
    preserving the directory layout. Verify that `files/OCFManifestFile.schema.json` at that URL
    resolves and declares the released version. This upload is a manual release step.
-4. Review the GitHub Release notes and assets. Check the registry jobs in Actions and complete any
-   pending approvals. Confirm the exact package versions in the registries. Update the development
-   version on `main` for the next cycle.
+4. Replace the GitHub Release's notes as [Write the release notes](#write-the-release-notes)
+   describes, and review its assets. Check the registry jobs in Actions and complete any pending
+   approvals. Confirm the exact package versions in the registries. Update the development version
+   on `main` for the next cycle.
+
+## Write the release notes
+
+The types workflows create the GitHub Release with a one-line placeholder. Replace it on a stable
+release with notes in this order, as [v1.2.1][v1.2.1-notes] does:
+
+1. **Overview.** A short paragraph on what the release brings, saying whether its schemas are the
+   last pre-release's. Then two lists, each item naming its pull requests, such as `(#516)`:
+    - _New in the schema:_ new object types, fields and enum values, and fixes that change what
+      validates.
+    - _New around the schema:_ tools, packages and process, such as the type packages, the CLI or
+      the contributor license agreement.
+2. **Getting it.** The schema URL, and the npm and pip commands for this version.
+3. **What's Changed**, **New Contributors** and **Full Changelog**, as GitHub generates them against
+   the previous stable tag. This reads them without changing the release:
+
+    ```sh
+    gh api repos/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/releases/generate-notes \
+      -f tag_name="$tag" -f previous_tag_name="$previous_tag" --jq .body > generated.md
+    ```
+
+Write the overview and the getting-it section above the generated text in one file, `notes.md`, and
+replace the placeholder with `gh release edit "$tag" --notes-file notes.md`. Check each pull request
+the overview cites, and describe what the released code does: a pull request's title can claim more.
 
 ## Release types for a tag that already exists
 
@@ -82,11 +112,31 @@ curl -fsS https://pypi.org/pypi/ocf-types/1.2.0/json | jq -r '.urls[].filename'
 
 ## Deploy the documentation site
 
-Check [Publish Docs][docs-action] after releasing. To deploy the documentation for a specific ref,
-run `gh workflow run generate-and-publish-mkdocs.yml --ref "$docs_ref"` with `docs_ref` set to the
-intended branch or tag. The manual run deploys the selected documentation to the live site. To
-preview locally, run `npm run docs:generate` and `mkdocs serve`. After deployment, verify the
-published pages on the [OCF documentation site][site].
+The [OCF documentation site][site] keeps one folder per version: `/v1.2.1/` for a tag, `/main/` for
+the main branch, and `/latest/` for the newest stable tag, where the site root redirects. A version
+selector in the header switches between them. Each folder holds its version's JSON Schemas under
+`schema/`, and the root `/schema/` holds the latest release's.
+
+Pushing an OCF tag publishes that tag's documentation. It moves `/latest/` only when the tag is the
+newest stable one, without a hyphen, so a pre-release or backport tag leaves it alone. A push to
+`main` republishes `/main/`. Check [Publish Docs][docs-action] after releasing.
+
+To publish tags again, run the workflow from `main` and name them:
+
+```sh
+gh workflow run generate-and-publish-mkdocs.yml --ref main -f refs="v1.2.0 v1.2.1"
+```
+
+Do not pass a tag as `--ref`. That runs the tag's own copy of the workflow, and copies before
+versioned docs replace every version with one flat site. Tags from before `v1.0.0` have no MkDocs
+site, and the workflow refuses them.
+
+Every version is built from its own `mkdocs.yml` and `docs/`, including the committed
+`docs/schema_markdown`, with the MkDocs toolchain in `main`'s `requirements.txt`. To preview a
+version locally, install `requirements.txt`, then run `.github/scripts/publish-docs.sh v1.2.0 main`
+in a scratch clone and `mike serve`. Without `--push`, the script pushes nothing, but it resets the
+clone's `gh-pages` branch and `v*` tags to the remote's. For the current tree alone, run
+`npm run docs:generate` and `mkdocs serve`.
 
 [ts-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/release-ocf-types.yml
@@ -96,5 +146,5 @@ published pages on the [OCF documentation site][site].
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/release-cli.yml
 [docs-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/generate-and-publish-mkdocs.yml
-[schema-checklist]: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/issues/519
+[v1.2.1-notes]: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/releases/tag/v1.2.1
 [site]: https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/

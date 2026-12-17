@@ -15,5 +15,8 @@ export default class NullProperty extends InlineProperty {
     this.json = json;
   }
 
-  markdownTableType = () => `\`NULL\` _(${this.description()})_`;
+  markdownTableType = () => {
+    const description = this.description();
+    return description ? `\`NULL\` _(${description})_` : "`NULL`";
+  };
 }

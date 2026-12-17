@@ -1,1 +1,4 @@
 docs/schema_markdown/** linguist-generated=true
+# A sample manifest lists the MD5 checksum of each file's bytes, so OCF files
+# keep LF line endings on every platform.
+*.ocf.json text eol=lf

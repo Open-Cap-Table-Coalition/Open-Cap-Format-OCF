@@ -2,7 +2,7 @@
 
 `https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/repricing/EquityCompensationRepricing.schema.json`
 
-**Description:** _Object describing an event that adjusts the exercise price of existing equity compensation, typically done when the current share price falls significantly below the set exercise price, rendering an option underwater._
+**Description:** _Changes the exercise price of an existing option and keeps its `security_id`. If a new grant replaces the option, use TX_EQUITY_COMPENSATION_REISSUANCE and record the price on the new grant._
 
 **Data Type:** `OCF Object - TX_EQUITY_COMPENSATION_REPRICING`
 
@@ -16,7 +16,7 @@
 
 | Property           | Type                                                                                                                      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Required   |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| id                 | `STRING`                                                                                                                  | Identifier for the object                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `REQUIRED` |
+| id                 | `STRING`                                                                                                                  | Identifier for the object. Not empty or only whitespace.                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `REQUIRED` |
 | comments           | [`STRING`]                                                                                                                | Unstructured text comments related to and stored for the object                                                                                                                                                                                                                                                                                                                                                                                                                                             | -          |
 | object_type        | **Constant:** `TX_EQUITY_COMPENSATION_REPRICING`</br>_Defined in [schema/enums/ObjectType](../../../enums/ObjectType.md)_ | Object type field                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `REQUIRED` |
 | date               | [schema/types/Date](../../../types/Date.md)                                                                               | Date on which the transaction occurred                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `REQUIRED` |
@@ -32,15 +32,12 @@
   {
     "object_type": "TX_EQUITY_COMPENSATION_REPRICING",
     "id": "reprice_event_id",
-    "date": "2024-02-01",
-    "security_id": "bobs_equity_issuance_1",
+    "date": "2022-03-01",
+    "security_id": "option-2",
     "new_exercise_price": {
       "amount": "2.45",
       "currency": "USD"
-    },
-    "comments": [
-      "The CEO said 'The troops are getting restless after that down-round. Incetivize those employees!'"
-    ]
+    }
   }
 ]
 ```

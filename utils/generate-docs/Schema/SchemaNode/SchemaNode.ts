@@ -8,8 +8,10 @@ import {
   STABILITY_NOTE,
   stabilityOf,
 } from "../../../schema-utils/SchemaComposer.js";
+import { schemaPath } from "../../../schema-utils/SchemaIds.js";
 
 import { format } from "date-fns";
+import { ruleNotes } from "./Constraints.js";
 import Schema from "../Schema.js";
 import PropertyFactory, { PropertyJson } from "./Property/Factory.js";
 
@@ -22,6 +24,14 @@ export interface SchemaNodeJson {
   required?: string[];
   allOf?: Array<{ $ref: string }>;
 }
+
+// Schema text in a table cell must not end the cell or the row. A pipe stays
+// escaped only after an odd run of backslashes, so any already there are
+// doubled before adding one.
+const tableCell = (text: string): string =>
+  text
+    .replace(/\r?\n|\r/g, "</br>")
+    .replace(/(\\*)\|/g, (_, slashes: string) => `${slashes}${slashes}\\|`);
 
 /**
  * Abstract class for any schema node. Houses useful, shared behavior.
@@ -39,19 +49,7 @@ export default abstract class SchemaNode {
 
   protected basename = () => path.basename(this.id(), ".schema.json");
 
-  protected directory = () => {
-    const id = this.id();
-    const splitter = id.includes("/schema/")
-      ? { indicator: "/schema/", slashIndex: 0 } // handles GitHub paths
-      : { indicator: "/v/", slashIndex: 1 }; // handles schema.opencaptablecoalition.com paths
-
-    const subpath = id
-      .split(splitter.indicator)[1]
-      .split("/")
-      .slice(splitter.slashIndex)
-      .join("/");
-    return path.dirname(`schema/${subpath}`);
-  };
+  protected directory = () => path.dirname(`schema/${schemaPath(this.id())}`);
 
   protected allOf = (): SchemaNode[] =>
     "allOf" in this.json && this.json["allOf"]
@@ -162,18 +160,23 @@ export default abstract class SchemaNode {
 
   markdownTableDescription = () => this.description().replace(/\n/g, "</br>");
 
+  /** The properties table, and under it the schema's rules if it has any. */
   markdownPropertiesTable = (
     forOutputPath: string = this.outputFileAbsolutePath()
-  ) =>
-    markdownTable([
+  ) => {
+    const rows = [
       ["Property", "Type", "Description", "Required"],
       ...this.properties().map((property) => [
         property.id(),
-        property.markdownTableType(forOutputPath),
+        property.markdownTableType(forOutputPath) +
+          property.markdownTableNotes(),
         property.markdownTableDescription(),
         this.required().includes(property.id()) ? "`REQUIRED`" : "-",
       ]),
-    ]);
+    ];
+    const table = markdownTable(rows.map((row) => row.map(tableCell)));
+    return [table, ruleNotes(this.json)].filter(Boolean).join("\n\n");
+  };
 
   /**
    * Whether this node is written to its own standalone markdown file. Almost
