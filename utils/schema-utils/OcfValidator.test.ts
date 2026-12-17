@@ -370,6 +370,32 @@ describe("the validator over /samples", () => {
     ]);
   });
 
+  it.each([
+    [
+      "TX_EQUITY_COMPENSATION_CANCELLATION",
+      "TX_EQUITY_COMPENSATION_CANCELLATION",
+    ],
+    ["TX_PLAN_SECURITY_CANCELLATION", "TX_EQUITY_COMPENSATION_CANCELLATION"],
+    ["TX_STOCK_CANCELLATION", "TX_STOCK_CANCELLATION"],
+  ])("accepts %s with or without a cancellation type", (name, sampled) => {
+    const file = sample("Transactions");
+    const cancellation = file.items.find(
+      (item) => item.object_type === sampled
+    )!;
+    file.items = [cancellation];
+    cancellation.object_type = name;
+    delete cancellation.cancellation_type;
+    expect(check(file)).toEqual([]);
+    for (const type of ["FORFEITURE", "OTHER"]) {
+      cancellation.cancellation_type = type;
+      expect(check(file)).toEqual([]);
+    }
+    cancellation.cancellation_type = "EXPIRATION";
+    expect(check(file)).toEqual([
+      '/items/0/cancellation_type: must be equal to one of the allowed values: ["FORFEITURE","OTHER"]',
+    ]);
+  });
+
   it("reports a valid record in a file that does not hold its type", () => {
     const file = sample("Stakeholders", (file) => {
       file.items = [samples.StockClasses.items[0]];
