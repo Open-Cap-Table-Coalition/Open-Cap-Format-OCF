@@ -1,0 +1,21 @@
+### Type - Unspecified Exercise Trigger
+
+`https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/conversion_triggers/UnspecifiedExerciseTrigger.schema.json`
+
+_Use this where no structured data is available regarding what triggers the exercise of a warrant._
+
+**Data Type:** `OCF TYPE`
+
+**Properties:**
+
+| Property            | Type                                                                                                    | Description                                                                                                                                              | Required   |
+| ------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| type                | **Constant:** `UNSPECIFIED`                                                                             | Scalar Constant                                                                                                                                          | `REQUIRED` |
+| trigger_id          | `STRING`                                                                                                | Id for this conversion trigger, unique within the issuance's list of triggers: a convertible's `conversion_triggers` or a warrant's `exercise_triggers`. | `REQUIRED` |
+| nickname            | `STRING`                                                                                                | Human-friendly nickname to describe the conversion right                                                                                                 | -          |
+| trigger_description | `STRING`                                                                                                | Long-form description of the trigger                                                                                                                     | -          |
+| conversion_right    | [schema/types/conversion_rights/WarrantConversionRight](../conversion_rights/WarrantConversionRight.md) | What terms govern warrant exercise when this trigger is met?                                                                                             | `REQUIRED` |
+
+**Source Code:** [schema/types/conversion_triggers/UnspecifiedExerciseTrigger](../../../../../schema/types/conversion_triggers/UnspecifiedExerciseTrigger.schema.json)
+
+Copyright © 2026 Open Cap Table Coalition.

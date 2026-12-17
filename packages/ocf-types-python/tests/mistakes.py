@@ -16,6 +16,11 @@ def field_only_some_transfers_have(transfer: ocf.AnyTransfer) -> object:
     return transfer["quantity"]  # type: ignore
 
 
+def convertible_right_on_a_warrant(warrant: ocf.WarrantIssuance) -> list[ocf.ConvertibleConversionRight]:
+    # A warrant's triggers carry a warrant's conversion right, never a convertible's.
+    return [trigger["conversion_right"] for trigger in warrant["exercise_triggers"]]  # type: ignore
+
+
 def optional_field_read_as_required(transfer: ocf.StockTransfer) -> str:
     return transfer.get("balance_security_id")  # type: ignore
 

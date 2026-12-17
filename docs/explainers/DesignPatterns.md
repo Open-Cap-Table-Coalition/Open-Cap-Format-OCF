@@ -70,11 +70,14 @@ the record is checked against. Every name is listed in
 
 **Here are concrete examples of how object composition works in OCF:**
 
-1. **Conversion Triggers**: The `ConversionTrigger` OCF Types like
-   `AutomaticConversionOnConditionTrigger` and `ElectiveConversionOnConditionTrigger` are all
-   composed from the `ConversionTrigger` primitive. The primitive can be found at
+1. **Conversion Triggers**: A convertible's triggers, such as
+   `AutomaticConversionOnConditionTrigger`, are composed from the `ConvertibleConversionTrigger`
+   primitive, and a warrant's, such as `AutomaticExerciseOnConditionTrigger`, from the
+   `WarrantExerciseTrigger` primitive. Each of these adds the conversion right its security carries
+   to the `ConversionTrigger` primitive, which holds the fields every trigger has. The primitives
+   can be found at
    [/schema/primitives/types/conversion_triggers/](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/primitives/types/conversion_triggers)
-   while the final OCF Types composed from this primitive can be found in
+   while the final OCF Types composed from them can be found in
    [/schema/types/conversion_triggers/](https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/types/conversion_triggers).
 
 2. **Base Object Properties**: All OCF Objects must be composed from the
