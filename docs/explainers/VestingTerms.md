@@ -358,18 +358,13 @@ before the next equity financing. The investment amount is zero. Use `vesting_te
 `portion` conditions and apply each fraction directly to the conversion entitlement. Use
 `VESTING_SCHEDULE_ABSOLUTE` for fixed dates and omit `vestings`.
 
-The [advisor schedule](../schema_markdown/schema/objects/VestingTerms.md) shows how a contractual
-acceleration and a partial forfeiture work together.
+The [advisor schedule](../schema_markdown/schema/objects/VestingTerms.md) shows how contractual
+acceleration works.
 
 1. On March 1, 2022, one quarter vests. The advisor has earned a right to 0.25% of capitalization.
 2. On March 15, a [vesting event][event-txn] records a qualifying departure. The condition has
    `remainder: true`, so half of the remaining 75% vests. The advisor has now earned 62.5% of the
    original 1% entitlement, or 0.625% of capitalization.
-3. The advisor forfeits the rest. The [cancellation][convertible-cancellation] ends `advisor-safe`.
-   Its monetary `amount` is zero because the original investment was zero. Its `balance_security_id`
-   points to `advisor-safe-balance`, a new issuance for the same holder with `converts_to_percent`
-   set to `"0.00625"`. The retained right is fully vested, so the new issuance omits both vesting
-   fields.
 
 ## Short keys in an OCX export
 
@@ -384,8 +379,6 @@ each `stock_legend_ids` entry by template ID and use the same code in the ledger
 
 [condition]: ../schema_markdown/schema/types/vesting/VestingCondition.md
 [convertible]: ../schema_markdown/schema/objects/transactions/issuance/ConvertibleIssuance.md
-[convertible-cancellation]:
-    ../schema_markdown/schema/objects/transactions/cancellation/ConvertibleCancellation.md
 [start-trigger]: ../schema_markdown/schema/types/vesting/VestingStartTrigger.md
 [relative-trigger]: ../schema_markdown/schema/types/vesting/VestingScheduleRelativeTrigger.md
 [relative-trigger]: ../schema_markdown/schema/types/vesting/VestingScheduleAbsoluteTrigger.md

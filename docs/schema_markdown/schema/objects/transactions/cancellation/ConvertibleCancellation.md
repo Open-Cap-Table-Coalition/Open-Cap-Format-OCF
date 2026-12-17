@@ -59,18 +59,6 @@
       "comment-two",
       "..."
     ]
-  },
-  {
-    "object_type": "TX_CONVERTIBLE_CANCELLATION",
-    "id": "test-advisor-safe-forfeiture",
-    "security_id": "advisor-safe",
-    "date": "2022-03-15",
-    "amount": {
-      "amount": "0",
-      "currency": "USD"
-    },
-    "balance_security_id": "advisor-safe-balance",
-    "reason_text": "The advisor forfeits the unvested 37.5% of the conversion entitlement after acceleration."
   }
 ]
 ```

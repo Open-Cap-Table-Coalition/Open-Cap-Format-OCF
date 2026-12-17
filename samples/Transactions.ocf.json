@@ -425,50 +425,6 @@
       "vesting_condition_id": "qualifying-departure"
     },
     {
-      "object_type": "TX_CONVERTIBLE_CANCELLATION",
-      "id": "test-advisor-safe-forfeiture",
-      "security_id": "advisor-safe",
-      "date": "2022-03-15",
-      "amount": {
-        "amount": "0",
-        "currency": "USD"
-      },
-      "balance_security_id": "advisor-safe-balance",
-      "reason_text": "The advisor forfeits the unvested 37.5% of the conversion entitlement after acceleration."
-    },
-    {
-      "object_type": "TX_CONVERTIBLE_ISSUANCE",
-      "id": "test-advisor-safe-balance",
-      "security_id": "advisor-safe-balance",
-      "date": "2022-03-15",
-      "security_law_exemptions": [],
-      "stakeholder_id": "d6c49a5a-257d-4b41-9f1d-073a77dfe719",
-      "consideration_text": "Vested balance of SAFE-ADV-3",
-      "custom_id": "SAFE-ADV-3-B",
-      "convertible_type": "SAFE",
-      "investment_amount": {
-        "amount": "0",
-        "currency": "USD"
-      },
-      "conversion_triggers": [
-        {
-          "trigger_id": "SAFE-ADV-3-B.TRIG.1",
-          "type": "AUTOMATIC_ON_CONDITION",
-          "trigger_condition": "Closing of the next equity financing",
-          "conversion_right": {
-            "type": "CONVERTIBLE_CONVERSION_RIGHT",
-            "conversion_mechanism": {
-              "type": "FIXED_PERCENT_OF_CAPITALIZATION_CONVERSION",
-              "converts_to_percent": "0.00625",
-              "capitalization_definition": "Fully diluted capitalization immediately before the financing"
-            },
-            "converts_to_future_round": true
-          }
-        }
-      ],
-      "seniority": 1
-    },
-    {
       "object_type": "TX_CONVERTIBLE_RETRACTION",
       "id": "test-convertible-retraction-minimal",
       "security_id": "test-convertible-retraction",
