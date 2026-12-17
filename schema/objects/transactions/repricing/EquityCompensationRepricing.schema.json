@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/repricing/EquityCompensationRepricing.schema.json",
   "title": "Object - Equity Compensation Repricing Transaction",
-  "description": "Changes the exercise price of an existing option and keeps its `security_id`. If a new grant replaces the option, use TX_EQUITY_COMPENSATION_REISSUANCE and record the price on the new grant.",
+  "description": "Object describing an event that adjusts the exercise price of existing equity compensation, typically done when the current share price falls significantly below the set exercise price, rendering an option underwater.",
   "type": "object",
   "allOf": [
     {

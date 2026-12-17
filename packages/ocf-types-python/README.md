@@ -84,10 +84,6 @@ def quantity(transfer: ocf.AnyTransfer) -> str:
     return transfer["quantity"]  # error: a convertible transfer has an amount, not a quantity
 ```
 
-If your code reads `resulting_security_ids` from `ocf.Reissuance`, switch the annotation to
-`ocf.StockReissuance | ocf.EquityCompensationReissuance`. Both records require the list. Check
-`tx["object_type"] == "TX_STOCK_REISSUANCE"` before reading the optional `split_transaction_id`.
-
 ### Names
 
 The names are the ones the TypeScript types use, without the `OCF` prefix: `StockIssuance` here is
