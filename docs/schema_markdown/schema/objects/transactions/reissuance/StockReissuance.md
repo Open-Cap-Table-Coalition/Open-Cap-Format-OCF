@@ -2,7 +2,7 @@
 
 `https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/reissuance/StockReissuance.schema.json`
 
-**Description:** _Describes a stock reissuance transaction, including date, quantity, per-share reissuance price, and related security._
+**Description:** _Replaces the entire stock issuance identified by `security_id`. Record the terms of each replacement on its stock issuance._
 
 **Data Type:** `OCF Object - TX_STOCK_REISSUANCE`
 

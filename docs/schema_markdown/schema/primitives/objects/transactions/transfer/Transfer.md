@@ -10,9 +10,9 @@
 
 | Property               | Type                                               | Description                                                                                                                                                              | Required   |
 | ---------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| resulting_security_ids | [`STRING`]</br>_At least 1 item; items are unique_ | The `security_id` of each new issuance that results from this transaction.                                                                                               | `REQUIRED` |
 | consideration_text     | `STRING`                                           | Unstructured text description of consideration provided in exchange for security transfer                                                                                | -          |
 | balance_security_id    | `STRING`                                           | Identifier for the security that holds the remainder balance (for partial transfers). Omit when nothing remains; when supplied, it must not be empty or only whitespace. | -          |
-| resulting_security_ids | [`STRING`]</br>_At least 1 item; items are unique_ | Array of identifiers for new security (or securities) created as a result of the transaction                                                                             | `REQUIRED` |
 
 **Source Code:** [schema/primitives/objects/transactions/transfer/Transfer](../../../../../../../schema/primitives/objects/transactions/transfer/Transfer.schema.json)
 
