@@ -1,3 +1,5 @@
+import { patternText } from "../../../schema-utils/PatternText.js";
+
 /**
  * Words for what a schema enforces that its type and property names do not
  * show: bounds, defaults and rules.
@@ -25,7 +27,7 @@ export function constraintNotes(json: Json, shown: string[] = []): string {
   const has = (key: string) => json[key] !== undefined && !shown.includes(key);
   const notes: string[] = [];
   if (has("format")) notes.push(`format: \`${json.format}\``);
-  if (has("pattern")) notes.push(`pattern: \`${json.pattern}\``);
+  if (has("pattern")) notes.push(`pattern: \`${patternText(json.pattern)}\``);
   if (has("minLength") && json.minLength === json.maxLength) {
     notes.push(`length: ${json.minLength}`);
   } else {

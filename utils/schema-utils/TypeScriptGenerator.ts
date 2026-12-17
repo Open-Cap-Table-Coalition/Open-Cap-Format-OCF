@@ -32,6 +32,7 @@
  * Framework-free: plain schema JSON in, a TypeScript source string out.
  */
 
+import { patternText } from "./PatternText.js";
 import { sourceNotices } from "./SchemaSourceNotices.js";
 import {
   applyExperimentalMode,
@@ -342,7 +343,8 @@ function jsdoc(
 function annotationTags(value: any): string[] {
   const tags: string[] = [];
   if (typeof value.format === "string") tags.push(`@format ${value.format}`);
-  if (typeof value.pattern === "string") tags.push(`@pattern ${value.pattern}`);
+  if (typeof value.pattern === "string")
+    tags.push(`@pattern ${patternText(value.pattern)}`);
   if (value.minimum !== undefined) tags.push(`@minimum ${value.minimum}`);
   if (value.maximum !== undefined) tags.push(`@maximum ${value.maximum}`);
   if (value.minItems !== undefined) tags.push(`@minItems ${value.minItems}`);

@@ -12,12 +12,15 @@ type Generated = { source: string; typeNames: object };
 type Generate = (schemas: RawSchemaJson[], options: object) => Generated;
 
 // A folder whose /schema holds one schema, with a $ref to a schema that is not
-// there. Under build/, a command run in it finds node_modules and tsconfig.json.
+// there and a pattern that holds a line break. Under build/, a command run in it
+// finds node_modules and tsconfig.json.
 const dir = resolve("build", "typegen-test");
 const out = join(dir, "new", "folder", "types");
 const $id = "https://example.com/schema/objects/Dangling.schema.json";
 const ref = { $ref: "https://example.com/schema/types/Missing.schema.json" };
-const schema = JSON.stringify({ $id, type: "object", properties: { ref } });
+const label = { type: "string", pattern: "[^\t\n]" };
+const properties = { ref, label };
+const schema = JSON.stringify({ $id, type: "object", properties });
 fs.mkdirSync(join(dir, "schema"), { recursive: true });
 fs.writeFileSync(join(dir, "schema", "Dangling.schema.json"), schema);
 afterAll(() => fs.rmSync(dir, { recursive: true }));
@@ -61,6 +64,10 @@ describe.each(COMMANDS)("%s", (script, language, generate, options, own) => {
     const [warned, failed] = [run(dir), run(dir, "--fail-on-warnings")];
     for (const found of [warned, failed]) {
       expect(found.written).toContain("Dangling");
+      // Only the TypeScript module states patterns.
+      expect(found.written.includes("@pattern [^\\t\\n]\n")).toBe(
+        language === "TypeScript"
+      );
       expect(found.stderr).toMatch(/\n1 warning\(s\) during generation:\n\t• /);
     }
     expect([warned.status, failed.status]).toEqual([0, 1]);

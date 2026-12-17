@@ -54,6 +54,7 @@
       "id": "multi-tranche-event-based",
       "object_type": "VESTING_TERMS",
       "name": "Multi-tranche, event-based with 100%, double-trigger acceleration",
+      "acceleration_description": "Double trigger, 100% of the unvested shares.",
       "description": "20% of the options vest each time a sale is made in excess of $100,000 in the aggregate, so long as such sale is made prior to Noon Eastern 4 years from vesting commencement.",
       "allocation_type": "CUMULATIVE_ROUND_DOWN",
       "vesting_conditions": [
