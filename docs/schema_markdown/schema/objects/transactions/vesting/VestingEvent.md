@@ -70,6 +70,13 @@ This schema is a **version dispatcher**: the stable public identifier above reso
 [
   {
     "object_type": "TX_VESTING_EVENT",
+    "id": "test-advisor-safe-departure",
+    "security_id": "advisor-safe",
+    "date": "2022-03-15",
+    "vesting_condition_id": "qualifying-departure"
+  },
+  {
+    "object_type": "TX_VESTING_EVENT",
     "id": "test-plan-security-issuance-full-fields-vesting-event",
     "security_id": "test-plan-security-issuance-full-fields",
     "date": "2021-01-11",

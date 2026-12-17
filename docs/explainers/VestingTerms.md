@@ -221,9 +221,9 @@ passage of time.
 
 ### Quantity vs Portion
 
-You may have also noticed along the way that some of the conditions in this example have a
-`quantity` key instead of a `portion` key. All Vesting Conditions support either a relative
-`portion` or a fixed `quantity` of shares.
+Each condition specifies either a fixed `quantity` in the security's units or a `portion`. By
+default a portion applies to the whole security. Set `remainder` to `true` to apply it to the
+unvested balance.
 
 ## Example 3: Schedule-based vesting
 
@@ -329,6 +329,48 @@ other month has a day 30, the rest of the occurrences would occur on the 30th of
 If legal documents specify vesting using 365-day years, relative triggers should be expressed in
 days instead of months.
 
+## Vesting for convertibles
+
+A [convertible issuance][convertible] can reference a schedule with `vesting_terms_id` or list exact
+dates and amounts in `vestings`. If both are present, they must describe the same schedule. Count
+each installment once. Omitting both means the convertible is fully vested on issuance. JSON Schema
+checks the shape of each field. Comparing the two schedules requires reading the referenced terms
+and transactions.
+
+### A SAFE with a USD 48,000 investment
+
+Use the investment currency for `vestings[].amount`, a fixed vesting condition's `quantity` and
+`TX_VESTING_ACCELERATION.quantity`. For a nonzero investment, divide the vested amount by the
+investment amount to find the vested fraction of the conversion entitlement. The samples show two
+different schedules for USD 48,000.
+
+-   `SAFE-ADV-1` uses the four-year terms in Example 3. Its `TX_VESTING_START` sets March 1, 2021 as
+    the start date. On March 1, 2022, 12/48 vests (USD 12,000), followed by USD 1,000 each month for
+    36 months.
+-   `SAFE-ADV-2` lists four quarterly installments of USD 12,000 in `vestings`. After the second,
+    USD 24,000 of USD 48,000 has vested. If the SAFE converts then, half of the resulting shares are
+    vested. If the remaining shares continue to vest, record their schedule on the stock issuance.
+
+### A SAFE for services with a zero investment amount
+
+`SAFE-ADV-3` entitles an advisor to 1% of the company's fully diluted capitalization immediately
+before the next equity financing. The investment amount is zero. Use `vesting_terms_id` with
+`portion` conditions and apply each fraction directly to the conversion entitlement. Use
+`VESTING_SCHEDULE_ABSOLUTE` for fixed dates and omit `vestings`.
+
+The [advisor schedule](../schema_markdown/schema/objects/VestingTerms.md) shows how a contractual
+acceleration and a partial forfeiture work together.
+
+1. On March 1, 2022, one quarter vests. The advisor has earned a right to 0.25% of capitalization.
+2. On March 15, a [vesting event][event-txn] records a qualifying departure. The condition has
+   `remainder: true`, so half of the remaining 75% vests. The advisor has now earned 62.5% of the
+   original 1% entitlement, or 0.625% of capitalization.
+3. The advisor forfeits the rest. The [cancellation][convertible-cancellation] ends `advisor-safe`.
+   Its monetary `amount` is zero because the original investment was zero. Its `balance_security_id`
+   points to `advisor-safe-balance`, a new issuance for the same holder with `converts_to_percent`
+   set to `"0.00625"`. The retained right is fully vested, so the new issuance omits both vesting
+   fields.
+
 ## Short keys in an OCX export
 
 An exporter can number distinct vesting schedules by `VestingTerms.id` and letter distinct
@@ -341,6 +383,9 @@ to templates with missing or duplicate codes in template ID order, skipping rese
 each `stock_legend_ids` entry by template ID and use the same code in the ledger and legend table.
 
 [condition]: ../schema_markdown/schema/types/vesting/VestingCondition.md
+[convertible]: ../schema_markdown/schema/objects/transactions/issuance/ConvertibleIssuance.md
+[convertible-cancellation]:
+    ../schema_markdown/schema/objects/transactions/cancellation/ConvertibleCancellation.md
 [start-trigger]: ../schema_markdown/schema/types/vesting/VestingStartTrigger.md
 [relative-trigger]: ../schema_markdown/schema/types/vesting/VestingScheduleRelativeTrigger.md
 [relative-trigger]: ../schema_markdown/schema/types/vesting/VestingScheduleAbsoluteTrigger.md

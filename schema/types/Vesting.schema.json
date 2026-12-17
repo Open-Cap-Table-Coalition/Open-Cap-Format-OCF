@@ -10,7 +10,7 @@
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Date.schema.json"
     },
     "amount": {
-      "description": "Quantity of shares which vested or will vest",
+      "description": "Amount vesting on this date, in the units of the underlying security. For a convertible, use the currency of `investment_amount`.",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Numeric.schema.json"
     }
   },

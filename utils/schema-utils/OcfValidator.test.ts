@@ -473,6 +473,92 @@ describe("the validator over /samples", () => {
     }
   });
 
+  it("accepts either convertible vesting field, both together or neither", () => {
+    const file = sample("Transactions");
+    const safe = file.items.find(
+      (item) => item.id === "test-safe-issuance-with-vestings"
+    )!;
+    expect(safe.vestings).toHaveLength(4);
+    file.items = [safe];
+    expect(check(file)).toEqual([]);
+    safe.vesting_terms_id = "one-year-quarterly";
+    expect(check(file)).toEqual([]);
+    delete safe.vestings;
+    expect(check(file)).toEqual([]);
+    delete safe.vesting_terms_id;
+    expect(check(file)).toEqual([]);
+  });
+
+  it("accepts vesting terms on a zero-investment SAFE for a percentage of capitalization", () => {
+    const file = sample("Transactions");
+    const safe = file.items.find(
+      (item) => item.id === "test-advisor-safe-issuance"
+    )!;
+    expect(safe.investment_amount.amount).toBe("0");
+    expect(safe.vesting_terms_id).toBe("advisor-safe-schedule");
+    expect(safe).not.toHaveProperty("vestings");
+    expect(
+      safe.conversion_triggers[0].conversion_right.conversion_mechanism
+    ).toMatchObject({
+      type: "FIXED_PERCENT_OF_CAPITALIZATION_CONVERSION",
+      converts_to_percent: "0.01",
+    });
+    file.items = [safe];
+    expect(check(file)).toEqual([]);
+  });
+
+  it.each<[string, unknown, string]>([
+    ["vesting_terms_id", 7, "vesting_terms_id: must be string"],
+    ["vestings", [], "vestings: must NOT have fewer than 1 items"],
+    [
+      "vestings",
+      [{ date: "2021-06-01" }],
+      "vestings/0/amount: must have required property 'amount'",
+    ],
+    [
+      "vestings",
+      [{ date: "2021-06-01", amount: 12000 }],
+      "vestings/0/amount: must be string",
+    ],
+    [
+      "vestings",
+      [{ date: "2021-02-30", amount: "12000" }],
+      'vestings/0/date: must match format "date"',
+    ],
+    [
+      "vestings",
+      [{ date: "2021-06-01", amount: "12000", currency: "USD" }],
+      "vestings/0/currency: must NOT have additional properties",
+    ],
+    [
+      "vesting_start_date",
+      "2021-03-01",
+      "vesting_start_date: must NOT have additional properties",
+    ],
+  ])("rejects %s set to %j on a convertible", (field, value, problem) => {
+    const file = sample("Transactions");
+    const safe = file.items.find(
+      (item) => item.id === "test-safe-issuance-with-vestings"
+    )!;
+    file.items = [{ ...safe, [field]: value }];
+    expect(check(file)).toEqual([`/items/0/${problem}`]);
+  });
+
+  it("uses the same vesting field types as a warrant issuance", () => {
+    const fields = (type: string) =>
+      schemas.find((s) => s.$id === validator.objectSchemas[type])!.properties!;
+    const warrant = fields("TX_WARRANT_ISSUANCE");
+    const convertible = fields("TX_CONVERTIBLE_ISSUANCE");
+    expect(convertible.vesting_terms_id.type).toBe(
+      warrant.vesting_terms_id.type
+    );
+    expect(convertible.vestings).toMatchObject({
+      type: warrant.vestings.type,
+      items: warrant.vestings.items,
+      minItems: warrant.vestings.minItems,
+    });
+  });
+
   it("reports a valid record in a file that does not hold its type", () => {
     const file = sample("Stakeholders", (file) => {
       file.items = [samples.StockClasses.items[0]];
