@@ -316,6 +316,137 @@ describe("generatePython", () => {
   });
 });
 
+describe("generatePython on a field a class body cannot declare", () => {
+  const MONETARY: RawSchemaJson = {
+    $id: `${BASE}/types/Monetary.schema.json`,
+    description: "An amount of money",
+    type: "object",
+    properties: {
+      amount: { description: "How much", ...ref("types/Numeric") },
+      class: { description: "Which class of money", type: "string" },
+      from: { type: "string" },
+      // A soft keyword is an ordinary name in a class body.
+      type: { type: "string" },
+    },
+    required: ["amount", "from"],
+  };
+  const TAGGED: RawSchemaJson = {
+    $id: `${BASE}/primitives/types/Tagged.schema.json`,
+    type: "object",
+    properties: { class: { type: "string" }, name: { type: "string" } },
+    required: ["class"],
+  };
+  const TAG: RawSchemaJson = {
+    $id: `${BASE}/types/Tag.schema.json`,
+    type: "object",
+    allOf: [ref("primitives/types/Tagged")],
+    properties: {
+      class: { const: "X" },
+      name: {},
+      in: ref("types/Zone"),
+    },
+    additionalProperties: false,
+  };
+  const ZONE: RawSchemaJson = {
+    $id: `${BASE}/types/Zone.schema.json`,
+    type: "object",
+    properties: { "time-zone": { type: "string" }, __local: ref("types/Tag") },
+  };
+  const { source, warnings } = generatePython([
+    TYPE_NUMERIC,
+    MONETARY,
+    TAGGED,
+    TAG,
+    ZONE,
+  ]);
+
+  it("declares a field named for a keyword in the functional form, which takes any key", () => {
+    expect(warnings).toEqual([]);
+    expect(source).toContain(
+      [
+        "_MonetaryFields = TypedDict(",
+        '    "_MonetaryFields",',
+        "    {",
+        "        # Which class of money",
+        '        "class": NotRequired[str],',
+        '        "from": str,',
+        "    },",
+        ")",
+        "",
+        "",
+        "class Monetary(_MonetaryFields):",
+        '    """An amount of money"""',
+        "",
+        '    amount: "Numeric"',
+        '    """How much"""',
+        "    type: NotRequired[str]",
+      ].join("\n")
+    );
+  });
+
+  it("puts those fields first among the bases of a class that has bases", () => {
+    // The base's field is ReadOnly, so a class built from it may narrow it.
+    expect(source).toContain(
+      [
+        "_TaggedFields = TypedDict(",
+        '    "_TaggedFields",',
+        "    {",
+        '        "class": ReadOnly[str],',
+        "    },",
+        ")",
+        "",
+        "",
+        "class Tagged(_TaggedFields):",
+        "    name: NotRequired[str]",
+      ].join("\n")
+    );
+    // A schema written later is quoted, as it is in a class body.
+    expect(source).toContain(
+      [
+        "_TagFields = TypedDict(",
+        '    "_TagFields",',
+        "    {",
+        '        "class": Literal["X"],',
+        '        "in": NotRequired["Zone"],',
+        "    },",
+        ")",
+        "",
+        "",
+        "class Tag(_TagFields, Tagged):",
+        "    pass",
+      ].join("\n")
+    );
+  });
+
+  it("declares a name that is not an identifier, or that Python would mangle, the same way", () => {
+    expect(source).toContain(
+      [
+        "    {",
+        '        "time-zone": NotRequired[str],',
+        '        "__local": NotRequired[Tag],',
+        "    },",
+        ")",
+        "",
+        "",
+        "class Zone(_ZoneFields):",
+        "    pass",
+      ].join("\n")
+    );
+  });
+
+  it("leaves the comments out with the docstrings", () => {
+    const bare = generatePython([TYPE_NUMERIC, MONETARY], {
+      includeDescriptions: false,
+    }).source;
+    expect(bare).toContain('    {\n        "class": NotRequired[str],');
+    expect(bare).not.toContain("Which class of money");
+  });
+
+  it("writes every other class as before", () => {
+    expect(generatePython(ALL).source).not.toContain("Fields = TypedDict(");
+  });
+});
+
 describe("generatePython on shapes it cannot type exactly", () => {
   const schema = (properties: { [name: string]: any }): RawSchemaJson[] => [
     {

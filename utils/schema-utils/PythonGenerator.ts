@@ -16,6 +16,10 @@
  * `class StockTransfer(Object, Transaction, SecurityTransaction, Transfer)`,
  * and the primitives are always emitted, because they are the base classes.
  *
+ * A field whose name a class body cannot hold, such as `class`, goes in a
+ * `_NameFields` TypedDict written in the functional form, `TypedDict("...",
+ * {"class": str})`, which the class is also built from.
+ *
  * Two things follow from keeping the composition:
  *
  *   - A schema often narrows a field of a schema it is built from. Every object
@@ -122,6 +126,25 @@ const SCALARS: { [jsonType: string]: string } = {
 const NOT_A_TYPE = new Set(["description", "title", "$comment"]);
 
 const LINE_WIDTH = 100;
+
+/** Python's keywords, the same from 3.10, the oldest Python the package
+ *  supports. The soft keywords (`type`, `match`, `case`, `_`) are not here:
+ *  they are ordinary names in a class body. */
+const PYTHON_KEYWORDS = new Set(
+  (
+    "False None True and as assert async await break class continue def del " +
+    "elif else except finally for from global if import in is lambda nonlocal " +
+    "not or pass raise return try while with yield"
+  ).split(" ")
+);
+
+/** Whether a class body can declare a field by this name as it is written. A
+ *  keyword, or a name that is not an identifier, does not parse there, and
+ *  Python renames a field such as `__local` to `_ClassName__local`. */
+const declarableInClassBody = (name: string): boolean =>
+  /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) &&
+  !PYTHON_KEYWORDS.has(name) &&
+  !(name.startsWith("__") && !name.endsWith("__"));
 
 /** A field as one schema sees it: its Python type and whether it is required. */
 type Field = { type: string; required: boolean; refs: string[] };
@@ -453,30 +476,72 @@ export function generatePython(
   const emitted = new Set<string>();
   const declareClass = (id: string): string => {
     const schema = registry[id];
-    const bases = basesOf(id).map(nameOf).join(", ") || "TypedDict";
-    const lines = [`class ${nameOf(id)}(${bases}):`];
-    const text = includeDescriptions ? describe(schema) : "";
-    if (text) lines.push(docstring(text, "    "), "");
-    for (const [name, field] of declared(id)) {
+    const name = nameOf(id);
+    const fields = [...declared(id)];
+    const qualified = (field: string, about: Field): string => {
       // TypedDict must see the qualifiers when it builds the class. Only
       // postpone the value type if it names a later declaration or itself.
-      const valueType = field.refs.some((ref) => !emitted.has(ref))
-        ? JSON.stringify(field.type)
-        : field.type;
-      const kept = redeclared.has(`${id}\n${name}`)
+      const valueType = about.refs.some((ref) => !emitted.has(ref))
+        ? JSON.stringify(about.type)
+        : about.type;
+      const kept = redeclared.has(`${id}\n${field}`)
         ? `ReadOnly[${valueType}]`
         : valueType;
-      lines.push(
-        `    ${name}: ${field.required ? kept : `NotRequired[${kept}]`}`
-      );
-      const about = schema.properties?.[name]?.description;
-      if (includeDescriptions && typeof about === "string" && about.trim()) {
-        lines.push(docstring(about.trim(), "    "));
-      }
+      return about.required ? kept : `NotRequired[${kept}]`;
+    };
+    const describes = (field: string): string => {
+      const about = schema.properties?.[field]?.description;
+      return includeDescriptions && typeof about === "string"
+        ? about.trim()
+        : "";
+    };
+
+    // A field the class body cannot declare goes in a TypedDict written in
+    // the functional form, which takes any key, and the class is built from
+    // that too. It comes first among the bases: after a base that declares
+    // the field ReadOnly, pyright refuses the narrower type. Even first,
+    // pyright reads a field narrowed this way with the base's type, where
+    // mypy reads the narrower one. Its name starts with an underscore and
+    // ends in "Fields", which no schema's name or other private name does.
+    const functional = fields.filter(
+      ([field]) => !declarableInClassBody(field)
+    );
+    const helper = `_${name}Fields`;
+    const bases = [
+      ...(functional.length ? [helper] : []),
+      ...basesOf(id).map(nameOf),
+    ];
+    const lines = [`class ${name}(${bases.join(", ") || "TypedDict"}):`];
+    const text = includeDescriptions ? describe(schema) : "";
+    if (text) lines.push(docstring(text, "    "), "");
+    for (const [field, about] of fields) {
+      if (!declarableInClassBody(field)) continue;
+      lines.push(`    ${field}: ${qualified(field, about)}`);
+      const said = describes(field);
+      if (said) lines.push(docstring(said, "    "));
     }
     if (lines.length === 1) lines.push("    pass");
     while (lines[lines.length - 1] === "") lines.pop();
-    return lines.join("\n");
+    if (!functional.length) return lines.join("\n");
+
+    // A dict entry cannot carry a docstring, so a description is a comment.
+    const entries = functional.flatMap(([field, about]) => [
+      ...wrap(describes(field), LINE_WIDTH - 10).map(
+        (line) => `        # ${line}`
+      ),
+      `        ${JSON.stringify(field)}: ${qualified(field, about)},`,
+    ]);
+    return [
+      `${helper} = TypedDict(`,
+      `    ${JSON.stringify(helper)},`,
+      "    {",
+      ...entries,
+      "    },",
+      ")",
+      "",
+      "",
+      ...lines,
+    ].join("\n");
   };
 
   const declare = (id: string): string => {
@@ -626,8 +691,14 @@ export function generatePython(
   let source = header;
   let previous = "class";
   for (const part of parts) {
+    // A class may come after the TypedDict that holds the fields its body
+    // cannot declare.
     const kind =
-      part.startsWith("class ") || part.startsWith("# -") ? "class" : "alias";
+      part.startsWith("class ") ||
+      part.startsWith("# -") ||
+      /^\w+ = TypedDict\(\n/.test(part)
+        ? "class"
+        : "alias";
     source += kind === "class" || previous === "class" ? "\n\n\n" : "\n\n";
     source += part;
     previous = kind;
