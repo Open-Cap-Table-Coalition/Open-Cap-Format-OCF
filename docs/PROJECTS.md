@@ -51,6 +51,13 @@ management infrastructure for all founders and investors". You can self-host the
 or pay octolane for a hosted service. They are
 [exploring OCF compatibility](https://github.com/octolane-org/cap.octolane.com/issues/14).
 
+### Capable
+
+[Capable](https://capable.so) is a hosted cap table platform for startups that imports and exports
+OCF. It reads OCF bundles (`.zip` or `.json`) and OCX workbooks, including Carta's OCX export, and
+exports a company's full cap table as OCF at any time, so a company can move its records in or out
+without rekeying them. See its [OCF export reference](https://capable.so/docs/api/ocf).
+
 ## New Project Ideas
 
 Here are a few project ideas if you want to contribute to the OCF ecosystem:
