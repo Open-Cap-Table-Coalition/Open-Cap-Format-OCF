@@ -17,6 +17,11 @@
       "description": "Name for the stock legend template",
       "type": "string"
     },
+    "code": {
+      "description": "Short label for this legend in a table, such as BYLAWS. Stock issuances still reference the template’s `id` in `stock_legend_ids`.",
+      "type": "string",
+      "pattern": "[^\t\n\u000b\f\r    -     　﻿]"
+    },
     "text": {
       "description": "The full text of the stock legend",
       "type": "string"

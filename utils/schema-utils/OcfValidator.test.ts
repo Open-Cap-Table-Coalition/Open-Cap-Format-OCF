@@ -320,6 +320,33 @@ describe("the validator over /samples", () => {
     ).toEqual(['/items/1/object_type: "NOT_A_TYPE" is not an OCF object type']);
   });
 
+  it("allows stakeholders with the same name and requires the holder ID on each issuance", () => {
+    const holders = sample("Stakeholders");
+    holders.items = ["sh-1", "sh-2"].map((id) => ({
+      object_type: "STAKEHOLDER",
+      id,
+      name: { legal_name: "John Smith" },
+      stakeholder_type: "INDIVIDUAL",
+    }));
+    expect(check(holders)).toEqual([]);
+
+    const file = sample("Transactions");
+    const stock = file.items.find(
+      (item) => item.object_type === "TX_STOCK_ISSUANCE"
+    )!;
+    file.items = holders.items.map(({ id }) => ({
+      ...stock,
+      id: `issue-${id}`,
+      security_id: `stock-${id}`,
+      stakeholder_id: id,
+    }));
+    expect(check(file)).toEqual([]);
+    delete file.items[1].stakeholder_id;
+    expect(check(file)).toEqual([
+      "/items/1/stakeholder_id: must have required property 'stakeholder_id'",
+    ]);
+  });
+
   it("reports what is wrong with a record against the schema of its own type", () => {
     expect(
       check(
@@ -334,6 +361,43 @@ describe("the validator over /samples", () => {
       "/items/2/nickname: must NOT have additional properties",
       '/items/3/stakeholder_type: must be equal to one of the allowed values: ["INDIVIDUAL","INSTITUTION"]',
     ]);
+  });
+
+  it("accepts optional display labels on legends and both forms of vesting terms", () => {
+    const legends = sample("StockLegends");
+    delete legends.items[0].code;
+    expect(check(legends)).toEqual([]);
+    // A space, a no-break space and a byte order mark.
+    for (const code of [0x20, 0xa0, 0xfeff]) {
+      legends.items[0].code = String.fromCodePoint(code);
+      expect(check(legends)).toEqual([
+        expect.stringContaining("/items/0/code: must match pattern"),
+      ]);
+    }
+
+    const terms = sample("VestingTerms");
+    terms.items = [
+      terms.items[0],
+      {
+        object_type: "VESTING_TERMS",
+        id: "sale",
+        statements: [
+          { order: 1, event_condition: { event_id: "sale" }, percentage: "1" },
+        ],
+      },
+    ];
+    for (const item of terms.items)
+      item.acceleration_description = "Single trigger";
+    expect(check(terms)).toEqual([]);
+    for (const item of terms.items) {
+      item.acceleration_description = "";
+      expect(validator.checkObject(item)).toContainEqual(
+        expect.objectContaining({
+          at: "/acceleration_description",
+          keyword: "pattern",
+        })
+      );
+    }
   });
 
   it("reports what is wrong with the file around its items", () => {
@@ -395,6 +459,32 @@ describe("the validator over /samples", () => {
       expect.stringContaining(
         "/items/0/certificate_type: must be equal to one of the allowed values"
       ),
+    ]);
+  });
+
+  it.each([
+    [
+      "TX_EQUITY_COMPENSATION_CANCELLATION",
+      "TX_EQUITY_COMPENSATION_CANCELLATION",
+    ],
+    ["TX_PLAN_SECURITY_CANCELLATION", "TX_EQUITY_COMPENSATION_CANCELLATION"],
+    ["TX_STOCK_CANCELLATION", "TX_STOCK_CANCELLATION"],
+  ])("accepts %s with or without a cancellation type", (name, sampled) => {
+    const file = sample("Transactions");
+    const cancellation = file.items.find(
+      (item) => item.object_type === sampled
+    )!;
+    file.items = [cancellation];
+    cancellation.object_type = name;
+    delete cancellation.cancellation_type;
+    expect(check(file)).toEqual([]);
+    for (const type of ["FORFEITURE", "OTHER"]) {
+      cancellation.cancellation_type = type;
+      expect(check(file)).toEqual([]);
+    }
+    cancellation.cancellation_type = "EXPIRATION";
+    expect(check(file)).toEqual([
+      '/items/0/cancellation_type: must be equal to one of the allowed values: ["FORFEITURE","OTHER"]',
     ]);
   });
 

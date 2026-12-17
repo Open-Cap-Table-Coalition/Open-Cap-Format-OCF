@@ -8,9 +8,9 @@
 
 **Properties:**
 
-| Property       | Type     | Description                                                                        | Required   |
-| -------------- | -------- | ---------------------------------------------------------------------------------- | ---------- |
-| stakeholder_id | `STRING` | Identifier of the Stakeholder object, a subject of this change event "transaction" | `REQUIRED` |
+| Property       | Type     | Description                                                       | Required   |
+| -------------- | -------- | ----------------------------------------------------------------- | ---------- |
+| stakeholder_id | `STRING` | The `id` of the Stakeholder whose relationship or status changed. | `REQUIRED` |
 
 **Source Code:** [schema/primitives/objects/transactions/change_event/StakeholderChangeEvent](../../../../../../../schema/primitives/objects/transactions/change_event/StakeholderChangeEvent.schema.json)
 

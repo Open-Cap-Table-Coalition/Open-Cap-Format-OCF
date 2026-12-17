@@ -32,5 +32,12 @@ describe("TypePattern", () => {
 Copyright © ${copyright_year} Open Cap Table Coalition.
 `);
     });
+
+    it("prints a line break in the pattern as an escape", () => {
+      const json = { ...FIXTURE, pattern: "[^\n]" };
+      expect(
+        new TypePattern(new Schema([json]), json).markdownOutput()
+      ).toContain("Pattern: `[^\\n]`");
+    });
   });
 });

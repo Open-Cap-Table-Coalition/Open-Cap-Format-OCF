@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/Stakeholder.schema.json",
   "title": "Object - Stakeholder",
-  "description": "Object describing a stakeholder",
+  "description": "Use this stakeholder’s `id` wherever a record refers to the stakeholder by `stakeholder_id`. Two stakeholders can have the same name.",
   "type": "object",
   "allOf": [
     {
@@ -22,7 +22,7 @@
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/StakeholderType.schema.json"
     },
     "issuer_assigned_id": {
-      "description": "This might be any sort of id assigned to the stakeholder by the issuer, such as an internal company ID for an employee stakeholder",
+      "description": "An identifier assigned by the issuer, such as an employee number. References within OCF use the stakeholder’s `id`.",
       "type": "string"
     },
     "current_relationship": {

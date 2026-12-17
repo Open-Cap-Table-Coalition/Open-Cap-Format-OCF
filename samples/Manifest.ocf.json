@@ -44,7 +44,7 @@
   "stock_legend_templates_files": [
     {
       "filepath": "./StockLegends.ocf.json",
-      "md5": "c2a06add52272ae01e3db229596f617e"
+      "md5": "21de459cefdcfa6c1ce31bb2f7e8323a"
     }
   ],
   "stock_classes_files": [
@@ -56,7 +56,7 @@
   "transactions_files": [
     {
       "filepath": "./Transactions.ocf.json",
-      "md5": "3ef0632d59d33c4e550597d16b640951"
+      "md5": "830ac830b1f3733e7369c3ac5283c426"
     }
   ],
   "stakeholders_files": [
@@ -68,7 +68,7 @@
   "vesting_terms_files": [
     {
       "filepath": "./VestingTerms.ocf.json",
-      "md5": "91145f34bebc7f587bbb3ed3586705d1"
+      "md5": "6fd3d2a43542a2f60cf7f478702d1b17"
     }
   ],
   "valuations_files": [
