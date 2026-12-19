@@ -1,0 +1,28 @@
+{
+  "file_type": "OCF_TRANSACTIONS_FILE",
+  "items": [
+    {
+      "object_type": "TX_EQUITY_COMPENSATION_ISSUANCE",
+      "id": "issue-monthly",
+      "security_id": "monthly-award",
+      "custom_id": "RSU-101",
+      "stakeholder_id": "stakeholder-sample-individual-all-fields",
+      "compensation_type": "RSU",
+      "quantity": "100000",
+      "date": "2024-01-31",
+      "expiration_date": null,
+      "security_law_exemptions": [],
+      "termination_exercise_windows": [],
+      "vesting": {
+        "vestingScheduleTemplateId": "2",
+        "vestingStartDate": { "value": "2023-01-02" },
+        "vestedQuantity": { "value": "25000.00000000000000000000" },
+        "vestingSchedule": {
+          "name": "Four years with a one-year cliff",
+          "startDate": { "value": "2023-01-02" },
+          "endDate": { "value": "2027-01-02" }
+        }
+      }
+    }
+  ]
+}

@@ -2,9 +2,14 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/transactions/issuance/versions/EquityCompensationIssuance.v2.schema.json",
   "title": "Object - Equity Compensation Issuance Transaction (v2)",
-  "description": "Forward-looking equity-compensation issuance. Field-for-field equivalent to v1 except that the DAG-based `vesting_terms_id` is replaced with `vesting_template_id` (refs a v2 vesting template) and the per-grant vesting commencement date is carried here as `vesting_start_date` (absorbing the role of the now-planned-for-deprecation vesting-start transaction). Self-contained (no `allOf` inheritance) per the version-shape convention.",
+  "description": "Equity compensation issuance with optional applied vesting. Restricted stock awards use stock issuance.",
   "x-ocf-stability": "alpha",
   "type": "object",
+  "allOf": [
+    {
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/primitives/objects/transactions/issuance/GrantVesting.schema.json"
+    }
+  ],
   "properties": {
     "id": {
       "type": "string",
@@ -23,7 +28,7 @@
     },
     "date": {
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Date.schema.json",
-      "description": "Date on which the issuance transaction occurred. Distinct from the vesting commencement date, which is carried separately as `vesting_start_date`."
+      "description": "Date of issuance. Vesting may begin earlier or later."
     },
     "security_id": {
       "type": "string",
@@ -88,23 +93,10 @@
       "type": "boolean",
       "description": "If true, the security is exercisable prior to completion of vesting; the schedule then governs a right-of-repurchase lapse rather than the right-to-exercise."
     },
-    "vesting_start_date": {
-      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Date.schema.json",
-      "description": "The per-grant vesting commencement date — the anchor every statement of the referenced template grids from. Required whenever `vesting_template_id` is present and always supplied with the grant: when the real commencement date is not yet known (a contingent start), a far-future placeholder date (e.g. 9999-12-31) is supplied rather than omitting the field or modeling the start as an event. Lives on the issuance, not the template, because the template is reusable across grants."
-    },
-    "vesting_template_id": {
-      "type": "string",
-      "description": "Identifier of the v2 vesting template the security is subject to. If neither `vesting_template_id` nor `vestings` is present, the security is fully vested at issuance. The template's statements anchor to `vesting_start_date` (carried on this same transaction); a statement may additionally carry an `event_condition` whose firing is recorded by a v2 vesting-event transaction."
-    },
-    "vestings": {
-      "title": "Equity Compensation Issuance - Vestings Array",
-      "type": "array",
-      "description": "Optional materialized projection of exact vesting dates and amounts. A grant may be described by the declarative template (`vesting_template_id`), by this imperative event list, or by both; when both are present an external tool confirms they agree.",
-      "minItems": 1,
-      "items": {
-        "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Vesting.schema.json"
-      }
-    },
+    "vesting": {},
+    "vesting_start_event_id": {},
+    "credit_at_issuance": {},
+    "vestings_as_of": {},
     "expiration_date": {
       "description": "Expiration date of the security, or null if it does not expire.",
       "oneOf": [
@@ -188,7 +180,9 @@
     "termination_exercise_windows"
   ],
   "dependencies": {
-    "vesting_template_id": ["vesting_start_date"]
+    "vesting_start_event_id": ["vesting"],
+    "credit_at_issuance": ["vesting"],
+    "vestings_as_of": ["vesting"]
   },
   "additionalProperties": false,
   "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/objects/transactions/issuance/versions/EquityCompensationIssuance.v2.schema.json"
