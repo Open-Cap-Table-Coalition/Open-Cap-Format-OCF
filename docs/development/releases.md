@@ -29,9 +29,9 @@ snapshot used by both types packages. The authoring CLI has its own version and 
    followed by `git push origin "refs/tags/$tag"`. The two types workflows build from that tag. A
    tag with a hyphen, such as `v1.3.0-b1`, is a pre-release: its GitHub Release is marked as a
    pre-release, npm files it under `next`, and PyPI lists it as `1.3.0b1`.
-3. Check that [Publish Schemas][schemas-action] passed for the tag. It copies the tagged `schema/`
-   directory to the schema host under `/v/<version>/` and fails unless the host serves every file.
-   [Publish the schemas](#publish-the-schemas) describes it.
+3. Pushing the tag starts [Publish Schemas][schemas-action] automatically. Confirm that the run for
+   your tag passed. No manual upload or DNS change is needed for a release.
+   [Check or retry publication](#check-or-retry-publication) if the run fails.
 4. Replace the GitHub Release's notes as [Write the release notes](#write-the-release-notes)
    describes, and review its assets. Check the registry jobs in Actions and complete any pending
    approvals. Confirm the exact package versions in the registries. Update the development version
@@ -112,40 +112,53 @@ curl -fsS https://pypi.org/pypi/ocf-types/1.2.0/json | jq -r '.urls[].filename'
 
 ## Publish the schemas
 
-Each schema of a release is served at the URL in its `$id`,
-`https://schema.opencaptablecoalition.com/v/<version>/<path>`. GitHub Pages serves that domain from
-the [schema-host][schema-host] repository, which holds one folder per version and an index page.
+The DNS CNAME for [schema.opencaptablecoalition.com](https://schema.opencaptablecoalition.com/)
+points to `open-cap-table-coalition.github.io`. GitHub Pages serves this domain from the `main`
+branch of the separate [schema-host][schema-host] publication repository. Each schema's `$id` is its
+public URL, `https://schema.opencaptablecoalition.com/v/<version>/<path>`. For example, the [v1.2.1
+manifest][manifest-example] comes from `v/1.2.1/files/OCFManifestFile.schema.json` in `schema-host`.
 
-Only repository admins can create or update `v*` tags under the [OCF release tags
-ruleset][tag-rules]. Pushing a tag runs [Publish Schemas][schemas-action] with that tag's workflow
-and access to the deploy key. The publisher checks that `files/OCFManifestFile.schema.json` declares
-the tagged `ocf_version` and each schema's `$id` matches its URL. It copies the tag's `schema/`
-directory to `v/<version>/` in `schema-host`, including for pre-releases. After a push it waits up
-to ten minutes for deployment to succeed before checking every file against the tag.
+When a repository admin pushes an OCF `v*` tag, [Publish Schemas][schemas-action] runs
+automatically. Stable releases and pre-releases follow the same steps. Runs queue so only one
+updates the site at a time.
 
-To publish tags that already exist, run the workflow from `main` and name them:
+1. **Validate the tag.** The workflow reads `schema/` from the tagged commit. It checks that the
+   manifest's `ocf_version` matches the tag without its leading `v` and that each `$id` matches its
+   URL.
+2. **Publish the files.** The workflow copies the files into `v/<version>/` in `schema-host`,
+   updates the index and pushes any changes. It leaves identical versions untouched and fails if an
+   existing version differs from the tag.
+3. **Verify the site.** After a push, the workflow waits up to ten minutes for Pages to deploy that
+   commit. A failed deployment or timeout stops the run. Even when no push is needed, the workflow
+   fetches every file over HTTPS and compares its bytes with the tag.
+
+### Check or retry publication
+
+To check a release without publishing, run this from a checkout of `main` with the tag available
+locally.
+
+```sh
+node utils/publish-schemas.mjs --verify https://schema.opencaptablecoalition.com v1.2.1
+```
+
+To retry publication or backfill an older release, run the workflow from `main` in this repository.
+Supply one or more space-separated tags. The workflow reads each tag's own schemas.
 
 ```sh
 gh workflow run publish-schemas.yml --ref main -f tags="v1.2.0 v1.2.1"
 ```
 
-A published version does not change. A tag whose files are already on the host passes without a
-push, and one whose files differ from the host's fails. If a bad tag was published and then removed,
-delete its folder in `schema-host` by hand before publishing the corrected tag.
-
-If the run fails with `returned HTTP 404` for files that are in `schema-host`, the host's cache is
-holding the answer it gave before the files were deployed. A new deployment clears it. Request one,
-wait for it to finish, then run the workflow again for the tag, which then only checks the site:
+If a deployment times out, check the Pages deployment in `schema-host` before retrying. If the files
+are present and the deployment succeeded but a URL still returns HTTP 404, Pages may have cached an
+earlier response. Request a rebuild, wait for it to finish, then verify the tag again.
 
 ```sh
 gh api -X POST repos/Open-Cap-Table-Coalition/schema-host/pages/builds
 gh api repos/Open-Cap-Table-Coalition/schema-host/pages/builds/latest --jq .status
 ```
 
-The workflow pushes with a deploy key of `schema-host`, kept as the `SCHEMA_HOST_DEPLOY_KEY` secret
-of this repository's `schema-host` environment, which only `main` and `v*` tags may use. To check
-what the host serves without publishing, run
-`node utils/publish-schemas.mjs --verify https://schema.opencaptablecoalition.com v1.2.1`.
+If a published tag must be withdrawn, stop any queued or running publications for that tag before
+coordinating removal of its version directory with the `schema-host` maintainers.
 
 ## Deploy the documentation site
 
@@ -184,7 +197,8 @@ clone's `gh-pages` branch and `v*` tags to the remote's. For the current tree al
 [schemas-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/publish-schemas.yml
 [schema-host]: https://github.com/Open-Cap-Table-Coalition/schema-host
-[tag-rules]: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/rules/29963018
+[manifest-example]:
+    https://schema.opencaptablecoalition.com/v/1.2.1/files/OCFManifestFile.schema.json
 [docs-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/generate-and-publish-mkdocs.yml
 [v1.2.1-notes]: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/releases/tag/v1.2.1
