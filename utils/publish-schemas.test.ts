@@ -102,13 +102,15 @@ afterEach(async () => {
   await rm(root, { recursive: true });
 });
 
-it("writes each tag under its version with an index, and is idempotent", async () => {
+it("publishes each tag without changing the checkout and is idempotent", async () => {
   await release("1.2.0");
   await release("1.3.0-b1", [manifest]);
   await tag("v1.3.0", {
     [manifest]: schema("1.3.0", manifest),
     "notes & more.txt": "Not a schema\n",
   });
+  const localManifest = join(repo, "schema", manifest);
+  await writeFile(localManifest, "local edits");
   const tags = ["v1.2.0", "v1.3.0-b1", "v1.3.0", "v1.2.0"];
   expect(await run("--site", site, ...tags)).toEqual({
     status: 0,
@@ -145,6 +147,7 @@ it("writes each tag under its version with an index, and is idempotent", async (
       "v1.2.0: already published, unchanged\n",
   });
   expect(await onSite("index.html")).toBe(index);
+  expect(await readFile(localManifest, "utf8")).toBe("local edits");
 }, 60_000);
 
 it("refuses a tag whose schemas are not named for the release, and writes nothing", async () => {

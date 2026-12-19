@@ -1,60 +1,47 @@
 name: Publish Schemas
+run-name: Publish schemas for ${{ inputs.tags }}
 
-# Publish new OCF tags automatically. For existing tags, run from main.
+# The tag workflow and maintainers both dispatch this workflow on main.
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       tags:
-        description: "Existing OCF tags to publish, separated by spaces, such as: v1.2.0 v1.2.1"
+        description: "OCF tags separated by spaces, such as v1.2.0 v1.2.1"
         required: true
         type: string
 
 permissions:
   contents: read
 
-# Serialize writes to the host without replacing a pending tag with a newer one.
 concurrency:
   group: publish-schemas
   queue: max
 
 env:
   SCHEMA_HOST: Open-Cap-Table-Coalition/schema-host
-  # GitHub redirects this to the host's custom domain once it has one.
   SCHEMA_HOST_URL: https://open-cap-table-coalition.github.io/schema-host
-  TAGS: ${{ github.event_name == 'workflow_dispatch' && inputs.tags || github.ref_name }}
+  TAGS: ${{ inputs.tags }}
 
 jobs:
   publish-schemas:
-    name: Publish schemas to the schema host
+    # The environment must also allow only the main branch. A tag can change its own workflow.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # Only main and v* tags can use the key. The OCF release tags ruleset
-    # restricts who can create or update those tags.
     environment: schema-host
     steps:
-      - name: Require a manual run from main
-        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-        run: |
-          echo "::error::Run Publish Schemas from main and name the tags in the tags input"
-          exit 1
-
-      - name: Checkout
+      - name: Check out the publisher from main and fetch the tags
         uses: actions/checkout@v6
         with:
-          # Every tag, so one that already exists can be published.
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      # The script needs Node alone. No package is installed, so no code from
-      # npm runs in the job that holds the deploy key.
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version-file: ".nvmrc"
 
-      - name: Checkout the schema host
+      - name: Check out the schema host
         uses: actions/checkout@v6
         with:
           repository: ${{ env.SCHEMA_HOST }}
@@ -79,10 +66,7 @@ jobs:
           git push --quiet origin HEAD
           echo "commit=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
-      # A URL fetched while GitHub Pages deploys can answer 404 from its cache
-      # until the next deployment: 30 files of the first one did, for over 19
-      # minutes. So no file is fetched until the deployment of the pushed commit
-      # has succeeded and had half a minute to settle.
+      # Fetching files too early can leave cached 404s until the next deployment.
       - name: Wait for GitHub Pages to deploy the push
         if: steps.push.outputs.commit != ''
         env:
@@ -110,8 +94,6 @@ jobs:
           echo "::error::Timed out waiting for GitHub Pages to deploy $COMMIT to $SCHEMA_HOST after ten minutes"
           exit 1
 
-      # The wait is for a file the host is briefly too busy to serve. It does not
-      # outlast a cached 404: docs/development/releases.md says how to clear one.
       - name: Check that the host serves every file
         run: |
           read -r -a tags <<<"$TAGS"

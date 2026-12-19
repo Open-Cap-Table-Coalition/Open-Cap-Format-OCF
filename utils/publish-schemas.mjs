@@ -1,21 +1,8 @@
 #!/usr/bin/env node
 
-// Publishes the schemas of OCF tags to the schema host: a repository that
-// GitHub Pages serves, where the files of tag v1.2.1 live under v/1.2.1/.
-//
-//   node utils/publish-schemas.mjs --site DIR TAG...
-//   node utils/publish-schemas.mjs --verify URL [--wait SECONDS] TAG...
-//
-// --site copies each tag's schema/ folder into DIR, a checkout of the host, and
-// rewrites DIR's index page. The caller commits and pushes. A published version
-// never changes: a tag whose files are already there is left alone, and one
-// whose files differ is refused. Nothing is written unless every tag passes.
-//
-// --verify fetches every file of each tag from URL and compares the bytes,
-// trying again for up to SECONDS while the host deploys.
-//
-// Both read tags from this repository (or --repo) and check that the manifest
-// version and every schema's $id match the tag.
+// The workflow runs this script from main. Read schema/ directly from Git
+// objects so the publisher never checks out or executes code from a tag.
+// --site prepares the host checkout for a push. --verify checks the live bytes.
 import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";

@@ -29,9 +29,9 @@ snapshot used by both types packages. The authoring CLI has its own version and 
    followed by `git push origin "refs/tags/$tag"`. The two types workflows build from that tag. A
    tag with a hyphen, such as `v1.3.0-b1`, is a pre-release: its GitHub Release is marked as a
    pre-release, npm files it under `next`, and PyPI lists it as `1.3.0b1`.
-3. Pushing the tag starts [Publish Schemas][schemas-action] automatically. Confirm that the run for
-   your tag passed. No manual upload or DNS change is needed for a release.
-   [Check or retry publication](#check-or-retry-publication) if the run fails.
+3. Confirm that [Publish Schemas][schemas-action] passed for your tag. The first run, [Request
+   Schema Publication][request-action], only starts the publisher. If either run fails or never
+   starts, [check or retry publication](#check-or-retry-publication).
 4. Replace the GitHub Release's notes as [Write the release notes](#write-the-release-notes)
    describes, and review its assets. Check the registry jobs in Actions and complete any pending
    approvals. Confirm the exact package versions in the registries. Update the development version
@@ -118,31 +118,33 @@ branch of the separate [schema-host][schema-host] publication repository. Each s
 public URL, `https://schema.opencaptablecoalition.com/v/<version>/<path>`. For example, the [v1.2.1
 manifest][manifest-example] comes from `v/1.2.1/files/OCFManifestFile.schema.json` in `schema-host`.
 
-When a repository admin pushes an OCF `v*` tag, [Publish Schemas][schemas-action] runs
-automatically. Stable releases and pre-releases follow the same steps. Runs queue so only one
-updates the site at a time.
+When a repository admin pushes a `v*` tag, **Request Schema Publication** uses GitHub's [workflow
+dispatch pattern][dispatch-pattern] to start **Publish Schemas** on this repository's protected
+`main` branch. It passes just the tag name. Stable releases and pre-releases need no manual upload
+or DNS change.
 
-1. **Validate the tag.** The workflow reads `schema/` from the tagged commit. It checks that the
-   manifest's `ocf_version` matches the tag without its leading `v` and that each `$id` matches its
-   URL.
-2. **Publish the files.** The workflow copies the files into `v/<version>/` in `schema-host`,
-   updates the index and pushes any changes. It leaves identical versions untouched and fails if an
-   existing version differs from the tag.
-3. **Verify the site.** After a push, the workflow waits up to ten minutes for Pages to deploy that
-   commit. A failed deployment or timeout stops the run. Even when no push is needed, the workflow
-   fetches every file over HTTPS and compares its bytes with the tag.
+The publisher runs code from `main` and reads the tagged `schema/` files as data. Keep the
+[deployment branch rule][deployment-rules] limited to `main` so a tag cannot grant itself publishing
+access by changing its own workflow. The publisher handles one request at a time.
+
+1. **Validate.** The manifest's `ocf_version` must match the tag without its leading `v`, and each
+   schema's `$id` must match its public URL.
+2. **Publish.** The publisher copies new versions to `v/<version>/` in `schema-host`, updates the
+   index and pushes any changes. It leaves identical versions alone and rejects differences.
+3. **Verify.** After a push, the publisher waits up to ten minutes for Pages to deploy the commit.
+   Failure or timeout stops the run. Even when no push is needed, the publisher fetches every file
+   over HTTPS and compares its bytes with the tag.
 
 ### Check or retry publication
 
-To check a release without publishing, run this from a checkout of `main` with the tag available
-locally.
+To verify without publishing, run this from `main` with the tag available locally.
 
 ```sh
 node utils/publish-schemas.mjs --verify https://schema.opencaptablecoalition.com v1.2.1
 ```
 
-To retry publication or backfill an older release, run the workflow from `main` in this repository.
-Supply one or more space-separated tags. The workflow reads each tag's own schemas.
+For a retry or a tag from an older branch without the request workflow, start **Publish Schemas**
+directly on `main`. Pass one or more existing tags separated by spaces.
 
 ```sh
 gh workflow run publish-schemas.yml --ref main -f tags="v1.2.0 v1.2.1"
@@ -194,8 +196,14 @@ clone's `gh-pages` branch and `v*` tags to the remote's. For the current tree al
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/release-ocf-types-python.yml
 [cli-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/release-cli.yml
+[request-action]:
+    https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/request-schema-publication.yml
 [schemas-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/publish-schemas.yml
+[dispatch-pattern]:
+    https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow
+[deployment-rules]:
+    https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags
 [schema-host]: https://github.com/Open-Cap-Table-Coalition/schema-host
 [manifest-example]:
     https://schema.opencaptablecoalition.com/v/1.2.1/files/OCFManifestFile.schema.json
