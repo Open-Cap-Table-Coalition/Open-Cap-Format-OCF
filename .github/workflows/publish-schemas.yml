@@ -1,0 +1,118 @@
+name: Publish Schemas
+
+# Publish new OCF tags automatically. For existing tags, run from main.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: "Existing OCF tags to publish, separated by spaces, such as: v1.2.0 v1.2.1"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Serialize writes to the host without replacing a pending tag with a newer one.
+concurrency:
+  group: publish-schemas
+  queue: max
+
+env:
+  SCHEMA_HOST: Open-Cap-Table-Coalition/schema-host
+  # GitHub redirects this to the host's custom domain once it has one.
+  SCHEMA_HOST_URL: https://open-cap-table-coalition.github.io/schema-host
+  TAGS: ${{ github.event_name == 'workflow_dispatch' && inputs.tags || github.ref_name }}
+
+jobs:
+  publish-schemas:
+    name: Publish schemas to the schema host
+    runs-on: ubuntu-latest
+    # Only main and v* tags can use the key. The OCF release tags ruleset
+    # restricts who can create or update those tags.
+    environment: schema-host
+    steps:
+      - name: Require a manual run from main
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run Publish Schemas from main and name the tags in the tags input"
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # Every tag, so one that already exists can be published.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The script needs Node alone. No package is installed, so no code from
+      # npm runs in the job that holds the deploy key.
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Checkout the schema host
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ env.SCHEMA_HOST }}
+          ssh-key: ${{ secrets.SCHEMA_HOST_DEPLOY_KEY }}
+          path: schema-host
+
+      - name: Copy the schemas to the host and push
+        id: push
+        run: |
+          read -r -a tags <<<"$TAGS"
+          node utils/publish-schemas.mjs --site schema-host -- "${tags[@]}"
+          cd schema-host
+          git add --all
+          if git diff --cached --quiet; then
+            echo "Nothing to push: the host already has these files"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "Publish OCF ${tags[*]}" \
+            -m "By run $GITHUB_RUN_ID of Publish Schemas in $GITHUB_REPOSITORY."
+          git push --quiet origin HEAD
+          echo "commit=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+
+      # A URL fetched while GitHub Pages deploys can answer 404 from its cache
+      # until the next deployment: 30 files of the first one did, for over 19
+      # minutes. So no file is fetched until the deployment of the pushed commit
+      # has succeeded and had half a minute to settle.
+      - name: Wait for GitHub Pages to deploy the push
+        if: steps.push.outputs.commit != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.push.outputs.commit }}
+        run: |
+          deployments="repos/$SCHEMA_HOST/deployments"
+          for attempt in $(seq 60); do
+            id=$(gh api "$deployments?sha=$COMMIT&environment=github-pages" --jq '.[0].id // empty')
+            state=
+            if [[ -n "$id" ]]; then
+              state=$(gh api "$deployments/$id/statuses" --jq '.[0].state // empty')
+            fi
+            echo "Attempt $attempt: deployment of $COMMIT is ${state:-not started}"
+            case "$state" in
+              success)
+                sleep 30
+                exit 0 ;;
+              failure | error)
+                echo "::error::GitHub Pages did not deploy $COMMIT to $SCHEMA_HOST"
+                exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::Timed out waiting for GitHub Pages to deploy $COMMIT to $SCHEMA_HOST after ten minutes"
+          exit 1
+
+      # The wait is for a file the host is briefly too busy to serve. It does not
+      # outlast a cached 404: docs/development/releases.md says how to clear one.
+      - name: Check that the host serves every file
+        run: |
+          read -r -a tags <<<"$TAGS"
+          node utils/publish-schemas.mjs --verify "$SCHEMA_HOST_URL" --wait 300 -- "${tags[@]}"
