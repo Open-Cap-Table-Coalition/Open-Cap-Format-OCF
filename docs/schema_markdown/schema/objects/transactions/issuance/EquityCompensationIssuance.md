@@ -431,6 +431,44 @@ This schema is a **version dispatcher**: the stable public identifier above reso
         }
       }
     }
+  },
+  {
+    "object_type": "TX_EQUITY_COMPENSATION_ISSUANCE",
+    "id": "issue-earnings",
+    "security_id": "earnings-grant",
+    "custom_id": "RSU-102",
+    "stakeholder_id": "stakeholder-sample-individual-all-fields",
+    "compensation_type": "RSU",
+    "quantity": "37500",
+    "date": "2024-01-01",
+    "expiration_date": null,
+    "security_law_exemptions": [],
+    "termination_exercise_windows": [],
+    "vesting": {
+      "vestingScheduleTemplateId": "24e412dd-401f-48ab-bc21-6e02b2720f17",
+      "vestedQuantity": {
+        "value": "30000"
+      },
+      "vestingEvents": [
+        {
+          "id": "fy24-result",
+          "vestDate": {
+            "value": "2025-02-15"
+          },
+          "performanceCondition": true,
+          "vested": true,
+          "maxQuantity": {
+            "value": "37500"
+          },
+          "targetQuantity": {
+            "value": "25000"
+          },
+          "vestedQuantity": {
+            "value": "30000"
+          }
+        }
+      ]
+    }
   }
 ]
 ```
