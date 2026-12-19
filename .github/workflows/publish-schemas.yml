@@ -1,0 +1,96 @@
+name: Publish Schemas
+
+# The schemas of an OCF tag are served at
+# schema.opencaptablecoalition.com/v/<version>/, the URL in each schema's $id,
+# by GitHub Pages from the schema-host repository. utils/publish-schemas.mjs
+# copies the tag's schema/ folder into that repository and this workflow pushes
+# it with a deploy key.
+#
+# A published version never changes: a tag whose files are already there is left
+# alone, and one whose files differ fails the run.
+#
+# A tag publishes when it is pushed. To publish a tag that already exists, run
+# this workflow from main with the tag names.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: "Existing OCF tags to publish, separated by spaces, such as: v1.2.0 v1.2.1"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Every run pushes to the same branch of the host, so they run one at a time.
+concurrency:
+  group: publish-schemas
+  cancel-in-progress: false
+
+env:
+  SCHEMA_HOST: Open-Cap-Table-Coalition/schema-host
+  # GitHub redirects this to the host's custom domain once it has one.
+  SCHEMA_HOST_URL: https://open-cap-table-coalition.github.io/schema-host
+  TAGS: ${{ github.event_name == 'workflow_dispatch' && inputs.tags || github.ref_name }}
+
+jobs:
+  publish-schemas:
+    name: Publish schemas to the schema host
+    runs-on: ubuntu-latest
+    # Holds SCHEMA_HOST_DEPLOY_KEY. Only main and v* tags may use it.
+    environment: schema-host
+    steps:
+      # Main's script publishes every tag, including those from before it.
+      - name: Require a manual run from main
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run Publish Schemas from main and name the tags in the tags input"
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # Every tag, so one that already exists can be published.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The script needs Node alone. No package is installed, so no code from
+      # npm runs in the job that holds the deploy key.
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Checkout the schema host
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ env.SCHEMA_HOST }}
+          ssh-key: ${{ secrets.SCHEMA_HOST_DEPLOY_KEY }}
+          path: schema-host
+
+      - name: Copy the schemas to the host and push
+        run: |
+          read -r -a tags <<<"$TAGS"
+          node utils/publish-schemas.mjs --site schema-host "${tags[@]}"
+          cd schema-host
+          git add --all
+          if git diff --cached --quiet; then
+            echo "Nothing to push: the host already has these files"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "Publish OCF ${tags[*]}" \
+            -m "By run $GITHUB_RUN_ID of Publish Schemas in $GITHUB_REPOSITORY."
+          git push --quiet origin HEAD
+
+      # GitHub Pages deploys a push within a few minutes, and a URL fetched before
+      # then can keep answering 404 for a few more: its cache holds a response for
+      # up to ten minutes.
+      - name: Check that the host serves every file
+        run: |
+          read -r -a tags <<<"$TAGS"
+          node utils/publish-schemas.mjs --verify "$SCHEMA_HOST_URL" --wait 900 "${tags[@]}"

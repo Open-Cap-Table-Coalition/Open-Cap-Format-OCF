@@ -6,7 +6,7 @@ snapshot used by both types packages. The authoring CLI has its own version and 
 
 | Release channel                         | Trigger                                                                                | Where the result goes                                                                                                                            |
 | --------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| OCF JSON Schemas                        | Prepare and push an OCF `v*` tag, then upload the tagged schemas to the schema host    | GitHub tag and versioned JSON files at `schema.opencaptablecoalition.com/v/<version>/`                                                           |
+| OCF JSON Schemas                        | OCF tag push or existing tags supplied to [Publish Schemas][schemas-action]            | GitHub tag and versioned JSON files at `schema.opencaptablecoalition.com/v/<version>/`                                                           |
 | TypeScript · `@open-captable/ocf-types` | OCF tag push or a historical tag supplied to [Release OCF TypeScript Types][ts-action] | Tested tarball on the GitHub Release. With `PUBLISH_TYPESCRIPT_TYPES=true`, the job stages it on npm for maintainer approval with 2FA.           |
 | Python · `ocf-types`                    | OCF tag push or a historical tag supplied to [Release OCF Python Types][py-action]     | Wheel and source archive on the GitHub Release. With `PUBLISH_PYTHON_TYPES=true`, the job publishes them to PyPI through the `pypi` environment. |
 | Authoring CLI · `@open-captable/cli`    | Matching `cli-v*` tag push to [Release OCF authoring CLI][cli-action]                  | Tested `cli-npm` workflow artifact and a staged npm version for maintainer approval with 2FA.                                                    |
@@ -29,9 +29,9 @@ snapshot used by both types packages. The authoring CLI has its own version and 
    followed by `git push origin "refs/tags/$tag"`. The two types workflows build from that tag. A
    tag with a hyphen, such as `v1.3.0-b1`, is a pre-release: its GitHub Release is marked as a
    pre-release, npm files it under `next`, and PyPI lists it as `1.3.0b1`.
-3. Upload the contents of the tagged `schema/` directory to the schema host under `/v/<version>/`,
-   preserving the directory layout. Verify that `files/OCFManifestFile.schema.json` at that URL
-   resolves and declares the released version. This upload is a manual release step.
+3. Check that [Publish Schemas][schemas-action] passed for the tag. It copies the tagged `schema/`
+   directory to the schema host under `/v/<version>/` and fails unless the host serves every file.
+   [Publish the schemas](#publish-the-schemas) describes it.
 4. Replace the GitHub Release's notes as [Write the release notes](#write-the-release-notes)
    describes, and review its assets. Check the registry jobs in Actions and complete any pending
    approvals. Confirm the exact package versions in the registries. Update the development version
@@ -110,6 +110,32 @@ npm view @open-captable/ocf-types@1.2.0 version
 curl -fsS https://pypi.org/pypi/ocf-types/1.2.0/json | jq -r '.urls[].filename'
 ```
 
+## Publish the schemas
+
+Each schema of a release is served at the URL in its `$id`,
+`https://schema.opencaptablecoalition.com/v/<version>/<path>`. GitHub Pages serves that domain from
+the [schema-host][schema-host] repository, which holds one folder per version and an index page.
+
+Pushing an OCF tag runs [Publish Schemas][schemas-action]. It refuses the tag unless every schema's
+`$id` is the URL the host will serve it at, copies the tag's `schema/` directory to `v/<version>/`
+in `schema-host`, pushes, and waits until the site serves every file with the tag's bytes. A
+pre-release tag is published the same way, under its own version.
+
+To publish tags that already exist, run the workflow from `main` and name them:
+
+```sh
+gh workflow run publish-schemas.yml --ref main -f tags="v1.2.0 v1.2.1"
+```
+
+A published version does not change. A tag whose files are already on the host passes without a
+push, and one whose files differ from the host's fails. If a bad tag was published and then removed,
+delete its folder in `schema-host` by hand before publishing the corrected tag.
+
+The workflow pushes with a deploy key of `schema-host`, kept as the `SCHEMA_HOST_DEPLOY_KEY` secret
+of this repository's `schema-host` environment, which only `main` and `v*` tags may use. To check
+what the host serves without publishing, run
+`node utils/publish-schemas.mjs --verify https://schema.opencaptablecoalition.com v1.2.1`.
+
 ## Deploy the documentation site
 
 The [OCF documentation site][site] keeps one folder per version: `/v1.2.1/` for a tag, `/main/` for
@@ -144,6 +170,9 @@ clone's `gh-pages` branch and `v*` tags to the remote's. For the current tree al
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/release-ocf-types-python.yml
 [cli-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/release-cli.yml
+[schemas-action]:
+    https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/publish-schemas.yml
+[schema-host]: https://github.com/Open-Cap-Table-Coalition/schema-host
 [docs-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/generate-and-publish-mkdocs.yml
 [v1.2.1-notes]: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/releases/tag/v1.2.1
