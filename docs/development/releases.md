@@ -131,6 +131,15 @@ A published version does not change. A tag whose files are already on the host p
 push, and one whose files differ from the host's fails. If a bad tag was published and then removed,
 delete its folder in `schema-host` by hand before publishing the corrected tag.
 
+If the run fails with `returned HTTP 404` for files that are in `schema-host`, the host's cache is
+holding the answer it gave before the files were deployed. A new deployment clears it. Request one,
+wait for it to finish, then run the workflow again for the tag, which then only checks the site:
+
+```sh
+gh api -X POST repos/Open-Cap-Table-Coalition/schema-host/pages/builds
+gh api repos/Open-Cap-Table-Coalition/schema-host/pages/builds/latest --jq .status
+```
+
 The workflow pushes with a deploy key of `schema-host`, kept as the `SCHEMA_HOST_DEPLOY_KEY` secret
 of this repository's `schema-host` environment, which only `main` and `v*` tags may use. To check
 what the host serves without publishing, run

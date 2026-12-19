@@ -89,9 +89,10 @@ jobs:
           git push --quiet origin HEAD
           echo "commit=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
-      # A URL fetched while GitHub Pages deploys can answer 404 for the next ten
-      # minutes, from its cache. So no file is fetched until the deployment of
-      # the pushed commit has succeeded and had half a minute to settle.
+      # A URL fetched while GitHub Pages deploys can answer 404 from its cache
+      # until the next deployment: 30 files of the first one did, for over 19
+      # minutes. So no file is fetched until the deployment of the pushed commit
+      # has succeeded and had half a minute to settle.
       - name: Wait for GitHub Pages to deploy the push
         if: steps.push.outputs.commit != ''
         env:
@@ -118,8 +119,9 @@ jobs:
           done
           echo "::warning::No finished deployment of $COMMIT after ten minutes; checking the site anyway"
 
-      # The wait outlasts the ten minutes the host's cache may hold an old answer.
+      # The wait is for a file the host is briefly too busy to serve. It does not
+      # outlast a cached 404: docs/development/releases.md says how to clear one.
       - name: Check that the host serves every file
         run: |
           read -r -a tags <<<"$TAGS"
-          node utils/publish-schemas.mjs --verify "$SCHEMA_HOST_URL" --wait 900 "${tags[@]}"
+          node utils/publish-schemas.mjs --verify "$SCHEMA_HOST_URL" --wait 300 "${tags[@]}"
