@@ -16,6 +16,7 @@ import {
   STABILITY_LEVELS,
   VERSION_DISPATCHER_KEYWORD,
 } from "./SchemaComposer.js";
+import { schemaPath } from "./SchemaIds.js";
 
 export type Node = { [key: string]: unknown };
 
@@ -125,6 +126,7 @@ const DRAFT = "http://json-schema.org/draft-07/schema";
 export const FORMATS = ["date", "date-time", "email"];
 const CONDITIONALS = ["if", "then", "else"];
 const PROPERTY_NAME = /^[a-z][a-z0-9_]*$/;
+const CARTA_PROPERTY_NAME = /^[a-z][a-zA-Z0-9]*$/;
 const KINDS =
   "an object schema (type object), an enum or a string type (type string), a rename wrapper (allOf, without a type) or a version dispatcher (anyOf of $refs)";
 const PROPERTIES =
@@ -419,6 +421,12 @@ export function checkSchemaPatterns(
 
   function object(node: Node, at: string) {
     use("object", at, node);
+    // Only the embedded Carta records preserve the source field names.
+    const carta =
+      !options.bundle &&
+      !options.open &&
+      typeof node.$id === "string" &&
+      schemaPath(node.$id).startsWith("types/vesting/carta/");
     const own = isNode(node.properties) ? node.properties : {};
     keywords(node, at, "an object schema", {
       ...HEADER,
@@ -437,10 +445,12 @@ export function checkSchemaPatterns(
       properties: (value, at) => {
         if (!isNode(value)) return report(at, "must map names to properties");
         for (const [name, entry] of Object.entries(value)) {
-          if (!PROPERTY_NAME.test(name))
+          if (!(carta ? CARTA_PROPERTY_NAME : PROPERTY_NAME).test(name))
             report(
               at + pointer(name),
-              "a property name is lower case words joined by underscores, such as stock_class_id"
+              carta
+                ? "a Carta vesting field uses its original lower camel case name, such as vestDate"
+                : "a property name is lower case words joined by underscores, such as stock_class_id"
             );
           property(entry, at + pointer(name), name);
         }

@@ -248,7 +248,10 @@ Most schemas are object schemas: every object in `/schema/objects`, every struct
     [Don't Add Additional Properties to OCF](#dont-add-additional-properties-to-ocf).
 -   Give every object its own file. A property that holds an object [references](#reference) that
     file. This keeps each shape documented once, with one `$id`, and usable from anywhere.
--   A property name is lower case words joined by underscores, such as `stock_class_id`.
+-   A property name is lower case words joined by underscores, such as `stock_class_id`. Only the
+    embedded records in `types/vesting/carta/` use the source's lower camel case, such as
+    `vestDate`. This keeps the original JSON intact. OCF additions belong outside those records and
+    follow the usual naming rule.
 -   `required`, [rules](#rule) and [property dependencies](#property-dependency) name only
     properties the schema lists. A closed schema accepts no others, so a requirement on one could
     never be met.

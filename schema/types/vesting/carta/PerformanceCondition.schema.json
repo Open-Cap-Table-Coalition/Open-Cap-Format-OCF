@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/PerformanceCondition.schema.json",
+  "title": "Type - Performance Condition",
+  "description": "The performance rule and any recorded assessment. Preserve an unevaluated condition separately from a failed one.",
+  "x-ocf-stability": "alpha",
+  "type": "object",
+  "properties": {
+    "name": {
+      "description": "Name of the condition.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "description": {
+      "description": "What must happen and how performance is assessed.",
+      "type": "string",
+      "maxLength": 2000
+    },
+    "type": {
+      "description": "What the condition measures.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/PerformanceConditionType.schema.json"
+    },
+    "minPayoutPercentage": {
+      "description": "Minimum payout as a percentage of target.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingDecimal.schema.json"
+    },
+    "maxPayoutPercentage": {
+      "description": "Maximum payout as a percentage of target. It may exceed 100%.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingDecimal.schema.json"
+    },
+    "vestsPostTermination": {
+      "description": "Whether vesting may continue after service ends.",
+      "type": "boolean"
+    },
+    "evaluationDate": {
+      "description": "Date the result was recognized. A scheduled installment can have a different due date.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingDate.schema.json"
+    },
+    "payoutPercentage": {
+      "description": "Assessed payout as a percentage of target.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingDecimal.schema.json"
+    },
+    "status": {
+      "description": "Outcome of the assessment, if supplied.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/PerformanceConditionStatus.schema.json"
+    }
+  },
+  "additionalProperties": false,
+  "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/types/vesting/carta/PerformanceCondition.schema.json"
+}

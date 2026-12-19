@@ -191,6 +191,21 @@ describe("the validator over /samples", () => {
       expect([name, validator.check(file)]).toEqual([name, []]);
   });
 
+  it("pairs a Carta cadence with months and preserves literal decimals", () => {
+    const period = ocfAjv(schemas).getSchema(
+      main_schema_base + "types/vesting/carta/VestingSchedulePeriod.schema.json"
+    )!;
+    const quarterly = { vestingMethod: "QUARTERLY", length: 50 };
+    expect(period({ ...quarterly, lengthUnit: "MONTH" })).toBe(true);
+    expect(period({ ...quarterly, lengthUnit: "YEAR" })).toBe(false);
+    expect(period({ length: 1, lengthUnit: "YEAR" })).toBe(true);
+    for (const value of ["33.3333333333", "0.00000000000000000000", "1e+2"])
+      expect(period({ percentage: { value } })).toBe(true);
+    for (const value of ["", "1/3", 25, null])
+      expect(period({ percentage: { value } })).toBe(false);
+    expect(period({ percentage: "25" })).toBe(false);
+  });
+
   it("reports a file type no schema declares, where no file was checked before", () => {
     expect(check({ file_type: "OCF_BOGUS_FILE", stuff: [] })).toEqual([
       expect.stringMatching(
