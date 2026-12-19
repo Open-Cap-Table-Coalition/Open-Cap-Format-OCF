@@ -14,8 +14,8 @@
 // --verify fetches every file of each tag from URL and compares the bytes,
 // trying again for up to SECONDS while the host deploys.
 //
-// Both read the tags from this repository, or from the one --repo names, and
-// refuse a tag unless each schema's $id is the URL the host serves it at.
+// Both read tags from this repository (or --repo) and check that the manifest
+// version and every schema's $id match the tag.
 import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -65,6 +65,8 @@ function exitOnProblems() {
   process.exit(1);
 }
 
+const manifest = "files/OCFManifestFile.schema.json";
+
 // A tag's files by their path under schema/, or nothing when it has a problem.
 function release(tag) {
   if (!/^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(tag))
@@ -90,21 +92,28 @@ function release(tag) {
     files.set(path, bytes);
     if (!path.endsWith(".schema.json")) continue;
     const expected = `${release_url}/${version}/${path}`;
-    let id;
+    let schema;
     try {
-      id = JSON.parse(bytes.toString())?.$id;
+      schema = JSON.parse(bytes.toString());
     } catch {
       problem(where + ": not JSON");
       continue;
     }
+    const id = schema?.$id;
     if (id !== expected)
       problem(
         `${where}: $id is ${
           typeof id === "string" ? id : "not a string"
         }, expected ${expected}`
       );
+    if (path === manifest && schema?.properties?.ocf_version?.const !== version)
+      problem(
+        `${where}: expected properties.ocf_version.const to be ${version}`
+      );
   }
   if (files.size === 0) return problem(tag + ": no files under schema/");
+  if (!files.has(manifest))
+    return problem(`${tag}: missing schema/${manifest}`);
   return problems.length === before ? { tag, version, files } : undefined;
 }
 

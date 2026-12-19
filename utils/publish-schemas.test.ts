@@ -40,10 +40,13 @@ const lines = (text: string) => text.trim().split(/\r?\n/);
 
 const id = (version: string, path: string) =>
   `${release_url}/${version}/${path}`;
-const schema = (version: string, path: string) =>
-  JSON.stringify({ $id: id(version, path) }) + "\n";
 const manifest = "files/OCFManifestFile.schema.json";
 const date = "types/Date.schema.json";
+const schema = (version: string, path: string, declared = version) => {
+  const properties =
+    path === manifest ? { ocf_version: { const: declared } } : undefined;
+  return JSON.stringify({ $id: id(version, path), properties }) + "\n";
+};
 
 /** Tags a commit whose schema/ folder holds exactly these files. */
 async function tag(name: string, files: Record<string, string>) {
@@ -179,6 +182,29 @@ it("refuses a tag whose schemas are not named for the release, and writes nothin
   await expect(readdir(site)).rejects.toThrow("ENOENT");
 }, 60_000);
 
+it("requires a manifest declaring the tag's version before copying or fetching", async () => {
+  await release("1.2.0");
+  await tag("v1.3.0", { "notes.txt": "No schemas" });
+  await tag("v1.4.0", {
+    [manifest]: JSON.stringify({ $id: id("1.4.0", manifest) }),
+  });
+  await tag("v1.5.0", { [manifest]: schema("1.5.0", manifest, "1.4.0") });
+  const tags = ["v1.2.0", "v1.3.0", "v1.4.0", "v1.5.0"];
+  for (const args of [
+    ["--site", site],
+    ["--verify", "http://127.0.0.1"],
+  ]) {
+    const { status, stdout, stderr } = await run(...args, ...tags);
+    expect({ status, stdout }).toEqual({ status: 1, stdout: "" });
+    expect(lines(stderr)).toEqual([
+      `v1.3.0: missing schema/${manifest}`,
+      `v1.4.0: schema/${manifest}: expected properties.ocf_version.const to be 1.4.0`,
+      `v1.5.0: schema/${manifest}: expected properties.ocf_version.const to be 1.5.0`,
+    ]);
+  }
+  await expect(readdir(site)).rejects.toThrow("ENOENT");
+}, 60_000);
+
 it("refuses to change a published version", async () => {
   await release("1.2.0");
   await release("1.3.0");
@@ -248,7 +274,10 @@ it("rejects a name that is not a version tag, a tag without schemas and bad opti
   "reports a file name with a line break on one line",
   async () => {
     const path = "types/A\nB.schema.json";
-    await tag("v1.2.0", { [path]: "{}" });
+    await tag("v1.2.0", {
+      [manifest]: schema("1.2.0", manifest),
+      [path]: "{}",
+    });
     const { status, stderr } = await run("--site", site, "v1.2.0");
     expect(status).toBe(1);
     expect(stderr).toBe(

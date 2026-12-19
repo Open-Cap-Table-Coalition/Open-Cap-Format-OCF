@@ -1,16 +1,6 @@
 name: Publish Schemas
 
-# The schemas of an OCF tag are served at
-# schema.opencaptablecoalition.com/v/<version>/, the URL in each schema's $id,
-# by GitHub Pages from the schema-host repository. utils/publish-schemas.mjs
-# copies the tag's schema/ folder into that repository and this workflow pushes
-# it with a deploy key.
-#
-# A published version never changes: a tag whose files are already there is left
-# alone, and one whose files differ fails the run.
-#
-# A tag publishes when it is pushed. To publish a tag that already exists, run
-# this workflow from main with the tag names.
+# Publish new OCF tags automatically. For existing tags, run from main.
 on:
   push:
     tags:
@@ -25,10 +15,10 @@ on:
 permissions:
   contents: read
 
-# Every run pushes to the same branch of the host, so they run one at a time.
+# Serialize writes to the host without replacing a pending tag with a newer one.
 concurrency:
   group: publish-schemas
-  cancel-in-progress: false
+  queue: max
 
 env:
   SCHEMA_HOST: Open-Cap-Table-Coalition/schema-host
@@ -40,10 +30,10 @@ jobs:
   publish-schemas:
     name: Publish schemas to the schema host
     runs-on: ubuntu-latest
-    # Holds SCHEMA_HOST_DEPLOY_KEY. Only main and v* tags may use it.
+    # Only main and v* tags can use the key. The OCF release tags ruleset
+    # restricts who can create or update those tags.
     environment: schema-host
     steps:
-      # Main's script publishes every tag, including those from before it.
       - name: Require a manual run from main
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
         run: |
@@ -117,7 +107,8 @@ jobs:
             esac
             sleep 10
           done
-          echo "::warning::No finished deployment of $COMMIT after ten minutes; checking the site anyway"
+          echo "::error::Timed out waiting for GitHub Pages to deploy $COMMIT to $SCHEMA_HOST after ten minutes"
+          exit 1
 
       # The wait is for a file the host is briefly too busy to serve. It does not
       # outlast a cached 404: docs/development/releases.md says how to clear one.

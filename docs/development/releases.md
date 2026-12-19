@@ -116,10 +116,12 @@ Each schema of a release is served at the URL in its `$id`,
 `https://schema.opencaptablecoalition.com/v/<version>/<path>`. GitHub Pages serves that domain from
 the [schema-host][schema-host] repository, which holds one folder per version and an index page.
 
-Pushing an OCF tag runs [Publish Schemas][schemas-action]. It refuses the tag unless every schema's
-`$id` is the URL the host will serve it at, copies the tag's `schema/` directory to `v/<version>/`
-in `schema-host`, pushes, and waits until the site serves every file with the tag's bytes. A
-pre-release tag is published the same way, under its own version.
+Only repository admins can create or update `v*` tags under the [OCF release tags
+ruleset][tag-rules]. Pushing a tag runs [Publish Schemas][schemas-action] with that tag's workflow
+and access to the deploy key. The publisher checks that `files/OCFManifestFile.schema.json` declares
+the tagged `ocf_version` and each schema's `$id` matches its URL. It copies the tag's `schema/`
+directory to `v/<version>/` in `schema-host`, including for pre-releases. After a push it waits up
+to ten minutes for deployment to succeed before checking every file against the tag.
 
 To publish tags that already exist, run the workflow from `main` and name them:
 
@@ -182,6 +184,7 @@ clone's `gh-pages` branch and `v*` tags to the remote's. For the current tree al
 [schemas-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/publish-schemas.yml
 [schema-host]: https://github.com/Open-Cap-Table-Coalition/schema-host
+[tag-rules]: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/rules/29963018
 [docs-action]:
     https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/generate-and-publish-mkdocs.yml
 [v1.2.1-notes]: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/releases/tag/v1.2.1
