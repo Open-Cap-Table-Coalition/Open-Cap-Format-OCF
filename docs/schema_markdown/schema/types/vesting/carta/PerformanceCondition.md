@@ -1,0 +1,27 @@
+### Type - Performance Condition
+
+`https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/PerformanceCondition.schema.json`
+
+> ⚠️ ALPHA — Pre-release — this shape is **not final** and may change or be withdrawn. Do not treat it as stable.
+
+_The performance rule and any recorded assessment. Preserve an unevaluated condition separately from a failed one._
+
+**Data Type:** `OCF TYPE`
+
+**Properties:**
+
+| Property             | Type                                                                                                                                                                                                                                                                                                                        | Description                                                                            | Required |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------- |
+| name                 | `STRING`</br>_Maximum length: 500_                                                                                                                                                                                                                                                                                          | Name of the condition.                                                                 | -        |
+| description          | `STRING`</br>_Maximum length: 2000_                                                                                                                                                                                                                                                                                         | What must happen and how performance is assessed.                                      | -        |
+| type                 | `Enum - Performance Condition Type`</br></br>_Description:_ The kind of market, performance or other event the condition measures.</br></br>**ONE OF:** </br>&bull; PERFORMANCE_CONDITION_TYPE_PERFORMANCE_NON_MARKET </br>&bull; PERFORMANCE_CONDITION_TYPE_MARKET </br>&bull; PERFORMANCE_CONDITION_TYPE_EVENT_NON_MARKET | What the condition measures.                                                           | -        |
+| minPayoutPercentage  | [schema/types/vesting/carta/VestingDecimal](./VestingDecimal.md)                                                                                                                                                                                                                                                            | Minimum payout as a percentage of target.                                              | -        |
+| maxPayoutPercentage  | [schema/types/vesting/carta/VestingDecimal](./VestingDecimal.md)                                                                                                                                                                                                                                                            | Maximum payout as a percentage of target. It may exceed 100%.                          | -        |
+| vestsPostTermination | `BOOLEAN`                                                                                                                                                                                                                                                                                                                   | Whether vesting may continue after service ends.                                       | -        |
+| evaluationDate       | [schema/types/vesting/carta/VestingDate](./VestingDate.md)                                                                                                                                                                                                                                                                  | Date the result was recognized. A scheduled installment can have a different due date. | -        |
+| payoutPercentage     | [schema/types/vesting/carta/VestingDecimal](./VestingDecimal.md)                                                                                                                                                                                                                                                            | Assessed payout as a percentage of target.                                             | -        |
+| status               | `Enum - Performance Condition Status`</br></br>_Description:_ Whether the condition has been assessed and met.</br></br>**ONE OF:** </br>&bull; PERFORMANCE_CONDITION_STATUS_ACHIEVED </br>&bull; PERFORMANCE_CONDITION_STATUS_NOT_ACHIEVED </br>&bull; PERFORMANCE_CONDITION_STATUS_NOT_EVALUATED                          | Outcome of the assessment, if supplied.                                                | -        |
+
+**Source Code:** [schema/types/vesting/carta/PerformanceCondition](../../../../../../schema/types/vesting/carta/PerformanceCondition.schema.json)
+
+Copyright © 2026 Open Cap Table Coalition.
