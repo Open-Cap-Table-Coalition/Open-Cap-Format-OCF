@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/primitives/objects/transactions/issuance/GrantVesting.schema.json",
+  "title": "Primitive - Grant Vesting",
+  "description": "Vesting fields shared by v2 issuances. Without vesting the security is fully vested at issuance.",
+  "x-ocf-stability": "alpha",
+  "type": "object",
+  "properties": {
+    "vesting": {
+      "description": "Vesting as recorded on the security, including the original template reference and any individual releases.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/AppliedVesting.schema.json"
+    },
+    "vesting_start_event_id": {
+      "description": "Start the schedule when this event occurs on the security. Any recorded start date must agree with the event.",
+      "type": "string",
+      "minLength": 1
+    },
+    "credit_at_issuance": {
+      "type": "boolean",
+      "description": "Move earlier releases to issuance. By default keep their original dates.",
+      "default": false
+    },
+    "vestings_as_of": {
+      "description": "Inclusive reporting date for a partial history. The schedule still governs future obligations.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Date.schema.json"
+    }
+  },
+  "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/primitives/objects/transactions/issuance/GrantVesting.schema.json"
+}

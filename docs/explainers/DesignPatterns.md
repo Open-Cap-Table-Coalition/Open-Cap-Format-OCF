@@ -442,11 +442,11 @@ inside rules.
 `dependencies` maps a property to the properties it requires, as a list of names.
 
 ```json
-"dependencies": { "vesting_template_id": ["vesting_start_date"] }
+"dependencies": { "vesting_start_event_id": ["vesting"] }
 ```
 
 -   Use it when the presence of one field requires another, whatever its value. Version 2 of Equity
-    Compensation Issuance requires `vesting_start_date` whenever `vesting_template_id` is present.
+    Compensation Issuance requires `vesting` when a start event is specified.
 -   When the requirement depends on a field's value, write a [rule](#rule).
 -   A dependency whose value is a schema is a conditional, which OCF does not use.
 
