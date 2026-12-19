@@ -11,7 +11,7 @@ import {
 import { createServer, Server } from "node:http";
 import { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { release_url } from "./schema-utils/Constants.js";
 
 let root: string, repo: string, site: string, server: Server | undefined;
@@ -64,12 +64,21 @@ const release = (version: string, paths = [manifest, date]) =>
   );
 const onSite = (path: string) => readFile(join(site, path), "utf8");
 
+/** The site's files by the URL path each is served at. */
+async function pages() {
+  const files = new Map<string, string>();
+  for (const name of await readdir(site, { recursive: true })) {
+    const body = await onSite(name).catch(() => undefined); // a folder
+    if (body !== undefined) files.set("/" + name.split(sep).join("/"), body);
+  }
+  return files;
+}
+
 /** Serves the site folder, answering the first `misses` requests with 404. */
 async function serve(misses = 0) {
   server = createServer(async (request, response) => {
-    const body = await onSite(decodeURIComponent(request.url ?? "")).catch(
-      () => undefined
-    );
+    // Looked up, so no request reaches a path outside the site.
+    const body = (await pages()).get(decodeURIComponent(request.url ?? ""));
     if (misses-- > 0 || body === undefined) response.writeHead(404).end();
     else response.end(body);
   });
