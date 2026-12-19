@@ -65,11 +65,8 @@ This schema is a **version dispatcher**: the stable public identifier above reso
 
 </details>
 
-Vesting Terms objects support a structured representation of security vesting. This is accomplished
-by expressing security vesting as a graph of "Vesting Conditions", and then recording vesting
-transactions for each security.
-
-For a more thorough explanation, see [Vesting Terms Explained](../../explainers/VestingTerms.md).
+V1 uses a graph of conditions. V2 alpha preserves the original Carta template and keeps optional OCF
+terms alongside it. See [Vesting Terms Explained](../../../explainers/VestingTerms.md).
 
 <!-- Supplemental for:
   schema/objects/VestingTerms
@@ -579,6 +576,46 @@ For a more thorough explanation, see [Vesting Terms Explained](../../explainers/
           },
           "percentage": {
             "value": "75"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "object_type": "VESTING_TERMS",
+    "id": "earnings-award",
+    "template": {
+      "id": "3",
+      "issuerId": "d3373e0a-4dd9-430f-8a56-3281f2800ede",
+      "uuid": "24e412dd-401f-48ab-bc21-6e02b2720f17",
+      "name": "FY2024 EBITDA award",
+      "description": "Annual incentive with a payout of up to 150% of target.",
+      "vestingScheduleType": "MILESTONE",
+      "periods": [
+        {
+          "order": 1,
+          "percentage": {
+            "value": "100"
+          },
+          "milestoneName": "Earnings",
+          "performanceCondition": {
+            "name": "FY2024 EBITDA",
+            "description": "Board assessment of the annual earnings target.",
+            "type": "PERFORMANCE_CONDITION_TYPE_PERFORMANCE_NON_MARKET",
+            "minPayoutPercentage": {
+              "value": "0"
+            },
+            "maxPayoutPercentage": {
+              "value": "150"
+            },
+            "vestsPostTermination": false,
+            "evaluationDate": {
+              "value": "2025-02-15"
+            },
+            "payoutPercentage": {
+              "value": "120"
+            },
+            "status": "PERFORMANCE_CONDITION_STATUS_ACHIEVED"
           }
         }
       ]
