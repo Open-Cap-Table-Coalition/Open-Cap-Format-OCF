@@ -65,7 +65,7 @@ jobs:
         id: push
         run: |
           read -r -a tags <<<"$TAGS"
-          node utils/publish-schemas.mjs --site schema-host "${tags[@]}"
+          node utils/publish-schemas.mjs --site schema-host -- "${tags[@]}"
           cd schema-host
           git add --all
           if git diff --cached --quiet; then
@@ -115,4 +115,4 @@ jobs:
       - name: Check that the host serves every file
         run: |
           read -r -a tags <<<"$TAGS"
-          node utils/publish-schemas.mjs --verify "$SCHEMA_HOST_URL" --wait 300 "${tags[@]}"
+          node utils/publish-schemas.mjs --verify "$SCHEMA_HOST_URL" --wait 300 -- "${tags[@]}"
