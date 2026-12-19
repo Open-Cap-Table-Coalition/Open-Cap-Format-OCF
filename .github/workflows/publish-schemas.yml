@@ -72,6 +72,7 @@ jobs:
           path: schema-host
 
       - name: Copy the schemas to the host and push
+        id: push
         run: |
           read -r -a tags <<<"$TAGS"
           node utils/publish-schemas.mjs --site schema-host "${tags[@]}"
@@ -86,10 +87,38 @@ jobs:
           git commit --quiet -m "Publish OCF ${tags[*]}" \
             -m "By run $GITHUB_RUN_ID of Publish Schemas in $GITHUB_REPOSITORY."
           git push --quiet origin HEAD
+          echo "commit=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
-      # GitHub Pages deploys a push within a few minutes, and a URL fetched before
-      # then can keep answering 404 for a few more: its cache holds a response for
-      # up to ten minutes.
+      # A URL fetched while GitHub Pages deploys can answer 404 for the next ten
+      # minutes, from its cache. So no file is fetched until the deployment of
+      # the pushed commit has succeeded and had half a minute to settle.
+      - name: Wait for GitHub Pages to deploy the push
+        if: steps.push.outputs.commit != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.push.outputs.commit }}
+        run: |
+          deployments="repos/$SCHEMA_HOST/deployments"
+          for attempt in $(seq 60); do
+            id=$(gh api "$deployments?sha=$COMMIT&environment=github-pages" --jq '.[0].id // empty')
+            state=
+            if [[ -n "$id" ]]; then
+              state=$(gh api "$deployments/$id/statuses" --jq '.[0].state // empty')
+            fi
+            echo "Attempt $attempt: deployment of $COMMIT is ${state:-not started}"
+            case "$state" in
+              success)
+                sleep 30
+                exit 0 ;;
+              failure | error)
+                echo "::error::GitHub Pages did not deploy $COMMIT to $SCHEMA_HOST"
+                exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::warning::No finished deployment of $COMMIT after ten minutes; checking the site anyway"
+
+      # The wait outlasts the ten minutes the host's cache may hold an old answer.
       - name: Check that the host serves every file
         run: |
           read -r -a tags <<<"$TAGS"
