@@ -8,10 +8,7 @@
   "properties": {
     "value": {
       "description": "Calendar date in YYYY-MM-DD form.",
-      "type": "string",
-      "maxLength": 10,
-      "minLength": 10,
-      "pattern": "[0-9]{4}-[0-9]{2}-[0-9]{2}"
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Date.schema.json"
     }
   },
   "additionalProperties": false,
