@@ -2,13 +2,13 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/versions/VestingTerms.v2.schema.json",
   "title": "Object - Vesting Terms (v2)",
-  "description": "Forward-looking vesting terms: a reusable schedule expressed as an ordered list of vesting statements that together describe how a grant vests over time, anchored at the issuance's `vesting_start_date`. Replaces the v1 condition-DAG with a flat, ordered template and assumes CUMULATIVE_ROUND_DOWN allocation throughout. Self-contained (no `allOf` inheritance) per the version-shape convention.",
+  "description": "An unmodified Carta vesting schedule template with optional OCF terms. The template supplies the schedule even when there are no OCF additions.",
   "x-ocf-stability": "alpha",
   "type": "object",
   "properties": {
     "id": {
       "type": "string",
-      "description": "Identifier the issuance's `vesting_template_id` references."
+      "description": "OCF record identifier. Preserve the source identifier and UUID inside template."
     },
     "comments": {
       "type": "array",
@@ -21,27 +21,29 @@
       "const": "VESTING_TERMS"
     },
     "acceleration_description": {
-      "description": "Summary of the acceleration provision for display. The vesting conditions or statements determine when shares vest.",
+      "description": "Summary of the acceleration provision for display. The template and any additional terms determine when shares vest.",
       "type": "string",
       "pattern": "[^\t\n\u000b\f\r    -     　﻿]"
     },
-    "statements": {
-      "description": "Ordered list of vesting statements. They chain implicitly by their `order` field rather than via explicit graph edges.",
+    "template": {
+      "description": "Reusable schedule referenced by vestingScheduleTemplateId on a grant.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingScheduleTemplate.schema.json"
+    },
+    "allocation_type": {
+      "description": "Optional OCF allocation policy. The default rounds cumulative entitlements down across the whole grant.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/AllocationType.schema.json",
+      "default": "CUMULATIVE_ROUND_DOWN"
+    },
+    "period_terms": {
       "type": "array",
+      "description": "Additional terms keyed by period order. Each order may occur at most once here.",
       "items": {
-        "oneOf": [
-          {
-            "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/ScheduledVestingStatement.schema.json"
-          },
-          {
-            "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/MilestoneVestingStatement.schema.json"
-          }
-        ]
+        "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/VestingPeriodTerms.schema.json"
       },
       "minItems": 1
     }
   },
-  "required": ["object_type", "id", "statements"],
+  "required": ["object_type", "id", "template"],
   "additionalProperties": false,
   "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/objects/versions/VestingTerms.v2.schema.json"
 }

@@ -2,7 +2,7 @@
 
 `https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/VestingTerms.schema.json`
 
-**Description:** _Version dispatcher for vesting terms. The stable public `$id` accepts either the current condition-DAG shape (v1) or the forward-looking ordered-statement template shape (v2) during the transition window._
+**Description:** _Vesting terms use a condition graph in v1 and a schedule template with ordered periods in v2._
 
 **Data Type:** `Versioned OCF Schema`
 
@@ -45,19 +45,21 @@ This schema is a **version dispatcher**: the stable public identifier above reso
 
 > **Stability:** `alpha` — Pre-release — this shape is **not final** and may change or be withdrawn. Do not treat it as stable.
 
-**Description:** _Forward-looking vesting terms: a reusable schedule expressed as an ordered list of vesting statements that together describe how a grant vests over time, anchored at the issuance's `vesting_start_date`. Replaces the v1 condition-DAG with a flat, ordered template and assumes CUMULATIVE_ROUND_DOWN allocation throughout. Self-contained (no `allOf` inheritance) per the version-shape convention._
+**Description:** _An unmodified Carta vesting schedule template with optional OCF terms. The template supplies the schedule even when there are no OCF additions._
 
 **Data Type:** `OCF Object - VESTING_TERMS`
 
 **Properties:**
 
-| Property                 | Type                                                                                                                                                                                                                                                                                     | Description                                                                                                            | Required   |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------- |
-| id                       | `STRING`                                                                                                                                                                                                                                                                                 | Identifier the issuance's `vesting_template_id` references.                                                            | `REQUIRED` |
-| comments                 | [`STRING`]                                                                                                                                                                                                                                                                               | Unstructured text comments related to and stored for the object.                                                       | -          |
-| object_type              | **Constant:** `VESTING_TERMS`</br>_Defined in [schema/enums/ObjectType](../enums/ObjectType.md)_                                                                                                                                                                                         | Object type field                                                                                                      | `REQUIRED` |
-| acceleration_description | `STRING`</br>_Pattern: `[^\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]`_                                                                                                                                                                                | Summary of the acceleration provision for display. The vesting conditions or statements determine when shares vest.    | -          |
-| statements               | **Array of ONE OF the Following Types/Objs:**</br>&bull; [schema/types/vesting/ScheduledVestingStatement](../types/vesting/ScheduledVestingStatement.md)</br>&bull;[schema/types/vesting/MilestoneVestingStatement](../types/vesting/MilestoneVestingStatement.md)</br>_At least 1 item_ | Ordered list of vesting statements. They chain implicitly by their `order` field rather than via explicit graph edges. | `REQUIRED` |
+| Property                 | Type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Description                                                                                                          | Required   |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------- |
+| id                       | `STRING`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | OCF record identifier. Preserve the source identifier and UUID inside template.                                      | `REQUIRED` |
+| comments                 | [`STRING`]                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Unstructured text comments related to and stored for the object.                                                     | -          |
+| object_type              | **Constant:** `VESTING_TERMS`</br>_Defined in [schema/enums/ObjectType](../enums/ObjectType.md)_                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Object type field                                                                                                    | `REQUIRED` |
+| acceleration_description | `STRING`</br>_Pattern: `[^\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]`_                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Summary of the acceleration provision for display. The template and any additional terms determine when shares vest. | -          |
+| template                 | [schema/types/vesting/carta/VestingScheduleTemplate](../types/vesting/carta/VestingScheduleTemplate.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Reusable schedule referenced by vestingScheduleTemplateId on a grant.                                                | `REQUIRED` |
+| allocation_type          | `Enum - Allocation Type`</br></br>_Description:_ Enumeration of allocation types for vesting terms. Using an example of 18 shares split across 4 tranches, each allocation type results in a different schedule as follows: </br>  1.  Cumulative Rounding (5 - 4 - 5 - 4)</br>  2.  Cumulative Round Down (4 - 5 - 4 - 5)</br>  3.  Front Loaded (5 - 5 - 4 - 4)</br>  4.  Back Loaded (4 - 4 - 5 - 5)</br>  5.  Front Loaded to Single Tranche (6 - 4 - 4 - 4)</br>  6.  Back Loaded to Single Tranche (4 - 4 - 4 - 6)</br>  7.  Fractional (4.5 - 4.5 - 4.5 - 4.5)</br></br>**ONE OF:** </br>&bull; CUMULATIVE_ROUNDING </br>&bull; CUMULATIVE_ROUND_DOWN </br>&bull; FRONT_LOADED </br>&bull; BACK_LOADED </br>&bull; FRONT_LOADED_TO_SINGLE_TRANCHE </br>&bull; BACK_LOADED_TO_SINGLE_TRANCHE </br>&bull; FRACTIONAL</br>_Default: `CUMULATIVE_ROUND_DOWN`_ | Optional OCF allocation policy. The default rounds cumulative entitlements down across the whole grant.              | -          |
+| period_terms             | [ [schema/types/vesting/VestingPeriodTerms](../types/vesting/VestingPeriodTerms.md) ]</br>_At least 1 item_                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Additional terms keyed by period order. Each order may occur at most once here.                                      | -          |
 
 **Source Code:** [schema/objects/versions/VestingTerms.v2](../../../../schema/objects/versions/VestingTerms.v2.schema.json)
 
@@ -554,6 +556,33 @@ For a more thorough explanation, see [Vesting Terms Explained](../../explainers/
         "next_condition_ids": []
       }
     ]
+  },
+  {
+    "object_type": "VESTING_TERMS",
+    "id": "monthly",
+    "template": {
+      "id": "2",
+      "issuerId": "d3373e0a-4dd9-430f-8a56-3281f2800ede",
+      "name": "Four years with a one-year cliff",
+      "vestingScheduleType": "DATE",
+      "periods": [
+        {
+          "order": 1,
+          "vestingMethod": "MONTHLY",
+          "vestingOccurs": "SAME_DAY_AS_START_DATE",
+          "length": 48,
+          "lengthUnit": "MONTH",
+          "cliffLength": 12,
+          "cliffLengthUnit": "MONTH",
+          "cliffPercentage": {
+            "value": "25"
+          },
+          "percentage": {
+            "value": "75"
+          }
+        }
+      ]
+    }
   }
 ]
 ```

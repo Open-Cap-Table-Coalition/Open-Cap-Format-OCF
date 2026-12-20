@@ -30,7 +30,7 @@ describe("the constraints a generated page states", () => {
   });
 
   it.each([
-    ["types/vesting/VestingScheduleCliff", "length", "Minimum: 0"],
+    ["types/vesting/VestingPeriodTerms", "order", "Minimum: 1"],
     [
       "objects/transactions/issuance/WarrantIssuance",
       "vestings",
@@ -77,7 +77,7 @@ describe("the constraints a generated page states", () => {
     ],
     [
       "objects/transactions/issuance/EquityCompensationIssuance",
-      "- `vesting_template_id` requires `vesting_start_date`",
+      "- `vesting_start_event_id` requires `vesting`",
     ],
   ])("states the rules of %s", (path, text) => {
     expect(page(path)).toContain(text);

@@ -217,6 +217,47 @@ describe("the validator over /samples", () => {
       expect(date({ value })).toBe(false);
   });
 
+  it("keeps optional OCF terms outside the native records", () => {
+    const [terms] = sample("VestingTerms.v2").items;
+    const [grant] = sample("VestingTransactions.v2").items;
+    const period = terms.template.periods[0];
+    delete period.percentage;
+    const portion = { numerator: "3", denominator: "4" };
+    const extra = {
+      order: 1,
+      portion,
+      event_id: "ipo",
+      expires_after_months: 60,
+    };
+    terms.period_terms = [extra];
+    expect(validator.checkObject(terms)).toEqual([]);
+    terms.period_terms = [{ ...extra, quantity: "100" }];
+    expect(validator.checkObject(terms)).not.toEqual([]);
+    delete terms.period_terms;
+    period.portion = portion;
+    expect(validator.checkObject(terms)).not.toEqual([]);
+    grant.vesting_start_event_id = "launch";
+    grant.vesting = { vestingScheduleTemplateId: "2" };
+    expect(validator.checkObject(grant)).toEqual([]);
+    delete grant.vesting;
+    expect(validator.checkObject(grant)).not.toEqual([]);
+  });
+
+  it("accepts a default value that is written out", () => {
+    const [terms] = sample("VestingTerms.v2").items;
+    const [grant] = sample("VestingTransactions.v2").items;
+    const cliff_portion = { numerator: "1", denominator: "4" };
+    for (const accrue_to_cliff of [false, true]) {
+      terms.period_terms = [{ order: 1, cliff_portion, accrue_to_cliff }];
+      expect(validator.checkObject(terms).length > 0).toBe(accrue_to_cliff);
+    }
+    terms.period_terms = [{ order: 1, accrue_to_cliff: true }];
+    expect(validator.checkObject(terms)).toEqual([]);
+    delete grant.vesting;
+    grant.credit_at_issuance = false;
+    expect(validator.checkObject(grant)).toEqual([]);
+  });
+
   it("reports a file type no schema declares, where no file was checked before", () => {
     expect(check({ file_type: "OCF_BOGUS_FILE", stuff: [] })).toEqual([
       expect.stringMatching(
@@ -367,16 +408,7 @@ describe("the validator over /samples", () => {
     }
 
     const terms = sample("VestingTerms");
-    terms.items = [
-      terms.items[0],
-      {
-        object_type: "VESTING_TERMS",
-        id: "sale",
-        statements: [
-          { order: 1, event_condition: { event_id: "sale" }, percentage: "1" },
-        ],
-      },
-    ];
+    terms.items = [terms.items[0], sample("VestingTerms.v2").items[0]];
     for (const item of terms.items)
       item.acceleration_description = "Single trigger";
     expect(check(terms)).toEqual([]);

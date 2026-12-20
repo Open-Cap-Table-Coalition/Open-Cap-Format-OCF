@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/objects/VestingTerms.schema.json",
   "title": "Object - Vesting Terms",
-  "description": "Version dispatcher for vesting terms. The stable public `$id` accepts either the current condition-DAG shape (v1) or the forward-looking ordered-statement template shape (v2) during the transition window.",
+  "description": "Vesting terms use a condition graph in v1 and a schedule template with ordered periods in v2.",
   "x-ocf-version-dispatcher": true,
   "anyOf": [
     {

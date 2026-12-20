@@ -43,20 +43,20 @@ This schema is a **version dispatcher**: the stable public identifier above reso
 
 > **Stability:** `alpha` — Pre-release — this shape is **not final** and may change or be withdrawn. Do not treat it as stable.
 
-**Description:** _Forward-looking vesting-event shape. Witnesses that a named vesting event has fired for a given security on a given date. Any VestingStatement on the security's template whose `event_condition.event_id` matches this transaction's `event_id` resolves its anchor at this firing. Self-contained (no `allOf` inheritance) per the version-shape convention._
+**Description:** _Record a named OCF event for one security. The event can start the schedule or satisfy a condition. Keep individual installments in vestingEvents on the security._
 
 **Data Type:** `OCF Object - TX_VESTING_EVENT`
 
 **Properties:**
 
-| Property    | Type                                                                                                      | Description                                                                                                                                                                                                                         | Required   |
-| ----------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| id          | `STRING`                                                                                                  | Identifier for this transaction.                                                                                                                                                                                                    | `REQUIRED` |
-| comments    | [`STRING`]                                                                                                | Unstructured text comments related to and stored for the object.                                                                                                                                                                    | -          |
-| object_type | **Constant:** `TX_VESTING_EVENT`</br>_Defined in [schema/enums/ObjectType](../../../enums/ObjectType.md)_ | Object type field                                                                                                                                                                                                                   | `REQUIRED` |
-| date        | [schema/types/Date](../../../types/Date.md)                                                               | Date the event fired.                                                                                                                                                                                                               | `REQUIRED` |
-| security_id | `STRING`                                                                                                  | Identifier of the security whose VestingStatement(s) reference this event. The firing is scoped to a single security; cross-grant fan-out of one underlying event is represented by emitting one transaction per affected security. | `REQUIRED` |
-| event_id    | `STRING`</br>_Minimum length: 1_                                                                          | Identifier of the named event that fired. Matches `event_id` on the `event_condition` of some VestingStatement on this security's template.                                                                                         | `REQUIRED` |
+| Property    | Type                                                                                                      | Description                                                                             | Required   |
+| ----------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------- |
+| id          | `STRING`                                                                                                  | Identifier for this transaction.                                                        | `REQUIRED` |
+| comments    | [`STRING`]                                                                                                | Unstructured text comments related to and stored for the object.                        | -          |
+| object_type | **Constant:** `TX_VESTING_EVENT`</br>_Defined in [schema/enums/ObjectType](../../../enums/ObjectType.md)_ | Object type field                                                                       | `REQUIRED` |
+| date        | [schema/types/Date](../../../types/Date.md)                                                               | Date the event occurred.                                                                | `REQUIRED` |
+| security_id | `STRING`                                                                                                  | Security to which the event applies.                                                    | `REQUIRED` |
+| event_id    | `STRING`</br>_Minimum length: 1_                                                                          | Matches vesting_start_event_id on the grant or event_id in the additional period terms. | `REQUIRED` |
 
 **Source Code:** [schema/objects/transactions/vesting/versions/VestingEvent.v2](../../../../../../schema/objects/transactions/vesting/versions/VestingEvent.v2.schema.json)
 
