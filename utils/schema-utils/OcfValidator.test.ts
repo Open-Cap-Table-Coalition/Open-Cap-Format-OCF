@@ -12,7 +12,7 @@ import {
 } from "./OcfValidator.js";
 import { release_url } from "./Constants.js";
 import { main_schema_base, rebaseRefs } from "./RefRebase.js";
-import type { RawSchemaJson } from "./SchemaComposer.js";
+import { applyExperimentalMode, type RawSchemaJson } from "./SchemaComposer.js";
 
 const STAKEHOLDER = "objects/Stakeholder.schema.json";
 
@@ -267,6 +267,36 @@ describe("the validator over /samples", () => {
     expect(check([])).toEqual([": an OCF file is a JSON object"]);
   });
 
+  it("keeps v1 and v2 vesting separate on each kind of issuance", () => {
+    const stable = ocfValidator(applyExperimentalMode(schemas, "none"));
+    const preview = ocfValidator(applyExperimentalMode(schemas, "unstable"));
+    const [grant] = sample("VestingTransactions.v2").items;
+    const transactions = sample("Transactions").items;
+    const stock = transactions.find(
+      (x) => x.object_type === "TX_STOCK_ISSUANCE"
+    )!;
+    const warrant = transactions.find(
+      (x) => x.object_type === "TX_WARRANT_ISSUANCE"
+    )!;
+    for (const record of [
+      grant,
+      { ...stock, issuance_type: "RSA", vesting: grant.vesting },
+      { ...stock, vesting: { vestingScheduleTemplateId: "2" } },
+      { ...warrant, vesting: { vestingScheduleTemplateId: "2" } },
+    ]) {
+      const { vesting, ...base } = record;
+      const legacy = { ...base, vesting_terms_id: "v1" };
+      expect(stable.checkObject(legacy)).toEqual([]);
+      expect(stable.checkObject(record)).not.toEqual([]);
+      expect(preview.checkObject(legacy)).not.toEqual([]);
+      expect(preview.checkObject(record)).toEqual([]);
+      expect(validator.checkObject(record)).toEqual([]);
+      expect(validator.checkObject({ ...legacy, vesting })).not.toEqual([]);
+      const explicit = { ...base, credit_at_issuance: false };
+      expect(validator.checkObject(explicit)).toEqual([]);
+    }
+  });
+
   it.each([
     "TX_STOCK_REISSUANCE",
     "TX_EQUITY_COMPENSATION_REISSUANCE",
@@ -376,6 +406,7 @@ describe("the validator over /samples", () => {
     delete file.items[1].stakeholder_id;
     expect(check(file)).toEqual([
       "/items/1/stakeholder_id: must have required property 'stakeholder_id'",
+      "/items/1: must match a schema in anyOf",
     ]);
   });
 
@@ -482,6 +513,7 @@ describe("the validator over /samples", () => {
       expect.stringContaining(
         "/items/0/certificate_type: must be equal to one of the allowed values"
       ),
+      "/items/0: must match a schema in anyOf",
     ]);
   });
 
