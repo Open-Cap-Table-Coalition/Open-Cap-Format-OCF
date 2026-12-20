@@ -54,8 +54,8 @@ One named type per OCF schema:
 
 ### Objects are built the way OCF builds them
 
-OCF composes each object from primitives with `allOf`. The Python types keep that, where the
-TypeScript types flatten it:
+OCF composes each object from primitives with `allOf`. The generated Python classes usually inherit
+from those primitives. The TypeScript types flatten the same fields into a single type.
 
 ```python
 class Transfer(TypedDict):
@@ -70,6 +70,12 @@ class StockTransfer(Object, Transaction, SecurityTransaction, Transfer):
 
 So a function that takes a `Transfer` accepts a stock, convertible, warrant or equity compensation
 transfer.
+
+Some field names, such as the Python keyword `from`, cannot appear in a class body. If an object
+makes one of these inherited fields required or narrows its type, the generator writes all the
+object's fields in a standalone `TypedDict` using the functional form. Type checkers still accept
+the object where the primitive is expected because they compare fields. At runtime, the object's
+`__orig_bases__` no longer lists its primitives.
 
 For each primitive there is also a union of everything built from it, named `Any` plus the
 primitive: `AnyTransfer`, `AnyIssuance`, `AnyTransaction`, `AnyObject`, `AnyConversionTrigger`. Use

@@ -316,6 +316,176 @@ describe("generatePython", () => {
   });
 });
 
+describe("generatePython on a field a class body cannot declare", () => {
+  const MONETARY: RawSchemaJson = {
+    $id: `${BASE}/types/Monetary.schema.json`,
+    description: "An amount of money",
+    type: "object",
+    properties: {
+      amount: { description: "How much", ...ref("types/Numeric") },
+      class: { description: "Which class of money", type: "string" },
+      from: { type: "string" },
+      // A soft keyword is an ordinary name in a class body.
+      type: { type: "string" },
+    },
+    required: ["amount", "from"],
+  };
+  const TAGGED: RawSchemaJson = {
+    $id: `${BASE}/primitives/types/Tagged.schema.json`,
+    type: "object",
+    properties: {
+      class: { description: "What kind of tag", type: "string" },
+      from: { type: "string" },
+      name: { type: "string" },
+    },
+    required: ["class"],
+  };
+  // Adds a field named for a keyword, which no base declares.
+  const TAG: RawSchemaJson = {
+    $id: `${BASE}/types/Tag.schema.json`,
+    type: "object",
+    allOf: [ref("primitives/types/Tagged")],
+    properties: {
+      class: {},
+      from: {},
+      name: {},
+      in: ref("types/Zone"),
+    },
+    additionalProperties: false,
+  };
+  // Narrows one keyword field of its base and requires another.
+  const LABEL: RawSchemaJson = {
+    $id: `${BASE}/types/Label.schema.json`,
+    description: "A tag with a fixed kind",
+    type: "object",
+    allOf: [ref("primitives/types/Tagged")],
+    properties: { class: { const: "X" }, from: {}, name: {} },
+    required: ["from"],
+    additionalProperties: false,
+  };
+  const ZONE: RawSchemaJson = {
+    $id: `${BASE}/types/Zone.schema.json`,
+    type: "object",
+    properties: { "time-zone": { type: "string" }, __local: ref("types/Tag") },
+  };
+  const { source, warnings } = generatePython([
+    TYPE_NUMERIC,
+    MONETARY,
+    TAGGED,
+    TAG,
+    LABEL,
+    ZONE,
+  ]);
+
+  it("declares a field named for a keyword in the functional form, which takes any key", () => {
+    expect(warnings).toEqual([]);
+    expect(source).toContain(
+      [
+        "_MonetaryFields = TypedDict(",
+        '    "_MonetaryFields",',
+        "    {",
+        "        # Which class of money",
+        '        "class": NotRequired[str],',
+        '        "from": str,',
+        "    },",
+        ")",
+        "",
+        "",
+        "class Monetary(_MonetaryFields):",
+        '    """An amount of money"""',
+        "",
+        '    amount: "Numeric"',
+        '    """How much"""',
+        "    type: NotRequired[str]",
+      ].join("\n")
+    );
+  });
+
+  it("builds a class from those fields and from its bases, when no base declares them", () => {
+    // A schema written later is quoted, as it is in a class body.
+    expect(source).toContain(
+      [
+        "_TagFields = TypedDict(",
+        '    "_TagFields",',
+        "    {",
+        '        "in": NotRequired["Zone"],',
+        "    },",
+        ")",
+        "",
+        "",
+        "class Tag(_TagFields, Tagged):",
+        "    pass",
+      ].join("\n")
+    );
+  });
+
+  it("writes a class whole in the functional form when it narrows or requires such a field of a base", () => {
+    // Label changes both fields, so its base makes them ReadOnly.
+    expect(source).toContain(
+      [
+        "_TaggedFields = TypedDict(",
+        '    "_TaggedFields",',
+        "    {",
+        "        # What kind of tag",
+        '        "class": ReadOnly[str],',
+        '        "from": NotRequired[ReadOnly[str]],',
+        "    },",
+        ")",
+        "",
+        "",
+        "class Tagged(_TaggedFields):",
+        "    name: NotRequired[str]",
+      ].join("\n")
+    );
+    // Built from Tagged, Label would take Tagged's optional `from`. Written
+    // whole, it keeps every field, with the description its base gives.
+    expect(source).toContain(
+      [
+        "# A tag with a fixed kind",
+        "Label = TypedDict(",
+        '    "Label",',
+        "    {",
+        "        # What kind of tag",
+        '        "class": Literal["X"],',
+        '        "from": str,',
+        '        "name": NotRequired[str],',
+        "    },",
+        ")",
+        "",
+        "",
+      ].join("\n")
+    );
+  });
+
+  it("declares a name that is not an identifier, or that Python would mangle, the same way", () => {
+    expect(source).toContain(
+      [
+        "    {",
+        '        "time-zone": NotRequired[str],',
+        '        "__local": NotRequired[Tag],',
+        "    },",
+        ")",
+        "",
+        "",
+        "class Zone(_ZoneFields):",
+        "    pass",
+      ].join("\n")
+    );
+  });
+
+  it("leaves the comments out with the docstrings", () => {
+    const bare = generatePython([TYPE_NUMERIC, MONETARY], {
+      includeDescriptions: false,
+    }).source;
+    expect(bare).toContain('    {\n        "class": NotRequired[str],');
+    expect(bare).not.toContain("Which class of money");
+  });
+
+  it("writes every other class as before", () => {
+    expect(generatePython(ALL).source).not.toContain("Fields = TypedDict(");
+  });
+});
+
 describe("generatePython on shapes it cannot type exactly", () => {
   const schema = (properties: { [name: string]: any }): RawSchemaJson[] => [
     {
