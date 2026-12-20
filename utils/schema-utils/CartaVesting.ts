@@ -22,15 +22,13 @@ export function cartaVesting(schemas: RawSchemaJson[]) {
     return record;
   }
 
-  function extract(
-    record: Fields,
-    key: "template" | "vesting",
-    extra: string[]
-  ) {
+  // `extra` maps each OCF addition to its default. A default that is written
+  // out says no more than its absence, so nothing is lost without it.
+  function extract(record: Fields, key: "template" | "vesting", extra: Fields) {
     checked(record);
     if (!Object.hasOwn(record, key)) throw new Error(`Missing /${key}`);
-    for (const name of extra) {
-      if (Object.hasOwn(record, name))
+    for (const [name, standard] of Object.entries(extra)) {
+      if (Object.hasOwn(record, name) && record[name] !== standard)
         throw new Error(`Cannot export /${name} to Carta without loss`);
     }
     return structuredClone(record[key]) as Fields;
@@ -45,11 +43,11 @@ export function cartaVesting(schemas: RawSchemaJson[]) {
       });
     },
     exportTemplate(terms: Fields) {
-      return extract(terms, "template", [
-        "acceleration_description",
-        "allocation_type",
-        "period_terms",
-      ]);
+      return extract(terms, "template", {
+        acceleration_description: undefined,
+        allocation_type: "CUMULATIVE_ROUND_DOWN",
+        period_terms: undefined,
+      });
     },
     importVesting<T extends Fields>(issuance: T, vesting: Fields) {
       if (Object.hasOwn(issuance, "vesting"))
@@ -57,11 +55,11 @@ export function cartaVesting(schemas: RawSchemaJson[]) {
       return checked({ ...issuance, vesting: structuredClone(vesting) });
     },
     exportVesting(issuance: Fields) {
-      return extract(issuance, "vesting", [
-        "vesting_start_event_id",
-        "credit_at_issuance",
-        "vestings_as_of",
-      ]);
+      return extract(issuance, "vesting", {
+        vesting_start_event_id: undefined,
+        credit_at_issuance: false,
+        vestings_as_of: undefined,
+      });
     },
   };
 }

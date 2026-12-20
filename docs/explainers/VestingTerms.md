@@ -64,8 +64,10 @@ deferred. They need rules for partial outcomes, expiry and acceleration.
 `cartaVesting(await readSchemas())` in `utils/schema-utils/CartaVesting.ts` imports and exports
 templates and the five vesting fields above. It preserves declared JSON values, omitted fields,
 empty arrays and order. OCF rejects undeclared fields and the exporter reports OCF-only terms that
-would be lost, including the display label `acceleration_description`. Exchange the template and the
-applied fields together. Other security data and API response envelopes are outside this mapping.
+would be lost, including the display label `acceleration_description`. A term written out at its
+default, such as `"credit_at_issuance": false`, is not reported: leaving it out loses nothing.
+Exchange the template and the applied fields together. Other security data and API response
+envelopes are outside this mapping.
 
 This replaces the earlier alpha's `statements`. When migrating, verify the cliff basis and the
 remaining percentage against the grant. Keep any terms whose meaning cannot be recovered.

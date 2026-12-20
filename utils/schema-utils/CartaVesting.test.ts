@@ -2,17 +2,21 @@ import { beforeAll, describe, expect, it } from "@jest/globals";
 
 import { cartaVesting } from "./CartaVesting.js";
 import { readJson, readSchemas } from "./Loaders.js";
+import type { RawSchemaJson } from "./SchemaComposer.js";
+import { schemaPath } from "./SchemaIds.js";
 
 // Exercise the JSON boundary between a producer and an independent reader.
 const transfer = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 describe("Carta v1alpha1 vesting", () => {
+  let schemas: RawSchemaJson[];
   let exchange: ReturnType<typeof cartaVesting>;
   let terms: Record<string, any>[];
   let grants: Record<string, any>[];
 
   beforeAll(async () => {
-    exchange = cartaVesting(await readSchemas());
+    schemas = await readSchemas();
+    exchange = cartaVesting(schemas);
     terms = (await readJson("samples/VestingTerms.v2.ocf.json")).items;
     grants = (await readJson("samples/VestingTransactions.v2.ocf.json")).items;
   });
@@ -207,5 +211,26 @@ describe("Carta v1alpha1 vesting", () => {
     expect(() =>
       exchange.exportVesting({ ...grant, credit_at_issuance: true })
     ).toThrow("/credit_at_issuance");
+  });
+
+  it("exports a record that writes out an OCF default", () => {
+    const standard = (path: string, name: string) =>
+      schemas.find(({ $id }) => schemaPath($id) === path)?.properties?.[name]
+        .default;
+    const allocation_type = standard(
+      "objects/versions/VestingTerms.v2.schema.json",
+      "allocation_type"
+    );
+    const credit_at_issuance = standard(
+      "primitives/objects/transactions/issuance/GrantVesting.schema.json",
+      "credit_at_issuance"
+    );
+    expect([allocation_type, credit_at_issuance]).not.toContain(undefined);
+    expect(
+      transfer(exchange.exportTemplate({ ...terms[0], allocation_type }))
+    ).toStrictEqual(terms[0].template);
+    expect(
+      transfer(exchange.exportVesting({ ...grants[0], credit_at_issuance }))
+    ).toStrictEqual(grants[0].vesting);
   });
 });
