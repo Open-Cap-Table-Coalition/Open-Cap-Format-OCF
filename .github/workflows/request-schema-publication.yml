@@ -1,0 +1,23 @@
+name: Request Schema Publication
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  request:
+    if: github.event.deleted == false
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      # Send just the tag name. The publisher runs separately on main.
+      # https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow
+      - name: Start Publish Schemas on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run publish-schemas.yml --repo "$GITHUB_REPOSITORY" \
+            --ref main --raw-field "tags=$GITHUB_REF_NAME"
