@@ -7852,6 +7852,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#publish-the-schemas" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publish the schemas
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Publish the schemas">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#check-or-retry-publication" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check or retry publication
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#correct-a-mistaken-release-tag" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Correct a mistaken release tag
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deploy-the-documentation-site" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8050,7 +8089,7 @@ snapshot used by both types packages. The authoring CLI has its own version and 
 <tbody>
 <tr>
 <td>OCF JSON Schemas</td>
-<td>Prepare and push an OCF <code>v*</code> tag, then upload the tagged schemas to the schema host</td>
+<td>OCF tag push or existing tags supplied to <a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/publish-schemas.yml">Publish Schemas</a></td>
 <td>GitHub tag and versioned JSON files at <code>schema.opencaptablecoalition.com/v/&lt;version&gt;/</code></td>
 </tr>
 <tr>
@@ -8091,10 +8130,12 @@ snapshot used by both types packages. The authoring CLI has its own version and 
    tag name and <code>release_commit</code> set to the reviewed SHA, run <code>git tag "$tag" "$release_commit"</code>
    followed by <code>git push origin "refs/tags/$tag"</code>. The two types workflows build from that tag. A
    tag with a hyphen, such as <code>v1.3.0-b1</code>, is a pre-release: its GitHub Release is marked as a
-   pre-release, npm files it under <code>next</code>, and PyPI lists it as <code>1.3.0b1</code>.</li>
-<li>Upload the contents of the tagged <code>schema/</code> directory to the schema host under <code>/v/&lt;version&gt;/</code>,
-   preserving the directory layout. Verify that <code>files/OCFManifestFile.schema.json</code> at that URL
-   resolves and declares the released version. This upload is a manual release step.</li>
+   pre-release, npm files it under <code>next</code>, and PyPI lists it as <code>1.3.0b1</code>. <strong>Never move or reuse a
+   pushed tag</strong>, even while publication is pending. If you tagged the wrong commit,
+   <a href="#correct-a-mistaken-release-tag">follow the recovery steps</a>.</li>
+<li>Confirm that <a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/publish-schemas.yml">Publish Schemas</a> passed for your tag. The first run, <a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/request-schema-publication.yml">Request
+   Schema Publication</a>, only starts the publisher. If either run fails or never
+   starts, <a href="#check-or-retry-publication">check or retry publication</a>.</li>
 <li>Replace the GitHub Release's notes as <a href="#write-the-release-notes">Write the release notes</a>
    describes, and review its assets. Check the registry jobs in Actions and complete any pending
    approvals. Confirm the exact package versions in the registries. Update the development version
@@ -8164,6 +8205,55 @@ a <code>0.0.0</code> Actions artifact. A manual CLI run also builds an artifact,
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>npm<span class="w"> </span>view<span class="w"> </span>@open-captable/ocf-types@1.2.0<span class="w"> </span>version
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>curl<span class="w"> </span>-fsS<span class="w"> </span>https://pypi.org/pypi/ocf-types/1.2.0/json<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span><span class="s1">&#39;.urls[].filename&#39;</span>
 </code></pre></div>
+<h2 id="publish-the-schemas">Publish the schemas<a class="headerlink" href="#publish-the-schemas" title="Permanent link">#</a></h2>
+<p>The DNS CNAME for <a href="https://schema.opencaptablecoalition.com/">schema.opencaptablecoalition.com</a>
+points to <code>open-cap-table-coalition.github.io</code>. GitHub Pages serves this domain from the <code>main</code>
+branch of the separate <a href="https://github.com/Open-Cap-Table-Coalition/schema-host">schema-host</a> publication repository. Each schema's <code>$id</code> is its
+public URL, <code>https://schema.opencaptablecoalition.com/v/&lt;version&gt;/&lt;path&gt;</code>. For example, the <a href="https://schema.opencaptablecoalition.com/v/1.2.1/files/OCFManifestFile.schema.json">v1.2.1
+manifest</a> comes from <code>v/1.2.1/files/OCFManifestFile.schema.json</code> in <code>schema-host</code>.</p>
+<p>When a repository admin pushes a <code>v*</code> tag, <strong>Request Schema Publication</strong> uses GitHub's <a href="https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow">workflow
+dispatch pattern</a> to start <strong>Publish Schemas</strong> on this repository's protected
+<code>main</code> branch. It passes just the tag name. Stable releases and pre-releases need no manual upload
+or DNS change.</p>
+<p>The publisher runs code from <code>main</code> and reads the tagged <code>schema/</code> files as data. Keep the
+<a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags">deployment branch rule</a> limited to <code>main</code> so a tag cannot grant itself publishing
+access by changing its own workflow. The publisher handles one request at a time.</p>
+<ol>
+<li><strong>Validate.</strong> The manifest's <code>ocf_version</code> must match the tag without its leading <code>v</code>, and each
+   schema's <code>$id</code> must match its public URL.</li>
+<li><strong>Publish.</strong> The publisher copies new versions to <code>v/&lt;version&gt;/</code> in <code>schema-host</code>, updates the
+   index and pushes any changes. It leaves identical versions alone and rejects differences.</li>
+<li><strong>Verify.</strong> After a push, the publisher waits up to ten minutes for Pages to deploy the commit.
+   Failure or timeout stops the run. Even when no push is needed, the publisher fetches each file
+   directly from <code>https://schema.opencaptablecoalition.com</code> and compares its bytes with the tag.</li>
+</ol>
+<h3 id="check-or-retry-publication">Check or retry publication<a class="headerlink" href="#check-or-retry-publication" title="Permanent link">#</a></h3>
+<p>To verify without publishing, run this from <code>main</code> with the tag available locally.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>node<span class="w"> </span>utils/publish-schemas.mjs<span class="w"> </span>--verify<span class="w"> </span>https://schema.opencaptablecoalition.com<span class="w"> </span>v1.2.1
+</code></pre></div>
+<p>For a retry or a tag from an older branch without the request workflow, start <strong>Publish Schemas</strong>
+directly on <code>main</code>. Pass one or more existing tags separated by spaces.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>publish-schemas.yml<span class="w"> </span>--ref<span class="w"> </span>main<span class="w"> </span>-f<span class="w"> </span><span class="nv">tags</span><span class="o">=</span><span class="s2">&quot;v1.2.0 v1.2.1&quot;</span>
+</code></pre></div>
+<p>If a deployment times out, check the Pages deployment in <code>schema-host</code> before retrying. If the files
+are present and the deployment succeeded but a URL still returns HTTP 404, Pages may have cached an
+earlier response. Request a rebuild, wait for it to finish, then verify the tag again.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>gh<span class="w"> </span>api<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>repos/Open-Cap-Table-Coalition/schema-host/pages/builds
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>gh<span class="w"> </span>api<span class="w"> </span>repos/Open-Cap-Table-Coalition/schema-host/pages/builds/latest<span class="w"> </span>--jq<span class="w"> </span>.status
+</code></pre></div>
+<h3 id="correct-a-mistaken-release-tag">Correct a mistaken release tag<a class="headerlink" href="#correct-a-mistaken-release-tag" title="Permanent link">#</a></h3>
+<p>Retry only if the tagged files are correct. A publisher that already fetched the tag can still
+publish and verify its original contents even if someone moves the tag.</p>
+<ol>
+<li>Cancel queued or running <a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/request-schema-publication.yml">Request Schema Publication</a> runs for the tag, then
+   <a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/publish-schemas.yml">Publish Schemas</a> runs that include it. Check manual runs with multiple tags too.</li>
+<li>Once both workflows have stopped for the tag, check <code>v/&lt;version&gt;/</code> in <code>schema-host</code> and the
+   public URLs. A canceled run may already have pushed. Coordinate any withdrawal with the host
+   maintainers.</li>
+<li><a href="#cut-a-new-ocf-schema-release">Cut a new release</a> with an unused version, such as <code>v1.2.2</code> to
+   correct <code>v1.2.1</code>. Point users to the new version in the old release notes. Removing hosted files
+   does not clear the CLI's cached copies.</li>
+</ol>
 <h2 id="deploy-the-documentation-site">Deploy the documentation site<a class="headerlink" href="#deploy-the-documentation-site" title="Permanent link">#</a></h2>
 <p>The <a href="https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/">OCF documentation site</a> keeps one folder per version: <code>/v1.2.1/</code> for a tag, <code>/main/</code> for
 the main branch, and <code>/latest/</code> for the newest stable tag, where the site root redirects. A version
@@ -8173,7 +8263,7 @@ selector in the header switches between them. Each folder holds its version's JS
 newest stable one, without a hyphen, so a pre-release or backport tag leaves it alone. A push to
 <code>main</code> republishes <code>/main/</code>. Check <a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/generate-and-publish-mkdocs.yml">Publish Docs</a> after releasing.</p>
 <p>To publish tags again, run the workflow from <code>main</code> and name them:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>generate-and-publish-mkdocs.yml<span class="w"> </span>--ref<span class="w"> </span>main<span class="w"> </span>-f<span class="w"> </span><span class="nv">refs</span><span class="o">=</span><span class="s2">&quot;v1.2.0 v1.2.1&quot;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>generate-and-publish-mkdocs.yml<span class="w"> </span>--ref<span class="w"> </span>main<span class="w"> </span>-f<span class="w"> </span><span class="nv">refs</span><span class="o">=</span><span class="s2">&quot;v1.2.0 v1.2.1&quot;</span>
 </code></pre></div>
 <p>Do not pass a tag as <code>--ref</code>. That runs the tag's own copy of the workflow, and copies before
 versioned docs replace every version with one flat site. Tags from before <code>v1.0.0</code> have no MkDocs
