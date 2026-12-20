@@ -19,7 +19,7 @@ concurrency:
 
 env:
   SCHEMA_HOST: Open-Cap-Table-Coalition/schema-host
-  SCHEMA_HOST_URL: https://open-cap-table-coalition.github.io/schema-host
+  SCHEMA_HOST_URL: https://schema.opencaptablecoalition.com
   TAGS: ${{ inputs.tags }}
 
 jobs:

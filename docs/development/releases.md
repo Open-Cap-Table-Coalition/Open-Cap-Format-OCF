@@ -28,7 +28,9 @@ snapshot used by both types packages. The authoring CLI has its own version and 
    tag name and `release_commit` set to the reviewed SHA, run `git tag "$tag" "$release_commit"`
    followed by `git push origin "refs/tags/$tag"`. The two types workflows build from that tag. A
    tag with a hyphen, such as `v1.3.0-b1`, is a pre-release: its GitHub Release is marked as a
-   pre-release, npm files it under `next`, and PyPI lists it as `1.3.0b1`.
+   pre-release, npm files it under `next`, and PyPI lists it as `1.3.0b1`. **Never move or reuse a
+   pushed tag**, even while publication is pending. If you tagged the wrong commit,
+   [follow the recovery steps](#correct-a-mistaken-release-tag).
 3. Confirm that [Publish Schemas][schemas-action] passed for your tag. The first run, [Request
    Schema Publication][request-action], only starts the publisher. If either run fails or never
    starts, [check or retry publication](#check-or-retry-publication).
@@ -132,8 +134,8 @@ access by changing its own workflow. The publisher handles one request at a time
 2. **Publish.** The publisher copies new versions to `v/<version>/` in `schema-host`, updates the
    index and pushes any changes. It leaves identical versions alone and rejects differences.
 3. **Verify.** After a push, the publisher waits up to ten minutes for Pages to deploy the commit.
-   Failure or timeout stops the run. Even when no push is needed, the publisher fetches every file
-   over HTTPS and compares its bytes with the tag.
+   Failure or timeout stops the run. Even when no push is needed, the publisher fetches each file
+   directly from `https://schema.opencaptablecoalition.com` and compares its bytes with the tag.
 
 ### Check or retry publication
 
@@ -159,8 +161,19 @@ gh api -X POST repos/Open-Cap-Table-Coalition/schema-host/pages/builds
 gh api repos/Open-Cap-Table-Coalition/schema-host/pages/builds/latest --jq .status
 ```
 
-If a published tag must be withdrawn, stop any queued or running publications for that tag before
-coordinating removal of its version directory with the `schema-host` maintainers.
+### Correct a mistaken release tag
+
+Retry only if the tagged files are correct. A publisher that already fetched the tag can still
+publish and verify its original contents even if someone moves the tag.
+
+1. Cancel queued or running [Request Schema Publication][request-action] runs for the tag, then
+   [Publish Schemas][schemas-action] runs that include it. Check manual runs with multiple tags too.
+2. Once both workflows have stopped for the tag, check `v/<version>/` in `schema-host` and the
+   public URLs. A canceled run may already have pushed. Coordinate any withdrawal with the host
+   maintainers.
+3. [Cut a new release](#cut-a-new-ocf-schema-release) with an unused version, such as `v1.2.2` to
+   correct `v1.2.1`. Point users to the new version in the old release notes. Removing hosted files
+   does not clear the CLI's cached copies.
 
 ## Deploy the documentation site
 
