@@ -297,6 +297,29 @@ describe("the validator over /samples", () => {
     }
   });
 
+  it("reports a versioned record against the version its fields select", () => {
+    const stock = sample("Transactions").items.find(
+      (x) => x.object_type === "TX_STOCK_ISSUANCE"
+    )!;
+    const wrong = { ...stock, certificate_type: "PAPER" };
+    const vesting = { vestingScheduleTemplateId: "2" };
+    for (const { checkObject } of [
+      validator,
+      ocfValidator(schemas, { allErrors: true }),
+    ]) {
+      const at = (record: unknown) => checkObject(record).map(({ at }) => at);
+      expect(at({ ...wrong, vesting_terms_id: "v1" })).toEqual([
+        "/certificate_type",
+      ]);
+      expect(at({ ...wrong, vesting })).toEqual(["/certificate_type"]);
+      expect(at({ ...stock, vesting, vestng: 1 })).toEqual(["/vestng"]);
+      expect(at({ ...stock, vesting, vesting_terms_id: "v1" })).toEqual([
+        "/vesting",
+        "/vesting_terms_id",
+      ]);
+    }
+  });
+
   it.each([
     "TX_STOCK_REISSUANCE",
     "TX_EQUITY_COMPENSATION_REISSUANCE",
@@ -406,7 +429,6 @@ describe("the validator over /samples", () => {
     delete file.items[1].stakeholder_id;
     expect(check(file)).toEqual([
       "/items/1/stakeholder_id: must have required property 'stakeholder_id'",
-      "/items/1: must match a schema in anyOf",
     ]);
   });
 
@@ -513,7 +535,6 @@ describe("the validator over /samples", () => {
       expect.stringContaining(
         "/items/0/certificate_type: must be equal to one of the allowed values"
       ),
-      "/items/0: must match a schema in anyOf",
     ]);
   });
 

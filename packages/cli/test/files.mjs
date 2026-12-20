@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -68,6 +68,28 @@ test("a record that is wrong is reported once, against the schema of its own typ
     },
     { source: json.file, path: "/items/3", message: "must be object" },
   ]);
+});
+
+test("a versioned record is reported against the version its fields select", async (t) => {
+  const sample = new URL(
+    "../../../samples/Transactions.ocf.json",
+    import.meta.url
+  );
+  const { items } = JSON.parse(await readFile(sample));
+  const stock = items.find((item) => item.object_type === "TX_STOCK_ISSUANCE");
+  // A v1 issuance, by its vesting terms: v2 would add that it does not know them.
+  const record = {
+    ...stock,
+    vesting_terms_id: "v1",
+    certificate_type: "PAPER",
+  };
+  const data = { file_type: "OCF_TRANSACTIONS_FILE", items: [record] };
+  for (const options of [[], ["--json"]]) {
+    const { status, stderr } = await validated(t, data, ...options);
+    assert.equal(status, 1);
+    assert.match(stderr, /\/items\/0\/certificate_type/);
+    assert.doesNotMatch(stderr, /vesting_terms_id|anyOf/);
+  }
 });
 
 test("a valid record in a file that does not hold its type is named", async (t) => {

@@ -855,6 +855,10 @@ A few rules make this work with draft-07:
     validating an item against that `object_type` accepts any active version), the doc generator
     folds the versions into one page at the public `$id`, and the codegen emits the public `$id` as
     a `V1 | V2 | …` union — keeping the versioned shapes off the public surface as separate types.
+5.  When no version accepts a record, the validator reports it against the versions its fields
+    select: those with the fewest fields they do not know. A v1 record with one wrong value gets
+    that one error, without a line from v2 for each v1 field. A record that mixes fields of two
+    versions is reported against both.
 
 ### Where a Dispatcher Is Referenced
 

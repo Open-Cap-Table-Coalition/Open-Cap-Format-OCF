@@ -12,8 +12,10 @@ import {
   ANNOTATION_KEYWORDS,
   buildSchemaRegistry,
   isBackwardsCompatibleWrapper,
+  isVersionWrapper,
   objectTypeValues,
   type RawSchemaJson,
+  versionRefsOf,
 } from "./SchemaComposer.js";
 import { checkSchemaConventions } from "./SchemaConventions.js";
 import { schemaPath } from "./SchemaIds.js";
@@ -102,7 +104,7 @@ function objectTypesOf(schemas: RawSchemaJson[]): string[] {
  * Every tool that reports a validation error reads it here.
  */
 export function errorsOf(
-  validate: ValidateFunction,
+  validate: Pick<ValidateFunction, "errors">,
   at: string = ""
 ): OcfProblem[] {
   const seen = new Set<string>();
@@ -179,6 +181,8 @@ export function ocfValidator(
 } {
   const ajv = ocfAjv(schemas, options);
   const compiled = (schema: RawSchemaJson) => ajv.getSchema(schema.$id)!;
+  // Finds every field a version does not know, where `ajv` may stop at one.
+  let thorough: Ajv | undefined;
   const registry = buildSchemaRegistry(schemas);
   const objectTypes = objectTypesOf(schemas);
   const objectSchemas = buildObjectTypeSchemaMap(
@@ -211,7 +215,28 @@ export function ocfValidator(
         },
       ];
     const record = compiled(registry[id]);
-    return record(item) ? [] : errorsOf(record, at);
+    if (record(item)) return [];
+    if (!isVersionWrapper(registry[id])) return errorsOf(record, at);
+    // No version accepts the record. Report the versions its fields select,
+    // those that know the most of them: another version would add only that
+    // it does not know a field.
+    thorough ??= options.allErrors
+      ? ajv
+      : ocfAjv(schemas, { ...options, allErrors: true });
+    const versions = versionRefsOf(registry[id]).map((ref) => {
+      const every = thorough!.getSchema(ref)!;
+      every(item);
+      const unknown = (every.errors ?? []).filter(
+        (error) =>
+          error.keyword === "additionalProperties" && !error.instancePath
+      ).length;
+      const version = ajv.getSchema(ref)!;
+      version(item);
+      return { unknown, errors: version.errors ?? [] };
+    });
+    const fewest = Math.min(...versions.map(({ unknown }) => unknown));
+    const closest = versions.filter(({ unknown }) => unknown === fewest);
+    return errorsOf({ errors: closest.flatMap(({ errors }) => errors) }, at);
   }
 
   function check(file: unknown, expected?: string): OcfProblem[] {
