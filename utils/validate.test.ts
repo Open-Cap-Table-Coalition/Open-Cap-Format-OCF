@@ -34,6 +34,17 @@ describe("utils/validate.mjs", () => {
       delete items[0].name;
       delete items[0].stakeholder_type;
     });
+    // A v1 stock issuance, by its vesting terms, with one value wrong.
+    const file = JSON.parse(
+      (await readFile("samples/Transactions.ocf.json")).toString()
+    );
+    const stock = file.items.find(
+      (item: any) => item.object_type === "TX_STOCK_ISSUANCE"
+    );
+    file.items = [
+      { ...stock, vesting_terms_id: "v1", certificate_type: "PAPER" },
+    ];
+    await writeFile(join(dir, "Versioned.json"), JSON.stringify(file));
     unsampled = await mkdtemp(join(tmpdir(), "ocf-samples-"));
     await cp("samples", unsampled, {
       recursive: true,
@@ -77,6 +88,15 @@ describe("utils/validate.mjs", () => {
       status: 1,
       problems: [name, type],
     });
+  }, 60_000);
+
+  it("validate-ocf-file-instance reports a versioned record against the version its fields select", () => {
+    const path = join(dir, "Versioned.json");
+    const problems = [expect.stringContaining("/items/0/certificate_type: ")];
+    for (const flags of [[], ["-a"]])
+      expect(
+        run("validate-ocf-file-instance", "-p", path, ...flags)
+      ).toMatchObject({ status: 1, problems });
   }, 60_000);
 
   describe.each([[[]], [["--test"]]])(
