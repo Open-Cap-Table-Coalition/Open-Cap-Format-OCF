@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingSchedulePeriod.schema.json",
+  "title": "Type - Vesting Schedule Period",
+  "description": "One portion of a grant. Only time periods advance the schedule. A condition affects this period alone.",
+  "x-ocf-stability": "alpha",
+  "type": "object",
+  "properties": {
+    "order": {
+      "description": "Position in the schedule.",
+      "type": "integer"
+    },
+    "percentage": {
+      "description": "Share of the grant remaining for this period after its immediate and cliff amounts.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingDecimal.schema.json"
+    },
+    "vestingMethod": {
+      "description": "Frequency for a single time period. For separate tranches use the length of each period.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/VestingMethod.schema.json"
+    },
+    "vestingOccurs": {
+      "description": "Day of each installment, anchored to the grant start.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/VestingOccurs.schema.json"
+    },
+    "length": {
+      "description": "Original period length. Keep any remainder shorter than the cadence.",
+      "type": "integer"
+    },
+    "lengthUnit": {
+      "description": "Unit of the period length. A period with a vesting method must set it to MONTH.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/PeriodUnit.schema.json"
+    },
+    "immediatePercentage": {
+      "description": "Share of the grant due at vesting commencement.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingDecimal.schema.json"
+    },
+    "cliffPercentage": {
+      "description": "Share of the grant due at the cliff, independent of elapsed time.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingDecimal.schema.json"
+    },
+    "cliffLength": {
+      "description": "Time until the cliff.",
+      "type": "integer"
+    },
+    "cliffLengthUnit": {
+      "description": "Unit of the cliff length.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/PeriodUnit.schema.json"
+    },
+    "milestoneName": {
+      "description": "Label of a milestone, which may still be pending.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "performanceCondition": {
+      "description": "A condition on this period, with or without a time schedule.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/PerformanceCondition.schema.json"
+    }
+  },
+  "anyOf": [
+    {
+      "not": {
+        "required": ["vestingMethod"]
+      }
+    },
+    {
+      "properties": {
+        "lengthUnit": {
+          "const": "MONTH"
+        }
+      },
+      "required": ["lengthUnit"]
+    }
+  ],
+  "additionalProperties": false,
+  "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/types/vesting/carta/VestingSchedulePeriod.schema.json"
+}

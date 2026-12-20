@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "@jest/globals";
 import { readFile } from "node:fs/promises";
 
 import { getSchemaFilepaths } from "./Loaders.js";
+import { main_schema_base } from "./RefRebase.js";
 import {
   BUNDLE_PATTERNS,
   checkSchemaPatterns,
@@ -453,6 +454,26 @@ describe("checkSchemaPatterns", () => {
           expect.stringMatching(/: a property name is lower case words/)
         );
       }
+    });
+
+    it("preserves native field names only inside the Carta vesting types", () => {
+      const record: Schema = {
+        type: "object",
+        additionalProperties: false,
+        properties: {},
+      };
+      record.$id =
+        main_schema_base + "types/vesting/carta/VestingSchedule.schema.json";
+      record.properties.startDate = { type: "string" };
+      expect(check(record)).toEqual([]);
+      record.properties.start_date = { type: "string" };
+      expect(check(record)).toContainEqual(
+        expect.stringMatching(/start_date: .*camel case/)
+      );
+      record.$id = main_schema_base + "types/vesting/Other.schema.json";
+      expect(check(record)).toContainEqual(
+        expect.stringMatching(/startDate: .*lower case/)
+      );
     });
 
     it("hold a constant as a string", () => {
@@ -1133,8 +1154,6 @@ const UNUSED = [
   "a string value: default",
   "an integer value: default",
   "an integer value: deprecated",
-  // A string value takes the constraints a string type takes.
-  "a string value: maxLength",
   // A rule nested in a branch takes the keywords of a rule at the root.
   "a rule branch: anyOf",
   // Any schema with versions or a successor can be flagged.

@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingDate.schema.json",
+  "title": "Type - Vesting Date",
+  "description": "A complete calendar date in the Carta date wrapper.",
+  "x-ocf-stability": "alpha",
+  "type": "object",
+  "properties": {
+    "value": {
+      "description": "Calendar date in YYYY-MM-DD form.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/Date.schema.json"
+    }
+  },
+  "additionalProperties": false,
+  "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/types/vesting/carta/VestingDate.schema.json"
+}

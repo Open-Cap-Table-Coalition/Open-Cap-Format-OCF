@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/AppliedVesting.schema.json",
+  "title": "Type - Applied Vesting",
+  "description": "Vesting fields on a grant. Preserve omitted fields, empty arrays, pending events and the header separately.",
+  "x-ocf-stability": "alpha",
+  "type": "object",
+  "properties": {
+    "vestingScheduleTemplateId": {
+      "description": "Source template reference. Preserve the supplied identifier or UUID.",
+      "type": "string",
+      "maxLength": 50
+    },
+    "vestingStartDate": {
+      "description": "Grant commencement. Keep any vesting dates before issuance.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingDate.schema.json"
+    },
+    "vestedQuantity": {
+      "description": "Reported total vested on the security.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingDecimal.schema.json"
+    },
+    "vestingEvents": {
+      "description": "Individual events, including future and pending events when supplied.",
+      "type": "array",
+      "items": {
+        "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingTranche.schema.json"
+      }
+    },
+    "vestingSchedule": {
+      "description": "Applied schedule header.",
+      "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/types/vesting/carta/VestingSchedule.schema.json"
+    }
+  },
+  "additionalProperties": false,
+  "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/types/vesting/carta/AppliedVesting.schema.json"
+}

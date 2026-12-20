@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/PerformanceConditionStatus.schema.json",
+  "title": "Enum - Performance Condition Status",
+  "description": "Whether the condition has been assessed and met.",
+  "x-ocf-stability": "alpha",
+  "type": "string",
+  "enum": [
+    "PERFORMANCE_CONDITION_STATUS_ACHIEVED",
+    "PERFORMANCE_CONDITION_STATUS_NOT_ACHIEVED",
+    "PERFORMANCE_CONDITION_STATUS_NOT_EVALUATED"
+  ],
+  "$comment": "Copyright © 2026 Open Cap Table Coalition (https://opencaptablecoalition.com) / Original File: https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/tree/main/schema/enums/PerformanceConditionStatus.schema.json"
+}
