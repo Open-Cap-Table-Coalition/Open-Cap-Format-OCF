@@ -40,6 +40,15 @@ def start_of(trigger: ocf.AnyConversionTrigger) -> str | None:
     return trigger["start_date"] if trigger["type"] == "ELECTIVE_IN_RANGE" else None
 
 
+def exercise_rights(warrant: ocf.WarrantIssuance) -> list[ocf.WarrantConversionRight]:
+    # A warrant's triggers carry a warrant's conversion right.
+    return [trigger["conversion_right"] for trigger in warrant["exercise_triggers"]]
+
+
+def conversion_rights(convertible: ocf.ConvertibleIssuance) -> list[ocf.ConvertibleConversionRight]:
+    return [trigger["conversion_right"] for trigger in convertible["conversion_triggers"]]
+
+
 def older_name(issuance: ocf.PlanSecurityIssuance) -> ocf.EquityCompensationIssuance:
     return issuance
 
