@@ -292,6 +292,8 @@ describe("the validator over /samples", () => {
       expect(preview.checkObject(record)).toEqual([]);
       expect(validator.checkObject(record)).toEqual([]);
       expect(validator.checkObject({ ...legacy, vesting })).not.toEqual([]);
+      const explicit = { ...base, credit_at_issuance: false };
+      expect(validator.checkObject(explicit)).toEqual([]);
     }
   });
 

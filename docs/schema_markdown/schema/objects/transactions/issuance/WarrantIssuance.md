@@ -89,7 +89,6 @@ This schema is a **version dispatcher**: the stable public identifier above reso
 **Rules:**
 
 - `vesting_start_event_id` requires `vesting`
-- `credit_at_issuance` requires `vesting`
 - `vestings_as_of` requires `vesting`
 
 **Source Code:** [schema/objects/transactions/issuance/versions/WarrantIssuance.v2](../../../../../../schema/objects/transactions/issuance/versions/WarrantIssuance.v2.schema.json)

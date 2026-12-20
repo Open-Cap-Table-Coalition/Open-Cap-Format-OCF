@@ -87,7 +87,6 @@
   "required": ["stock_class_id", "share_price", "quantity", "stock_legend_ids"],
   "dependencies": {
     "vesting_start_event_id": ["vesting"],
-    "credit_at_issuance": ["vesting"],
     "vestings_as_of": ["vesting"]
   },
   "additionalProperties": false,
