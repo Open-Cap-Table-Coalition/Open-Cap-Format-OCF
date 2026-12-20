@@ -17,7 +17,7 @@
     },
     "credit_at_issuance": {
       "type": "boolean",
-      "description": "Move earlier releases to issuance. By default keep their original dates.",
+      "description": "Move earlier releases to issuance. By default keep their original dates. No effect without vesting.",
       "default": false
     },
     "vestings_as_of": {

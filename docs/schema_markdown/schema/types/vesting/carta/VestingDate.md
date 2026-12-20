@@ -10,9 +10,9 @@ _A complete calendar date in the Carta date wrapper._
 
 **Properties:**
 
-| Property | Type                                                             | Description                       | Required |
-| -------- | ---------------------------------------------------------------- | --------------------------------- | -------- |
-| value    | `STRING`</br>_Pattern: `[0-9]{4}-[0-9]{2}-[0-9]{2}`; length: 10_ | Calendar date in YYYY-MM-DD form. | -        |
+| Property | Type                               | Description                       | Required |
+| -------- | ---------------------------------- | --------------------------------- | -------- |
+| value    | [schema/types/Date](../../Date.md) | Calendar date in YYYY-MM-DD form. | -        |
 
 **Source Code:** [schema/types/vesting/carta/VestingDate](../../../../../../schema/types/vesting/carta/VestingDate.schema.json)
 

@@ -14,7 +14,7 @@
 | ---------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------- |
 | vesting                | [schema/types/vesting/carta/AppliedVesting](../../../../types/vesting/carta/AppliedVesting.md) | Vesting as recorded on the security, including the original template reference and any individual releases.   | -        |
 | vesting_start_event_id | `STRING`</br>_Minimum length: 1_                                                               | Start the schedule when this event occurs on the security. Any recorded start date must agree with the event. | -        |
-| credit_at_issuance     | `BOOLEAN`</br>_Default: `false`_                                                               | Move earlier releases to issuance. By default keep their original dates.                                      | -        |
+| credit_at_issuance     | `BOOLEAN`</br>_Default: `false`_                                                               | Move earlier releases to issuance. By default keep their original dates. No effect without vesting.           | -        |
 | vestings_as_of         | [schema/types/Date](../../../../types/Date.md)                                                 | Inclusive reporting date for a partial history. The schedule still governs future obligations.                | -        |
 
 **Source Code:** [schema/primitives/objects/transactions/issuance/GrantVesting](../../../../../../../schema/primitives/objects/transactions/issuance/GrantVesting.schema.json)

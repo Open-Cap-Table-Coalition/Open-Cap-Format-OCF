@@ -59,8 +59,16 @@
   "oneOf": [
     {
       "not": {
-        "required": ["cliff_portion", "accrue_to_cliff"]
+        "required": ["cliff_portion"]
       }
+    },
+    {
+      "properties": {
+        "accrue_to_cliff": {
+          "const": false
+        }
+      },
+      "required": ["cliff_portion"]
     }
   ],
   "dependencies": {

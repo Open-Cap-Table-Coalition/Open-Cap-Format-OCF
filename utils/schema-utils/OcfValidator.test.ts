@@ -198,12 +198,23 @@ describe("the validator over /samples", () => {
     const quarterly = { vestingMethod: "QUARTERLY", length: 50 };
     expect(period({ ...quarterly, lengthUnit: "MONTH" })).toBe(true);
     expect(period({ ...quarterly, lengthUnit: "YEAR" })).toBe(false);
+    expect(period(quarterly)).toBe(false);
     expect(period({ length: 1, lengthUnit: "YEAR" })).toBe(true);
     for (const value of ["33.3333333333", "0.00000000000000000000", "1e+2"])
       expect(period({ percentage: { value } })).toBe(true);
     for (const value of ["", "1/3", 25, null])
       expect(period({ percentage: { value } })).toBe(false);
     expect(period({ percentage: "25" })).toBe(false);
+  });
+
+  it("holds a Carta date to the calendar", () => {
+    const date = ocfAjv(schemas).getSchema(
+      main_schema_base + "types/vesting/carta/VestingDate.schema.json"
+    )!;
+    for (const value of ["2024-02-29", "2023-12-31"])
+      expect(date({ value })).toBe(true);
+    for (const value of ["2023-02-30", "2024-13-45", "2024-1-1", 20240101])
+      expect(date({ value })).toBe(false);
   });
 
   it("keeps optional OCF terms outside the native records", () => {
@@ -230,6 +241,21 @@ describe("the validator over /samples", () => {
     expect(validator.checkObject(grant)).toEqual([]);
     delete grant.vesting;
     expect(validator.checkObject(grant)).not.toEqual([]);
+  });
+
+  it("accepts a default value that is written out", () => {
+    const [terms] = sample("VestingTerms.v2").items;
+    const [grant] = sample("VestingTransactions.v2").items;
+    const cliff_portion = { numerator: "1", denominator: "4" };
+    for (const accrue_to_cliff of [false, true]) {
+      terms.period_terms = [{ order: 1, cliff_portion, accrue_to_cliff }];
+      expect(validator.checkObject(terms).length > 0).toBe(accrue_to_cliff);
+    }
+    terms.period_terms = [{ order: 1, accrue_to_cliff: true }];
+    expect(validator.checkObject(terms)).toEqual([]);
+    delete grant.vesting;
+    grant.credit_at_issuance = false;
+    expect(validator.checkObject(grant)).toEqual([]);
   });
 
   it("reports a file type no schema declares, where no file was checked before", () => {
