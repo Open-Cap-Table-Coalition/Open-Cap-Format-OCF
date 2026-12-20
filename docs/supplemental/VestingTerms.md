@@ -1,8 +1,5 @@
-Vesting Terms objects support a structured representation of security vesting. This is accomplished
-by expressing security vesting as a graph of "Vesting Conditions", and then recording vesting
-transactions for each security.
-
-For a more thorough explanation, see [Vesting Terms Explained](../../explainers/VestingTerms.md).
+V1 uses a graph of conditions. V2 alpha preserves the original Carta template and keeps optional OCF
+terms alongside it. See [Vesting Terms Explained](../../../explainers/VestingTerms.md).
 
 <!-- Supplemental for:
   schema/objects/VestingTerms

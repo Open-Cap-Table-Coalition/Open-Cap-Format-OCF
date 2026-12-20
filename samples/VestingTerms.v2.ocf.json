@@ -18,8 +18,52 @@
             "lengthUnit": "MONTH",
             "cliffLength": 12,
             "cliffLengthUnit": "MONTH",
-            "cliffPercentage": { "value": "25" },
-            "percentage": { "value": "75" }
+            "cliffPercentage": {
+              "value": "25"
+            },
+            "percentage": {
+              "value": "75"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "object_type": "VESTING_TERMS",
+      "id": "earnings-award",
+      "template": {
+        "id": "3",
+        "issuerId": "d3373e0a-4dd9-430f-8a56-3281f2800ede",
+        "uuid": "24e412dd-401f-48ab-bc21-6e02b2720f17",
+        "name": "FY2024 EBITDA award",
+        "description": "Annual incentive with a payout of up to 150% of target.",
+        "vestingScheduleType": "MILESTONE",
+        "periods": [
+          {
+            "order": 1,
+            "percentage": {
+              "value": "100"
+            },
+            "milestoneName": "Earnings",
+            "performanceCondition": {
+              "name": "FY2024 EBITDA",
+              "description": "Board assessment of the annual earnings target.",
+              "type": "PERFORMANCE_CONDITION_TYPE_PERFORMANCE_NON_MARKET",
+              "minPayoutPercentage": {
+                "value": "0"
+              },
+              "maxPayoutPercentage": {
+                "value": "150"
+              },
+              "vestsPostTermination": false,
+              "evaluationDate": {
+                "value": "2025-02-15"
+              },
+              "payoutPercentage": {
+                "value": "120"
+              },
+              "status": "PERFORMANCE_CONDITION_STATUS_ACHIEVED"
+            }
           }
         ]
       }

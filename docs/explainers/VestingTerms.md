@@ -1,6 +1,81 @@
 # Vesting System
 
-## Overview
+## V2 alpha
+
+**Keep the Carta schedule intact. Add OCF terms alongside it.** The core follows the [Carta v1alpha1
+data schema][carta] dated June 22, 2026. Importing a schedule requires no percentage conversions,
+date calculations or inferred events.
+
+| OCF location             | Native content                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VESTING_TERMS.template` | One complete `VestingScheduleTemplate`, including its original `id`, `issuerId`, optional `uuid` and ordered `periods`                           |
+| Issuance `vesting`       | The security's `vestingScheduleTemplateId`, `vestingStartDate`, `vestingSchedule`, `vestedQuantity` and `vestingEvents`, each only when supplied |
+
+The outer `id` identifies the OCF record. Preserve the source template reference, whether it uses
+the inner `id` or `uuid`. Options and RSUs use equity compensation issuance. Restricted stock awards
+and certificates use stock issuance. A warrant issuance can carry just the template reference.
+Preserve the grant quantity and issue date when mapping the rest of the security.
+
+### Reading a schedule
+
+This period in `samples/VestingTerms.v2.ocf.json` covers four years.
+
+```
+--8<-- "samples/VestingTerms.v2.ocf.json:13:27"
+```
+
+-   **Percentages are points of the whole grant.** Immediate, cliff and remaining percentages are
+    separate. On 100,000 units the cliff releases 25,000. Divide the remaining 75,000 across 36
+    months. Round cumulative units down across the grant and subtract previous releases. The
+    installments repeat 2,083 / 2,083 / 2,084. Preserve literal decimal strings.
+-   **Duration advances the calendar.** Chain time periods, including gated ones. A condition holds
+    only its own allocation. A pure milestone adds no time. Keep historical dates before issuance
+    and restore the original day after a short month. A 50-month quarterly period produces 16
+    installments. Preserve the original 50 months.
+-   **Assessments and releases are distinct.** A period's `performanceCondition` holds the rule and
+    result. On a tranche, `performanceCondition` is a boolean flag. A pending milestone may have no
+    `vestDate`. A gated installment keeps its due date even when assessed later. Use the reported
+    `vestedQuantity` once. In `samples/VestingTransactions.v2.ocf.json` a 120% assessment earns
+    30,000 units on a 25,000 target capped at 37,500.
+
+### Optional OCF terms
+
+Use `period_terms` on the outer terms record to supplement a uniquely numbered period. Match by
+`order`. An optional local `id` stays stable when reordering. Use `portion` (an exact share of the
+grant) or `quantity` (fixed units) in place of an omitted `percentage`. Use `cliff_portion` or
+`accrue_to_cliff` in place of an omitted `cliffPercentage`. Alternative rounding belongs in
+`allocation_type`. Check references, positive denominators, totals and conflicting amounts across
+records.
+
+For a 4,800-unit grant with the period above and an IPO in month 18, the distinction matters.
+
+| OCF addition                                                                                   | First release     |
+| ---------------------------------------------------------------------------------------------- | ----------------- |
+| Keep the start date and add `"period_terms": [{ "order": 1, "event_id": "ipo" }]` to the terms | 1,800 at IPO      |
+| Set `"vesting_start_event_id": "ipo"` on the issuance and wait for that start                  | 1,200 at month 30 |
+
+Record the named event once per security with `TX_VESTING_EVENT`. The earliest of `expires_on` and
+`expires_after_months` is exclusive. `credit_at_issuance` can consolidate pre-issue releases.
+`vestings_as_of` dates a partial history. Parallel schedules and dependencies between periods remain
+deferred. They need rules for partial outcomes, expiry and acceleration.
+
+### Round-trip boundary
+
+`cartaVesting(await readSchemas())` in `utils/schema-utils/CartaVesting.ts` imports and exports
+templates and the five vesting fields above. It preserves declared JSON values, omitted fields,
+empty arrays and order. OCF rejects undeclared fields and the exporter reports OCF-only terms that
+would be lost, including the display label `acceleration_description`. A term written out at its
+default, such as `"credit_at_issuance": false`, is not reported: leaving it out loses nothing.
+Exchange the template and the applied fields together. Other security data and API response
+envelopes are outside this mapping.
+
+This replaces the earlier alpha's `statements`. When migrating, verify the cliff basis and the
+remaining percentage against the grant. Keep any terms whose meaning cannot be recovered.
+
+[carta]:
+    https://github.com/Open-Cap-Table-Coalition/OCF-Composed-Schemas/blob/16b524c90ce21fdfbec692d4d40eec225774dea1/target-schema/README.md
+
+## V1 overview
 
 Vesting Terms objects support a structured representation of security vesting. This is accomplished
 by expressing security vesting as a graph of "Vesting Conditions", and then recording vesting
