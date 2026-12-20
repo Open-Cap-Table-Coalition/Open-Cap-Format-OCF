@@ -25,7 +25,8 @@ _Optional OCF terms for one uniquely numbered period. Supply an amount here only
 **Rules:**
 
 - Exactly one of:
-    - `cliff_portion` and `accrue_to_cliff` are not both present
+    - `cliff_portion` is absent
+    - `accrue_to_cliff` is `false` and `cliff_portion` is present
 - At least one of:
     - `portion` and `quantity` are not both present
 - `expires_on` requires `event_id`

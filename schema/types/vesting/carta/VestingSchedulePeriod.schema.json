@@ -27,7 +27,7 @@
       "type": "integer"
     },
     "lengthUnit": {
-      "description": "Unit of the period length. A period with a vesting method uses months.",
+      "description": "Unit of the period length. A period with a vesting method must set it to MONTH.",
       "$ref": "https://raw.githubusercontent.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/main/schema/enums/PeriodUnit.schema.json"
     },
     "immediatePercentage": {
@@ -67,7 +67,8 @@
         "lengthUnit": {
           "const": "MONTH"
         }
-      }
+      },
+      "required": ["lengthUnit"]
     }
   ],
   "additionalProperties": false,
