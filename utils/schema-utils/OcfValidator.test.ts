@@ -243,6 +243,21 @@ describe("the validator over /samples", () => {
     expect(validator.checkObject(grant)).not.toEqual([]);
   });
 
+  it("accepts a default value that is written out", () => {
+    const [terms] = sample("VestingTerms.v2").items;
+    const [grant] = sample("VestingTransactions.v2").items;
+    const cliff_portion = { numerator: "1", denominator: "4" };
+    for (const accrue_to_cliff of [false, true]) {
+      terms.period_terms = [{ order: 1, cliff_portion, accrue_to_cliff }];
+      expect(validator.checkObject(terms).length > 0).toBe(accrue_to_cliff);
+    }
+    terms.period_terms = [{ order: 1, accrue_to_cliff: true }];
+    expect(validator.checkObject(terms)).toEqual([]);
+    delete grant.vesting;
+    grant.credit_at_issuance = false;
+    expect(validator.checkObject(grant)).toEqual([]);
+  });
+
   it("reports a file type no schema declares, where no file was checked before", () => {
     expect(check({ file_type: "OCF_BOGUS_FILE", stuff: [] })).toEqual([
       expect.stringMatching(
