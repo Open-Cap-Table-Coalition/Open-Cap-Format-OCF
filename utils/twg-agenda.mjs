@@ -179,7 +179,7 @@ function agenda(meeting, label, items) {
   const pulls = items.length
     ? [
         ...items.map(section),
-        `_Claude (${MODEL}) wrote these summaries from each pull request's description and diff. Read the pull request before you vote._`,
+        `_Claude wrote these summaries from each pull request's description and diff. Read the pull request before you vote._`,
       ]
     : [`No open pull request is labelled \`${label}\`.`];
   return [
