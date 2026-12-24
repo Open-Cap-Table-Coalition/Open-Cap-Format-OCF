@@ -8034,18 +8034,24 @@
 <p>Every other Monday, starting January 4, 2027, the <a href="https://github.com/Open-Cap-Table-Coalition/Open-Cap-Format-OCF/actions/workflows/twg-agenda.yml">TWG Agenda</a> workflow opens a discussion
 in the General category for that week's Thursday meeting. It lists the open pull requests and issues
 labelled <code>TWG:Vote</code>. Claude summarizes each pull request from its description and diff.</p>
+<p>The Friday after each meeting, the same workflow opens an issue that mentions and assigns the people
+in the <code>TWG_ASSETS_OWNERS</code> repository variable and asks for the notes, decisions, next steps,
+recording and files. It links the agenda discussion.</p>
 <h2 id="setup">Setup<a class="headerlink" href="#setup" title="Permanent link">#</a></h2>
 <p>Summaries need an <code>ANTHROPIC_API_KEY</code> secret, in the repository or shared with it by the
 organization. Create the key in the <a href="https://platform.claude.com/">Claude Console</a>. Without the
 secret, the agenda is the same list with no summaries. With a key that Claude rejects, the run fails
 and opens nothing, so that the key gets fixed or removed.</p>
+<p><code>TWG_ASSETS_OWNERS</code> is a repository variable with one or more GitHub logins, separated by commas.
+When it is not set, <code>JSv4</code> is asked. Only people with access to the repository can be assigned.</p>
 <h2 id="preview-or-run-it-by-hand">Preview or run it by hand<a class="headerlink" href="#preview-or-run-it-by-hand" title="Permanent link">#</a></h2>
-<p>Run the workflow from <code>main</code> in the Actions tab. By default it only previews the agenda in the run
-summary. Clear <strong>Only preview the agenda</strong> to open the discussion. A date in <strong>Meeting date</strong>
-replaces the next Thursday.</p>
-<p>If a scheduled run fails, its log says whether a discussion could have been opened. Fix the cause
-and re-run it by that Thursday. A run opens nothing when a recent discussion already has that
-meeting's title, so to rebuild an agenda, delete or rename its discussion first.</p>
+<p>Run the workflow from <code>main</code> in the Actions tab and choose <code>agenda</code> or <code>assets</code>. By default it only
+previews the text in the run summary. Clear <strong>Only preview it</strong> to open the discussion or issue. A
+date in <strong>Meeting date</strong> replaces the next Thursday, or the last one for <code>assets</code>.</p>
+<p>If a scheduled run fails, its log says whether anything could have been opened. Fix the cause and
+re-run it: an agenda by that Thursday, a request for assets before the next agenda is due. A run
+opens nothing when the meeting already has its discussion or issue, so to rebuild one, delete or
+rename it first.</p>
 <p>The first meeting week, the label and the model are set in <code>utils/twg-agenda.mjs</code>. GitHub turns off
 scheduled workflows after 60 days without activity in a public repository; the Actions tab shows a
 button to turn it back on.</p>
