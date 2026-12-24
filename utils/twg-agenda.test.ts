@@ -26,23 +26,25 @@ let server: Server;
 let pages: object[][];
 let issues: object[];
 let discussions: object[];
+let recent: object[];
+let createStatus: number;
 let files: object[];
 let claude: { status: number; body: object };
 let prompts: any[];
 let queries: any[];
 let created: any[];
-let createStatus: number;
 
 beforeEach(async () => {
   pages = [[pull(1)]];
   issues = [];
   discussions = [];
+  recent = [];
+  createStatus = 201;
   files = [{ status: "modified", filename: "schema/A.json", patch: "+new" }];
   claude = { status: 200, body: reply("It adds A.\n\n**To decide:** A?") };
   prompts = [];
   queries = [];
   created = [];
-  createStatus = 200;
   server = createServer(async (request, response) => {
     let text = "";
     for await (const chunk of request) text += chunk;
@@ -56,6 +58,14 @@ beforeEach(async () => {
       return send(claude.body, claude.status);
     }
     if (request.url!.includes("/files")) return send(files);
+    if (request.url!.startsWith("/repos/o/r/issues")) {
+      if (request.method === "GET") return send(recent);
+      created.push(body);
+      return send(
+        { html_url: "https://github.com/o/r/issues/10" },
+        createStatus
+      );
+    }
     if (body.query.includes("createDiscussion")) {
       created.push(body.variables.input);
       const discussion = { url: "https://github.com/o/r/discussions/9" };
@@ -98,6 +108,7 @@ function run(args: string[], env = {}) {
       GITHUB_STEP_SUMMARY: "",
       ANTHROPIC_BASE_URL: url,
       ANTHROPIC_API_KEY: "test",
+      TWG_ASSETS_OWNERS: "JSv4",
       ...env,
     },
   });
@@ -254,11 +265,82 @@ it("fails and opens nothing on an API error or on a bad option", async () => {
   expect(created).toEqual([]);
 });
 
-it("does not claim that nothing was opened when creating fails", async () => {
-  createStatus = 502;
-  const { status, stderr } = await run(monday);
-  expect(status).toBe(1);
-  expect(created).toHaveLength(1);
-  expect(stderr).toContain("GitHub did not confirm that it was opened");
-  expect(stderr).not.toContain("Nothing was opened");
+const friday = ["--assets", "--scheduled", "--today=2027-01-08"];
+const assetsTitle = "Meeting assets: 2027-01-07 Technical Working Group";
+
+it.each([
+  ["2027-01-01", undefined],
+  ["2027-01-07", undefined],
+  ["2027-01-08", "2027-01-07"],
+  ["2027-01-15", "2027-01-07"],
+  ["2027-01-18", undefined],
+  ["2027-01-22", "2027-01-21"],
+])("on schedule on %s, asks for the assets of %s", async (today, meeting) => {
+  const args = ["--assets", "--scheduled", `--today=${today}`];
+  const { status, stdout } = await run(args);
+  expect(status).toBe(0);
+  expect(created.map(({ title }) => title)).toEqual(
+    meeting ? [`Meeting assets: ${meeting} Technical Working Group`] : []
+  );
+  if (!meeting)
+    expect(stdout).toBe(`No request for assets is due on ${today}.\n`);
 });
+
+it("mentions and assigns the owner and links the agenda when there is one", async () => {
+  const title = "2027-01-07 Technical Working Group Meeting";
+  const url = "https://github.com/o/r/discussions/8";
+  discussions = [{ title, url }];
+  const { stdout } = await run(friday, { ANTHROPIC_API_KEY: "" });
+  expect(stdout).toBe("Opened https://github.com/o/r/issues/10\n");
+  expect(created[0].assignees).toEqual(["JSv4"]);
+  expect(created[0].body).toMatch(/^@JSv4, please/);
+  expect(created[0].body).toContain(`meeting](${url}):`);
+  expect(prompts).toEqual([]);
+});
+
+it("asks for a meeting's assets once, even after the issue is closed", async () => {
+  recent = [{ title: assetsTitle, state: "closed", html_url: "https://x/8" }];
+  const { status, stdout } = await run(friday);
+  expect(status).toBe(0);
+  expect(stdout).toContain("already exists: https://x/8");
+  expect(created).toEqual([]);
+});
+
+it("previews the request for the last Thursday", async () => {
+  const args = ["--assets", "--dry-run", "--today=2027-01-13"];
+  const { status, stdout } = await run(args);
+  expect(status).toBe(0);
+  expect(stdout.startsWith(`${assetsTitle}\n\n@JSv4`)).toBe(true);
+  expect(created).toEqual([]);
+});
+
+it("asks everyone in TWG_ASSETS_OWNERS, and nobody when it is wrong", async () => {
+  await run(friday, { TWG_ASSETS_OWNERS: "@ana, JSv4" });
+  expect(created[0].assignees).toEqual(["ana", "JSv4"]);
+  expect(created[0].body).toMatch(/^@ana @JSv4, please/);
+
+  for (const [owners, problem] of [
+    ["", "Set TWG_ASSETS_OWNERS"],
+    ["org/team", '"org/team" in TWG_ASSETS_OWNERS is not a GitHub login'],
+  ]) {
+    const { status, stderr } = await run(friday, { TWG_ASSETS_OWNERS: owners });
+    expect(status).toBe(1);
+    expect(stderr).toContain(`Nothing was opened: ${problem}`);
+  }
+  expect(created).toHaveLength(1);
+});
+
+it.each([
+  ["discussion", monday],
+  ["issue", friday],
+])(
+  "does not claim that no %s was opened when creating fails",
+  async (_, args) => {
+    createStatus = 502;
+    const { status, stderr } = await run(args);
+    expect(status).toBe(1);
+    expect(created).toHaveLength(1);
+    expect(stderr).toContain("GitHub did not confirm that it was opened");
+    expect(stderr).not.toContain("Nothing was opened");
+  }
+);
