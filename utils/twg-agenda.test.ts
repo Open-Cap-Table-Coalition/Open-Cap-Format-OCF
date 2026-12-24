@@ -24,6 +24,7 @@ const reply = (text: string, stop_reason = "end_turn") => ({
 
 let server: Server;
 let pages: object[][];
+let issues: object[];
 let discussions: object[];
 let files: object[];
 let claude: { status: number; body: object };
@@ -33,6 +34,7 @@ let created: any[];
 
 beforeEach(async () => {
   pages = [[pull(1)]];
+  issues = [];
   discussions = [];
   files = [{ status: "modified", filename: "schema/A.json", patch: "+new" }];
   claude = { status: 200, body: reply("It adds A.\n\n**To decide:** A?") };
@@ -66,6 +68,10 @@ beforeEach(async () => {
       };
       const pullRequests = { nodes: pages[page], pageInfo };
       return send({ data: { repository: { pullRequests } } });
+    }
+    if (body.query.includes("issues(")) {
+      const page = { nodes: issues, pageInfo: { hasNextPage: false } };
+      return send({ data: { repository: { issues: page } } });
     }
     const discussionCategories = { nodes: [{ id: "C1", slug: "general" }] };
     const repository = { id: "R1", discussionCategories };
@@ -145,14 +151,30 @@ it("lists every page of labelled pull requests with their summaries", async () =
   expect(prompt).not.toContain("+generated");
 });
 
-it("opens an agenda without calling Claude when nothing is up for a vote", async () => {
-  pages = [[]];
-  const { status } = await run(monday, { ANTHROPIC_API_KEY: "" });
+it("lists pull requests and issues without summaries when there is no key", async () => {
+  const url = "https://github.com/o/r/issues/7";
+  issues = [{ number: 7, title: "Ask @bob", url }];
+  const { status, stderr } = await run(monday, { ANTHROPIC_API_KEY: "" });
   expect(status).toBe(0);
+  expect(stderr).toContain("ANTHROPIC_API_KEY is not set");
   expect(prompts).toEqual([]);
-  expect(created[0].body).toContain(
-    "No open pull request is labelled `TWG:Vote`."
-  );
+  const { body } = created[0];
+  expect(body).toContain("2. Issues up for a vote (1)");
+  expect(body).toContain("[#1](https://github.com/o/r/pull/1) Change 1\n\nBy");
+  expect(body).toContain("_This agenda has no summaries");
+  expect(body).toContain(`- [#7](${url}) Ask @`);
+  expect(body).not.toContain("@bob");
+  expect(body).not.toContain("Claude wrote");
+});
+
+it("says so when nothing is up for a vote", async () => {
+  pages = [[]];
+  expect(await run(monday)).toMatchObject({ status: 0 });
+  expect(prompts).toEqual([]);
+  for (const kind of ["pull request", "issue"])
+    expect(created[0].body).toContain(
+      `No open ${kind} is labelled \`TWG:Vote\`.`
+    );
 });
 
 it("opens nothing when the meeting already has a discussion", async () => {
@@ -211,11 +233,7 @@ it("tells the model and the readers when a diff was cut", async () => {
   expect(created[0].body).toContain("only the start of a long diff");
 });
 
-it("fails and opens nothing without a key, on an API error or on a bad option", async () => {
-  const noKey = await run(monday, { ANTHROPIC_API_KEY: "" });
-  expect(noKey.status).toBe(1);
-  expect(noKey.stderr).toContain("Set the ANTHROPIC_API_KEY secret");
-
+it("fails and opens nothing on an API error or on a bad option", async () => {
   claude = { status: 401, body: { error: { message: "invalid x-api-key" } } };
   const badKey = await run(monday);
   expect(badKey.status).toBe(1);

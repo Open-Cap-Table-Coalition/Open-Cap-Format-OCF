@@ -1,14 +1,15 @@
 # Technical Working Group agenda
 
 Every other Monday, starting January 4, 2027, the [TWG Agenda][action] workflow opens a discussion
-in the General category for that week's Thursday meeting. It lists each open pull request labelled
-`TWG:Vote` with a summary Claude writes from the description and diff. When no pull request has the
-label, the agenda says so. Issues with the label are not listed.
+in the General category for that week's Thursday meeting. It lists the open pull requests and issues
+labelled `TWG:Vote`. Claude summarizes each pull request from its description and diff.
 
 ## Setup
 
-The workflow needs an `ANTHROPIC_API_KEY` secret, in the repository or shared with it by the
-organization. Create the key in the [Claude Console](https://platform.claude.com/).
+Summaries need an `ANTHROPIC_API_KEY` secret, in the repository or shared with it by the
+organization. Create the key in the [Claude Console](https://platform.claude.com/). Without the
+secret, the agenda is the same list with no summaries. With a key that Claude rejects, the run fails
+and opens nothing, so that the key gets fixed or removed.
 
 ## Preview or run it by hand
 

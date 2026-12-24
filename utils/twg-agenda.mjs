@@ -1,5 +1,5 @@
 // Opens the discussion that holds the agenda of a Technical Working Group meeting: the open pull
-// requests labelled TWG:Vote, each with a summary written by Claude.
+// requests and issues labelled TWG:Vote. Claude summarizes each pull request when there is a key.
 // See docs/development/twg-agenda.md.
 import github from "@actions/github";
 import Anthropic from "@anthropic-ai/sdk";
@@ -72,28 +72,30 @@ async function readRepository(octokit, repo) {
   return repository;
 }
 
-async function labelledPullRequests(octokit, repo, label) {
+const PULL_FIELDS =
+  "number title body url isDraft additions deletions changedFiles author { login url }";
+const ISSUE_FIELDS = "number title url";
+
+/** Every open item with the label. `connection` is "pullRequests" or "issues". */
+async function labelled(octokit, repo, label, connection, fields) {
   const found = [];
   let after = null;
   do {
     const { repository } = await octokit.graphql(
       `query ($owner: String!, $repo: String!, $label: String!, $after: String) {
         repository(owner: $owner, name: $repo) {
-          pullRequests(
+          ${connection}(
             first: 50, after: $after, states: OPEN, labels: [$label]
             orderBy: { field: CREATED_AT, direction: ASC }
           ) {
             pageInfo { hasNextPage endCursor }
-            nodes {
-              number title body url isDraft additions deletions changedFiles
-              author { login url }
-            }
+            nodes { ${fields} }
           }
         }
       }`,
       { ...repo, label, after }
     );
-    const { nodes, pageInfo } = repository.pullRequests;
+    const { nodes, pageInfo } = repository[connection];
     found.push(...nodes);
     after = pageInfo.hasNextPage ? pageInfo.endCursor : null;
   } while (after);
@@ -151,7 +153,7 @@ async function summarize(anthropic, text) {
   return undefined;
 }
 
-function section({ pr, summary, cut }) {
+function section({ pr, summary, cut }, summarized) {
   const author = pr.author
     ? `[${pr.author.login}](${pr.author.url})`
     : "a deleted account";
@@ -162,33 +164,47 @@ function section({ pr, summary, cut }) {
     ...(pr.isDraft ? ["**Draft**"] : []),
     ...(cut ? ["Summary covers only the start of a long diff"] : []),
   ];
-  return [
+  const lines = [
     `### [#${pr.number}](${pr.url}) ${inert(pr.title)}`,
     facts.join(" · "),
-    summary
-      ? inert(summary)
-      : "_No summary is available. Read the pull request's description._",
-  ].join("\n\n");
+  ];
+  if (summary) lines.push(inert(summary));
+  else if (summarized)
+    lines.push(
+      "_No summary is available. Read the pull request's description._"
+    );
+  return lines.join("\n\n");
 }
 
-function agenda(meeting, label, items) {
+function agenda(meeting, label, items, issues, summarized) {
   const day = new Intl.DateTimeFormat("en-US", {
     dateStyle: "full",
     timeZone: "UTC",
   }).format(meeting);
   const pulls = items.length
     ? [
-        ...items.map(section),
-        `_Claude wrote these summaries from each pull request's description and diff. Read the pull request before you vote._`,
+        ...items.map((item) => section(item, summarized)),
+        summarized
+          ? "_Claude wrote these summaries from each pull request's description and diff. Read the pull request before you vote._"
+          : "_This agenda has no summaries, because the workflow has no Claude API key._",
       ]
     : [`No open pull request is labelled \`${label}\`.`];
+  const issueList = issues.length
+    ? issues
+        .map(
+          ({ number, url, title }) => `- [#${number}](${url}) ${inert(title)}`
+        )
+        .join("\n")
+    : `No open issue is labelled \`${label}\`.`;
   return [
     `**${day}**`,
     "## Agenda",
-    `1. Pull requests up for a vote (${items.length})\n2. Open discussion`,
+    `1. Pull requests up for a vote (${items.length})\n2. Issues up for a vote (${issues.length})\n3. Open discussion`,
     "To add an item to the agenda, reply below.",
     "## Pull requests up for a vote",
     ...pulls,
+    "## Issues up for a vote",
+    issueList,
   ].join("\n\n");
 }
 
@@ -222,21 +238,26 @@ async function main(args) {
   if (!category)
     throw new Error(`There is no discussion category "${args.category}"`);
 
-  const pulls = await labelledPullRequests(octokit, repo, args.label);
-  if (pulls.length && !process.env.ANTHROPIC_API_KEY)
-    throw new Error(
-      "Set the ANTHROPIC_API_KEY secret to summarize with Claude"
-    );
-  const anthropic = pulls.length ? new Anthropic() : undefined;
+  const find = (connection, fields) =>
+    labelled(octokit, repo, args.label, connection, fields);
+  const pulls = await find("pullRequests", PULL_FIELDS);
+  const issues = await find("issues", ISSUE_FIELDS);
+  const anthropic = process.env.ANTHROPIC_API_KEY ? new Anthropic() : undefined;
+  if (!anthropic)
+    console.error("ANTHROPIC_API_KEY is not set: listing without summaries");
   const items = [];
   for (const pr of pulls) {
+    if (!anthropic) {
+      items.push({ pr });
+      continue;
+    }
     console.error(`Summarizing #${pr.number}`);
     const { text, cut } = await describe(octokit, repo, pr);
     if (cut) console.error(`The diff of #${pr.number} was cut to fit`);
     items.push({ pr, cut, summary: await summarize(anthropic, text) });
   }
 
-  const body = agenda(meeting, args.label, items);
+  const body = agenda(meeting, args.label, items, issues, Boolean(anthropic));
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `# ${title}\n\n${body}\n`);
   if (args.dryRun) {
