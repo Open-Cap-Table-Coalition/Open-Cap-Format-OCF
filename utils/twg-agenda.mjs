@@ -1,5 +1,6 @@
 // Opens the discussion that holds the agenda of a Technical Working Group meeting: the open pull
 // requests and issues labelled TWG:Vote. Claude summarizes each pull request when there is a key.
+// With --assets, opens the issue that asks for the notes and files of the last meeting instead.
 // See docs/development/twg-agenda.md.
 import github from "@actions/github";
 import Anthropic from "@anthropic-ai/sdk";
@@ -33,18 +34,21 @@ function parseDate(text) {
 }
 
 /**
- * The Thursday of a meeting week, or undefined when no agenda is due. An agenda is due on the
- * Monday, and until the Thursday so that a failed Monday run can be run again.
+ * The meeting a scheduled run is for, or undefined when nothing is due. An agenda is due from the
+ * Monday to the Thursday of a meeting week, and the request for assets from the Friday until the
+ * next agenda, so that a failed run can be run again.
  */
-function scheduledMeeting(today) {
+function scheduledMeeting(today, assets) {
   const days = (today - parseDate(FIRST_MONDAY)) / DAY;
-  if (days < 0 || days % 14 > 3) return undefined;
+  if (days < 0 || days % 14 > 3 !== assets) return undefined;
   return today + (3 - (days % 14)) * DAY;
 }
 
-/** The next Thursday, or today when it is one. */
-const nextThursday = (today) =>
-  today + ((4 - new Date(today).getUTCDay() + 7) % 7) * DAY;
+/** The next Thursday, or for assets the last one. Today counts when it is a Thursday. */
+function nearestThursday(today, assets) {
+  const ahead = (4 - new Date(today).getUTCDay() + 7) % 7;
+  return today + (assets && ahead ? ahead - 7 : ahead) * DAY;
+}
 
 /**
  * Text from a pull request or the model, with a zero-width space inside whatever GitHub would
@@ -52,7 +56,7 @@ const nextThursday = (today) =>
  */
 const inert = (text) =>
   text.replace(
-    /@(?=\w)|<(?=[a-z/!?])|!(?=\[)|\](?=\()|:(?=\/\/)/gi,
+    /@(?=\w)|<(?=[a-z/!?])|!(?=\[)|\](?=[([:])|:(?=\/\/)/gi,
     (match) => match + String.fromCodePoint(0x200b)
   );
 
@@ -208,14 +212,82 @@ function agenda(meeting, label, items, issues, summarized) {
   ].join("\n\n");
 }
 
+function preview(title, body, dryRun) {
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `# ${title}\n\n${body}\n`);
+  if (dryRun) console.log(`${title}\n\n${body}`);
+}
+
+/** The logins in TWG_ASSETS_OWNERS, separated by commas or spaces. */
+function assetsOwners() {
+  const owners = (process.env.TWG_ASSETS_OWNERS ?? "")
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((login) => login.replace(/^@/, ""));
+  if (!owners.length)
+    throw new Error("Set TWG_ASSETS_OWNERS to the GitHub logins to ask");
+  const wrong = owners.find((login) => !/^[a-z\d][a-z\d_-]*$/i.test(login));
+  if (wrong)
+    throw new Error(`"${wrong}" in TWG_ASSETS_OWNERS is not a GitHub login`);
+  return owners;
+}
+
+// GitHub can open something and still lose the reply, so a failure from here on proves nothing.
+let creating = false;
+
+async function requestAssets(octokit, repo, meeting, discussion, dryRun) {
+  const owners = assetsOwners();
+  const title = `Meeting assets: ${isoDate(meeting)} Technical Working Group`;
+  // The issue is newer than its meeting, so this reads every issue that could be it.
+  const recent = await octokit.paginate(octokit.rest.issues.listForRepo, {
+    ...repo,
+    state: "all",
+    since: new Date(meeting).toISOString(),
+    per_page: 100,
+  });
+  const existing = recent.find((issue) => issue.title === title);
+  if (existing) {
+    console.log(`"${title}" already exists: ${existing.html_url}`);
+    if (!dryRun) return;
+  }
+  const name = `${isoDate(meeting)} Technical Working Group meeting`;
+  const body = [
+    `${owners
+      .map((login) => `@${login}`)
+      .join(" ")}, please add what came out of the ${
+      discussion ? `[${name}](${discussion.url})` : name
+    }:`,
+    [
+      "- [ ] Notes, with who attended",
+      "- [ ] The decision on each item that was up for a vote",
+      "- [ ] Next steps, with who takes each one",
+      "- [ ] The recording or transcript, if there is one",
+      "- [ ] Slides or other files that were shown",
+    ].join("\n"),
+    "Attach or link them in a comment, then close this issue. If the meeting did not happen, just close it.",
+    "This repository is public, so leave out anything that should stay private.",
+  ].join("\n\n");
+  preview(title, body, dryRun);
+  if (dryRun) return;
+  creating = true;
+  const { data } = await octokit.rest.issues.create({
+    ...repo,
+    title,
+    body,
+    assignees: owners,
+  });
+  console.log(`Opened ${data.html_url}`);
+}
+
 async function main(args) {
   const today = parseDate(args.today);
   let meeting;
-  if (args.scheduled) meeting = scheduledMeeting(today);
+  if (args.scheduled) meeting = scheduledMeeting(today, args.assets);
   else if (args.meetingDate) meeting = parseDate(args.meetingDate);
-  else meeting = nextThursday(today);
+  else meeting = nearestThursday(today, args.assets);
   if (meeting === undefined) {
-    console.log(`No agenda is due on ${args.today}.`);
+    const what = args.assets ? "request for assets" : "agenda";
+    console.log(`No ${what} is due on ${args.today}.`);
     return;
   }
 
@@ -228,6 +300,8 @@ async function main(args) {
   const title = `${isoDate(meeting)} Technical Working Group Meeting`;
   const repository = await readRepository(octokit, repo);
   const existing = repository.discussions.nodes.find((d) => d.title === title);
+  if (args.assets)
+    return requestAssets(octokit, repo, meeting, existing, args.dryRun);
   if (existing) {
     console.log(`"${title}" is already open: ${existing.url}`);
     if (!args.dryRun) return;
@@ -258,12 +332,9 @@ async function main(args) {
   }
 
   const body = agenda(meeting, args.label, items, issues, Boolean(anthropic));
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `# ${title}\n\n${body}\n`);
-  if (args.dryRun) {
-    console.log(`${title}\n\n${body}`);
-    return;
-  }
+  preview(title, body, args.dryRun);
+  if (args.dryRun) return;
+  creating = true;
   const { createDiscussion } = await octokit.graphql(
     `mutation ($input: CreateDiscussionInput!) {
       createDiscussion(input: $input) { discussion { url } }
@@ -282,6 +353,12 @@ async function main(args) {
 
 const args = yargs(hideBin(process.argv))
   .options({
+    assets: {
+      type: "boolean",
+      default: false,
+      describe:
+        "Open the issue that asks for the last meeting's notes and files",
+    },
     // No default: yargs would count it as given, and refuse every --meeting-date.
     scheduled: {
       type: "boolean",
@@ -289,12 +366,13 @@ const args = yargs(hideBin(process.argv))
     },
     "meeting-date": {
       type: "string",
-      describe: "Meeting date as YYYY-MM-DD. Default: the next Thursday",
+      describe:
+        "Meeting date as YYYY-MM-DD. Default: the next Thursday, or the last one with --assets",
     },
     "dry-run": {
       type: "boolean",
       default: false,
-      describe: "Print the agenda and open no discussion",
+      describe: "Print the text and open nothing",
     },
     label: { type: "string", default: "TWG:Vote" },
     category: {
@@ -315,6 +393,9 @@ const args = yargs(hideBin(process.argv))
 try {
   await main(args);
 } catch (error) {
-  console.error(`No agenda was opened: ${error.message}`);
+  const outcome = creating
+    ? "GitHub did not confirm that it was opened. Check before you run this again"
+    : "Nothing was opened";
+  console.error(`${outcome}: ${error.message}`);
   process.exitCode = 1;
 }

@@ -1,15 +1,22 @@
 name: TWG Agenda
 on:
   schedule:
-    # Every Monday. The script skips the weeks without a meeting: cron has no "every other week".
+    # The agenda on Mondays, and the request for meeting assets on Fridays. The script skips the
+    # weeks without a meeting: cron has no "every other week".
     - cron: "17 14 * * 1"
+    - cron: "17 14 * * 5"
   workflow_dispatch:
     inputs:
+      task:
+        description: "What to open"
+        type: choice
+        options: [agenda, assets]
+        default: agenda
       meeting_date:
-        description: "Meeting date, YYYY-MM-DD (default: the next Thursday)"
+        description: "Meeting date, YYYY-MM-DD (default: the next Thursday, or the last one for assets)"
         type: string
       dry_run:
-        description: "Only preview the agenda in the run summary"
+        description: "Only preview it in the run summary"
         type: boolean
         default: true
 
@@ -22,7 +29,7 @@ concurrency:
 
 jobs:
   open-agenda:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event.schedule == '17 14 * * 1' || inputs.task == 'agenda')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -47,6 +54,36 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           args=()
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then args+=(--scheduled); fi
+          if [ -n "$MEETING_DATE" ]; then args+=("--meeting-date=$MEETING_DATE"); fi
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          node utils/twg-agenda.mjs "${args[@]}"
+
+  request-assets:
+    if: github.ref == 'refs/heads/main' && (github.event.schedule == '17 14 * * 5' || inputs.task == 'assets')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      discussions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: ".nvmrc"
+          cache: "npm"
+      - run: npm ci
+      - name: Open the issue that asks for meeting assets
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TWG_ASSETS_OWNERS: ${{ vars.TWG_ASSETS_OWNERS || 'JSv4' }}
+          MEETING_DATE: ${{ inputs.meeting_date }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=(--assets)
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then args+=(--scheduled); fi
           if [ -n "$MEETING_DATE" ]; then args+=("--meeting-date=$MEETING_DATE"); fi
           if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
