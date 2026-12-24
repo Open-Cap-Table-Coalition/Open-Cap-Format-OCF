@@ -52,7 +52,7 @@ const nextThursday = (today) =>
  */
 const inert = (text) =>
   text.replace(
-    /@(?=\w)|<(?=[a-z/!?])|!(?=\[)|\](?=\()|:(?=\/\/)/gi,
+    /@(?=\w)|<(?=[a-z/!?])|!(?=\[)|\](?=[([:])|:(?=\/\/)/gi,
     (match) => match + String.fromCodePoint(0x200b)
   );
 
@@ -208,6 +208,9 @@ function agenda(meeting, label, items, issues, summarized) {
   ].join("\n\n");
 }
 
+// GitHub can open something and still lose the reply, so a failure from here on proves nothing.
+let creating = false;
+
 async function main(args) {
   const today = parseDate(args.today);
   let meeting;
@@ -264,6 +267,7 @@ async function main(args) {
     console.log(`${title}\n\n${body}`);
     return;
   }
+  creating = true;
   const { createDiscussion } = await octokit.graphql(
     `mutation ($input: CreateDiscussionInput!) {
       createDiscussion(input: $input) { discussion { url } }
@@ -315,6 +319,9 @@ const args = yargs(hideBin(process.argv))
 try {
   await main(args);
 } catch (error) {
-  console.error(`No agenda was opened: ${error.message}`);
+  const outcome = creating
+    ? "GitHub did not confirm that it was opened. Check before you run this again"
+    : "Nothing was opened";
+  console.error(`${outcome}: ${error.message}`);
   process.exitCode = 1;
 }

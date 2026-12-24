@@ -17,9 +17,9 @@ Run the workflow from `main` in the Actions tab. By default it only previews the
 summary. Clear **Only preview the agenda** to open the discussion. A date in **Meeting date**
 replaces the next Thursday.
 
-If a scheduled run fails, no discussion was opened. Fix the cause and re-run it by that Thursday. A
-run opens nothing when a recent discussion already has that meeting's title, so to rebuild an
-agenda, delete or rename its discussion first.
+If a scheduled run fails, its log says whether a discussion could have been opened. Fix the cause
+and re-run it by that Thursday. A run opens nothing when a recent discussion already has that
+meeting's title, so to rebuild an agenda, delete or rename its discussion first.
 
 The first meeting week, the label and the model are set in `utils/twg-agenda.mjs`. GitHub turns off
 scheduled workflows after 60 days without activity in a public repository; the Actions tab shows a

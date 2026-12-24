@@ -31,6 +31,7 @@ let claude: { status: number; body: object };
 let prompts: any[];
 let queries: any[];
 let created: any[];
+let createStatus: number;
 
 beforeEach(async () => {
   pages = [[pull(1)]];
@@ -41,6 +42,7 @@ beforeEach(async () => {
   prompts = [];
   queries = [];
   created = [];
+  createStatus = 200;
   server = createServer(async (request, response) => {
     let text = "";
     for await (const chunk of request) text += chunk;
@@ -57,7 +59,7 @@ beforeEach(async () => {
     if (body.query.includes("createDiscussion")) {
       created.push(body.variables.input);
       const discussion = { url: "https://github.com/o/r/discussions/9" };
-      return send({ data: { createDiscussion: { discussion } } });
+      return send({ data: { createDiscussion: { discussion } } }, createStatus);
     }
     if (body.query.includes("pullRequests")) {
       queries.push(body.variables);
@@ -197,7 +199,9 @@ it("previews the agenda of a chosen date, or of the next Thursday", async () => 
 
 it("keeps mentions, tags, images and links in untrusted text from working", async () => {
   pages = [[pull(1, { title: "@org/team <img src=x>" })]];
-  claude.body = reply("Ask @bob ![x](https://evil.example) <!-- hidden");
+  claude.body = reply(
+    "Ask @bob ![x](https://evil.example) [r]: //evil <!-- hidden"
+  );
   await run(monday);
   const { body } = created[0];
   for (const active of [
@@ -206,11 +210,12 @@ it("keeps mentions, tags, images and links in untrusted text from working", asyn
     "<img",
     "![x",
     "](https://evil",
+    "[r]:",
     "<!--",
   ])
     expect(body).not.toContain(active);
   expect(body.replaceAll(String.fromCodePoint(0x200b), "")).toContain(
-    "Ask @bob ![x](https://evil.example) <!-- hidden"
+    "Ask @bob ![x](https://evil.example) [r]: //evil <!-- hidden"
   );
 });
 
@@ -237,7 +242,7 @@ it("fails and opens nothing on an API error or on a bad option", async () => {
   claude = { status: 401, body: { error: { message: "invalid x-api-key" } } };
   const badKey = await run(monday);
   expect(badKey.status).toBe(1);
-  expect(badKey.stderr).toMatch(/No agenda was opened: .*invalid x-api-key/);
+  expect(badKey.stderr).toMatch(/Nothing was opened: .*invalid x-api-key/);
 
   const badDate = await run(["--meeting-date=2027-02-30"]);
   expect(badDate.status).toBe(1);
@@ -247,4 +252,13 @@ it("fails and opens nothing on an API error or on a bad option", async () => {
   expect(badCategory.status).toBe(1);
   expect(badCategory.stderr).toContain('no discussion category "meetings"');
   expect(created).toEqual([]);
+});
+
+it("does not claim that nothing was opened when creating fails", async () => {
+  createStatus = 502;
+  const { status, stderr } = await run(monday);
+  expect(status).toBe(1);
+  expect(created).toHaveLength(1);
+  expect(stderr).toContain("GitHub did not confirm that it was opened");
+  expect(stderr).not.toContain("Nothing was opened");
 });
