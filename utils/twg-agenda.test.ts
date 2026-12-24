@@ -69,7 +69,7 @@ beforeEach(async () => {
     if (body.query.includes("createDiscussion")) {
       created.push(body.variables.input);
       const discussion = { url: "https://github.com/o/r/discussions/9" };
-      return send({ data: { createDiscussion: { discussion } } });
+      return send({ data: { createDiscussion: { discussion } } }, createStatus);
     }
     if (body.query.includes("pullRequests")) {
       queries.push(body.variables);
@@ -330,10 +330,17 @@ it("asks everyone in TWG_ASSETS_OWNERS, and nobody when it is wrong", async () =
   expect(created).toHaveLength(1);
 });
 
-it("does not claim that nothing was opened when creating fails", async () => {
-  createStatus = 502;
-  const { status, stderr } = await run(friday);
-  expect(status).toBe(1);
-  expect(stderr).toContain("GitHub did not confirm that it was opened");
-  expect(stderr).not.toContain("Nothing was opened");
-});
+it.each([
+  ["discussion", monday],
+  ["issue", friday],
+])(
+  "does not claim that no %s was opened when creating fails",
+  async (_, args) => {
+    createStatus = 502;
+    const { status, stderr } = await run(args);
+    expect(status).toBe(1);
+    expect(created).toHaveLength(1);
+    expect(stderr).toContain("GitHub did not confirm that it was opened");
+    expect(stderr).not.toContain("Nothing was opened");
+  }
+);
