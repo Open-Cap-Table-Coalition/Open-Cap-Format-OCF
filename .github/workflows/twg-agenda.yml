@@ -1,0 +1,53 @@
+name: TWG Agenda
+on:
+  schedule:
+    # Every Monday. The script skips the weeks without a meeting: cron has no "every other week".
+    - cron: "17 14 * * 1"
+  workflow_dispatch:
+    inputs:
+      meeting_date:
+        description: "Meeting date, YYYY-MM-DD (default: the next Thursday)"
+        type: string
+      dry_run:
+        description: "Only preview the agenda in the run summary"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: twg-agenda
+  cancel-in-progress: false
+
+jobs:
+  open-agenda:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      discussions: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: ".nvmrc"
+          cache: "npm"
+      - run: npm ci
+      - name: Open the agenda discussion
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MEETING_DATE: ${{ inputs.meeting_date }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=()
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then args+=(--scheduled); fi
+          if [ -n "$MEETING_DATE" ]; then args+=("--meeting-date=$MEETING_DATE"); fi
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          node utils/twg-agenda.mjs "${args[@]}"
